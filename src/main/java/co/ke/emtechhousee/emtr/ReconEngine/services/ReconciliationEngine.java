@@ -678,7 +678,6 @@ public class ReconciliationEngine {
                         isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
             }
 
-
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
             for (Map.Entry<String, Transactions> entry : allCoreTransactionsByDupKey.entrySet()) {
@@ -706,17 +705,27 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
-        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) && !moduleType.getReconType().equals(ReconType.BRANCH)) {
-            for (Transactions txn : unmatchedCore) {
-                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
-            }
-            for (Transactions txn : unmatchedThirdParty) {
-                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
-            }
-        }
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
         }
+
+        if (applyVarianceCheck && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) && !moduleType.getReconType().equals(ReconType.BRANCH)) {
+            boolean isNostro = ReconType.NOSTROS.equals(moduleType.getReconType());
+
+            Map<String, Boolean> carriedForwardByStatus = isNostro ? null : reconStatusService.getStatusCarry(moduleType.getId());
+
+            for (Transactions txn : unmatchedCore) {
+                if (isNostro || isCarriedForward(txn, carriedForwardByStatus)) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.SOURCE, txn.getTranType(), txn.getTranAmount());
+                }
+            }
+            for (Transactions txn : unmatchedThirdParty) {
+                if (isNostro || isCarriedForward(txn, carriedForwardByStatus)) {
+                    varianceTracking.recordUnmatchedTxn(txn.getGlMaintenance(), SourceType.DESTINATION, txn.getTranType(), txn.getTranAmount());
+                }
+            }
+        }
+
 
         allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
@@ -761,7 +770,20 @@ public class ReconciliationEngine {
                             .map(b -> BigDecimal.valueOf(b.getClosingBalance()))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    BigDecimal netVariance = varianceCalculationService.computeNetVariance(totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(), sourceClosing, destClosing, moduleType);
+                    BigDecimal netVariance = switch (moduleType.getReconType()) {
+                        case NOSTROS -> varianceCalculationService.computeNetVariance(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing, moduleType);
+                        case MOBILE -> computeNetVariance2(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                        case CARDS -> computeNetVariance3(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                        default -> computeNetVariance(
+                                totals.sourceCredits(), totals.sourceDebits(), totals.destCredits(), totals.destDebits(),
+                                sourceClosing, destClosing);
+                    };
 
                     sourceClosingByGl.put(gl.getId(), sourceClosing);
                     destClosingByGl.put(gl.getId(), destClosing);
@@ -775,6 +797,11 @@ public class ReconciliationEngine {
             }
         }
 
+    }
+
+    private boolean isCarriedForward(Transactions txn, Map<String, Boolean> carriedForwardByStatus) {
+        Boolean flag = carriedForwardByStatus.get(txn.getStatus());
+        return flag == null || flag;
     }
 
 
@@ -955,7 +982,6 @@ public class ReconciliationEngine {
     private void processWithSinglePairer(Transactions coreTxn, String coreKey, Map<String, Transactions> availableThirdParty, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, Map<String, Map<String, List<Transactions>>> perTpiIndex, Map<Transactions, String> thirdToKey, boolean isStreamEnabled, MatchResult result, Long sessionId, boolean creditAmortizationEnabled) {
 
         Optional<Transactions> matchedThirdParty = findPairer(coreTxn, availableThirdParty, tpis, perTpiIndex, thirdToKey, isStreamEnabled);
-
 
         if (matchedThirdParty.isPresent()) {
             Transactions thirdPartyTxn = matchedThirdParty.get();
@@ -1913,7 +1939,6 @@ public class ReconciliationEngine {
     }
 
 
-
     private void setMatchedTransactionFields(Transactions original, Date processingDate,
                                              String matchingRule, Transactions corresponding, Long sessionId) {
 
@@ -2304,6 +2329,31 @@ public class ReconciliationEngine {
         }
         return groupMap;
     }
+
+    private BigDecimal computeNetVariance(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
+        BigDecimal projectedBalance = sourceClosingBalance.subtract(sourceCredits).add(sourceDebits);
+        projectedBalance = projectedBalance.subtract(destDebits).add(destCredits);
+
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+    }
+
+
+    private BigDecimal computeNetVariance2(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
+        BigDecimal projectedBalance = sourceClosingBalance.add(sourceCredits).subtract(sourceDebits);
+        projectedBalance = projectedBalance.add(destDebits).subtract(destCredits);
+
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal computeNetVariance3(BigDecimal sourceCredits, BigDecimal sourceDebits, BigDecimal destCredits,BigDecimal destDebits, BigDecimal sourceClosingBalance, BigDecimal destClosingBalance) {
+        BigDecimal projectedBalance = sourceClosingBalance.subtract(destCredits).add(destDebits);
+        projectedBalance = projectedBalance.add(sourceDebits).subtract(sourceCredits);
+
+        return destClosingBalance.subtract(projectedBalance).setScale(2, RoundingMode.HALF_UP);
+    }
+
+
+
 
 
 }

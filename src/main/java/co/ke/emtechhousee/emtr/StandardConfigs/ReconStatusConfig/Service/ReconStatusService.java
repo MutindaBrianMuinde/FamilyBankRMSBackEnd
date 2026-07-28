@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
@@ -66,6 +67,7 @@ public class ReconStatusService {
     private final ReconHelperMethods reconHelperMethods;
     private final ColumnRepository columnRepository;
     private final ReconLockRegistry lockRegistry;
+    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private volatile List<String> cachedColumnNames;
     private static final Map<String, Function<Transactions, Object>> FIELD_EXTRACTORS =
             Map.<String, Function<Transactions, Object>>ofEntries(
@@ -172,6 +174,16 @@ public class ReconStatusService {
 
         return response;
     }
+
+    public Map<String, Boolean> getStatusCarry(Long moduleType) {
+        return reconStatusRepo.findActiveReconStatuses(moduleType).stream()
+                .collect(Collectors.toMap(
+                        ReconStatus::getStatusName,
+                        res -> Boolean.TRUE.equals(res.getIsCarriedForward()),
+                        (x, y) -> x
+                ));
+    }
+
 
     public EntityResponse<?> reviewReconStatus(ReviewRequestDTO reviewRequestDTO) {
         EntityResponse<?> response = new EntityResponse<>();
@@ -509,6 +521,7 @@ public class ReconStatusService {
     public void classifyRecords(List<Transactions> sourceRecords, List<Transactions> destinationRecords, Long moduleTypeId, Date reconDate, Long sessionId) {
         long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
         List<ReconStatus> reconStatuses = reconStatusRepo.findActiveReconStatuses(moduleTypeId);
+        boolean isMultiPairerResolution = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(moduleTypeId);
 
         Set<Integer> globalProcessedSourceIndices = new HashSet<>();
         Set<Integer> globalProcessedDestIndices = new HashSet<>();
@@ -544,8 +557,11 @@ public class ReconStatusService {
                 if (candidates.getSourceIndices().isEmpty() && candidates.getDestIndices().isEmpty()) {
                     break;
                 }
+                candidates = processCondition(candidates, condition, isMultiPairerResolution);
+            }
 
-                candidates = processCondition(candidates, condition);
+            if (isMultiPairerResolution) {
+                resolveFinalPairs(candidates);
             }
 
             int recordsMatched = 0;
@@ -608,7 +624,7 @@ public class ReconStatusService {
         return recordsMatched;
     }
 
-    private CandidateSet processCondition(CandidateSet candidates, StatusCondition condition) {
+    private CandidateSet processCondition(CandidateSet candidates, StatusCondition condition, boolean isMultiPairerResolution) {
         Set<Integer> newSourceIndices = new HashSet<>();
         Set<Integer> newDestIndices = new HashSet<>();
         Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
@@ -631,7 +647,7 @@ public class ReconStatusService {
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_SOURCE -> {
-                var result = filterByComparisonWithPairs(candidates.getSourceRecords(), candidates.getSourceRecords(), candidates.getSourceIndices(), candidates.getSourceIndices(), candidates.getMatchPairs(), condition);
+                var result = filterByComparisonWithPairs(candidates.getSourceRecords(), candidates.getSourceRecords(), candidates.getSourceIndices(), candidates.getSourceIndices(), candidates.getMatchPairs(), condition, isMultiPairerResolution);
                 newSourceIndices = result.getKey();
                 newMatchPairs = result.getValue();
                 newDestIndices = candidates.getDestIndices();
@@ -639,7 +655,7 @@ public class ReconStatusService {
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
             }
             case DESTINATION_VS_DESTINATION -> {
-                var result = filterByComparisonWithPairs(candidates.getDestRecords(), candidates.getDestRecords(), candidates.getDestIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition);
+                var result = filterByComparisonWithPairs(candidates.getDestRecords(), candidates.getDestRecords(), candidates.getDestIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition, isMultiPairerResolution);
                 newDestIndices = result.getKey();
                 newMatchPairs = result.getValue();
                 newSourceIndices = candidates.getSourceIndices();
@@ -647,7 +663,7 @@ public class ReconStatusService {
                 if (!destRecordsProcessed) destRecordsProcessed = true;
             }
             case SOURCE_VS_DESTINATION -> {
-                var result = filterSourceVsDestComparisonWithPairs(candidates.getSourceRecords(), candidates.getDestRecords(), candidates.getSourceIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition);
+                var result = filterSourceVsDestComparisonWithPairs(candidates.getSourceRecords(), candidates.getDestRecords(), candidates.getSourceIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition, isMultiPairerResolution);
                 newSourceIndices = result.getSourceIndices();
                 newDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
@@ -680,91 +696,85 @@ public class ReconStatusService {
         return matching;
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition) {
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Set<Integer> matchingIndices = new HashSet<>();
         Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
 
         if (existingPairs.isEmpty()) {
-            //First Status Condition
             if (isEqualityCheck(condition)) {
-                return filterByMapBasedEqualityWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition);
+                return filterByMapBasedEqualityWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, isMultiPairerResolution);
             } else {
-                return filterByPairwiseComparisonWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition);
+                return filterByPairwiseComparisonWithPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, isMultiPairerResolution);
             }
         }
 
-        filterForExistingPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, existingPairs, condition, matchingIndices, matchingIndices, newMatchPairs);
+        filterForExistingPairs(recordsA, recordsB, candidateIndicesA, candidateIndicesB, existingPairs, condition, matchingIndices, matchingIndices, newMatchPairs, isMultiPairerResolution);
 
         return Map.entry(matchingIndices, newMatchPairs);
     }
 
-    private CandidateSet filterSourceVsDestComparisonWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition) {
+    private CandidateSet filterSourceVsDestComparisonWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Set<Integer> matchingSourceIndices;
         Set<Integer> matchingDestIndices;
         Map<Integer, Set<Integer>> newMatchPairs;
 
         if (existingPairs.isEmpty()) {
-            //First Condition
             if (isEqualityCheck(condition)) {
-                var result = filterSourceVsDestMapBasedWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition);
+                var result = filterSourceVsDestMapBasedWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, isMultiPairerResolution);
                 matchingSourceIndices = result.getSourceIndices();
                 matchingDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
             } else {
-                var result = filterSourceVsDestPairwiseWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition);
+                var result = filterSourceVsDestPairwiseWithPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, isMultiPairerResolution);
                 matchingSourceIndices = result.getSourceIndices();
                 matchingDestIndices = result.getDestIndices();
                 newMatchPairs = result.getMatchPairs();
             }
-
         } else {
             matchingSourceIndices = new HashSet<>();
             matchingDestIndices = new HashSet<>();
             newMatchPairs = new HashMap<>();
-
-            filterForExistingPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, existingPairs, condition, matchingSourceIndices, matchingDestIndices, newMatchPairs);
+            filterForExistingPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, existingPairs, condition, matchingSourceIndices, matchingDestIndices, newMatchPairs, isMultiPairerResolution);
         }
 
         return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, newMatchPairs);
     }
+    private void filterForExistingPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> newMatchPairs, boolean isMultiPairerResolution) {
 
-    private void filterForExistingPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> newMatchPairs) {
         for (Map.Entry<Integer, Set<Integer>> entry : existingPairs.entrySet()) {
             Integer sourceIndex = entry.getKey();
             Set<Integer> matchedDestIndices = entry.getValue();
-
             if (!candidateSourceIndices.contains(sourceIndex)) continue;
 
             Set<Integer> stillMatchingDest = new HashSet<>();
-
             for (Integer destIndex : matchedDestIndices) {
                 if (!candidateDestIndices.contains(destIndex)) continue;
 
                 Transactions sourceTx = sourceRecords.get(sourceIndex);
                 Transactions destTx = destRecords.get(destIndex);
-
                 Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
                 Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
 
                 if (valueA != null && valueB != null) {
-                    boolean matches;
-                    if (isEqualityCheck(condition)) {
-                        matches = Objects.equals(valueA.toString().trim(), valueB.toString().trim());
-                    } else {
-                        matches = evaluatePairwiseCondition(valueA, valueB, condition);
-                    }
-
-                    if (matches) {
-                        stillMatchingDest.add(destIndex);
-                    }
+                    boolean matches = isEqualityCheck(condition)
+                            ? Objects.equals(valueA.toString().trim(), valueB.toString().trim())
+                            : evaluatePairwiseCondition(valueA, valueB, condition);
+                    if (matches) stillMatchingDest.add(destIndex);
                 }
             }
 
             if (!stillMatchingDest.isEmpty()) {
-                Integer firstDest = stillMatchingDest.iterator().next();
                 matchingSourceIndices.add(sourceIndex);
-                matchingDestIndices.add(firstDest);
-                newMatchPairs.put(sourceIndex, new HashSet<>(Set.of(firstDest)));
+                if (isMultiPairerResolution) {
+                    matchingDestIndices.addAll(stillMatchingDest);
+                    newMatchPairs.put(sourceIndex, stillMatchingDest); // keep ALL survivors
+                } else {
+                    Integer firstDest = stillMatchingDest.iterator().next();
+                    matchingDestIndices.add(firstDest);
+                    newMatchPairs.put(sourceIndex, new HashSet<>(Set.of(firstDest)));
+                }
             }
         }
     }
@@ -777,72 +787,72 @@ public class ReconStatusService {
         };
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByMapBasedEqualityWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition) {
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByMapBasedEqualityWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Map<Object, Map<Integer, Transactions>> mapA = new HashMap<>();
         Map<Object, Map<Integer, Transactions>> mapB = new HashMap<>();
 
-        for (Integer i : candidateIndicesA) {
-            populateMap(recordsA.get(i), mapA, condition.getFieldA(), i);
-        }
-
-        for (Integer i : candidateIndicesB) {
-            populateMap(recordsB.get(i), mapB, condition.getFieldB(), i);
-        }
+        for (Integer i : candidateIndicesA) populateMap(recordsA.get(i), mapA, condition.getFieldA(), i);
+        for (Integer i : candidateIndicesB) populateMap(recordsB.get(i), mapB, condition.getFieldB(), i);
 
         Set<Integer> matchingIndices = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
-
         Set<Integer> claimedB = new HashSet<>();
 
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapA.entrySet()) {
             Object key = entry.getKey();
             Map<Integer, Transactions> valueA = entry.getValue();
-
             if (!mapB.containsKey(key)) continue;
-
             Map<Integer, Transactions> valueB = mapB.get(key);
 
-            List<Integer> listA = new ArrayList<>(valueA.keySet());
-            List<Integer> listB = valueB.keySet().stream().filter(idx -> !Objects.equals(idx, listA.isEmpty() ? null : listA.getFirst())).toList();
+            if (isMultiPairerResolution) {
+                for (Integer idxA : valueA.keySet()) {
+                    for (Integer idxB : valueB.keySet()) {
+                        if (Objects.equals(idxA, idxB) && recordsA == recordsB) continue;
+                        matchingIndices.add(idxA);
+                        matchingIndices.add(idxB);
+                        matchPairs.computeIfAbsent(idxA, k -> new HashSet<>()).add(idxB);
+                    }
+                }
+            } else {
+                List<Integer> listA = new ArrayList<>(valueA.keySet());
+                List<Integer> listB = valueB.keySet().stream()
+                        .filter(idx -> !Objects.equals(idx, listA.isEmpty() ? null : listA.getFirst())).toList();
 
-            int pairCount = Math.min(listA.size(), listB.size());
-            for (int p = 0; p < pairCount; p++) {
-                Integer idxA = listA.get(p);
-                Integer idxB = listB.get(p);
-
-                if (claimedB.contains(idxB) || Objects.equals(idxA, idxB)) continue;
-
-                claimedB.add(idxB);
-                matchingIndices.add(idxA);
-                matchingIndices.add(idxB);
-                matchPairs.put(idxA, new HashSet<>(Set.of(idxB)));
+                int pairCount = Math.min(listA.size(), listB.size());
+                for (int p = 0; p < pairCount; p++) {
+                    Integer idxA = listA.get(p);
+                    Integer idxB = listB.get(p);
+                    if (claimedB.contains(idxB) || Objects.equals(idxA, idxB)) continue;
+                    claimedB.add(idxB);
+                    matchingIndices.add(idxA);
+                    matchingIndices.add(idxB);
+                    matchPairs.put(idxA, new HashSet<>(Set.of(idxB)));
+                }
             }
         }
 
         return Map.entry(matchingIndices, matchPairs);
     }
 
-    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByPairwiseComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition) {
+    private Map.Entry<Set<Integer>, Map<Integer, Set<Integer>>> filterByPairwiseComparisonWithPairs(List<Transactions> recordsA, List<Transactions> recordsB, Set<Integer> candidateIndicesA, Set<Integer> candidateIndicesB, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Set<Integer> matchingIndicesA = new HashSet<>();
         Set<Integer> matchingIndicesB = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
-        performPairwiseCheckOneToOne(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, matchingIndicesA, matchingIndicesB, matchPairs);
+        performPairwiseCheckOneToOne(recordsA, recordsB, candidateIndicesA, candidateIndicesB, condition, matchingIndicesA, matchingIndicesB, matchPairs, isMultiPairerResolution);
         matchingIndicesA.addAll(matchingIndicesB);
         return Map.entry(matchingIndicesA, matchPairs);
     }
 
-    private CandidateSet filterSourceVsDestMapBasedWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition) {
+    private CandidateSet filterSourceVsDestMapBasedWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Map<Object, Map<Integer, Transactions>> mapSource = new HashMap<>();
         Map<Object, Map<Integer, Transactions>> mapDest = new HashMap<>();
 
-        for (Integer i : candidateSourceIndices) {
-            populateMap(sourceRecords.get(i), mapSource, condition.getFieldA(), i);
-        }
-
-        for (Integer i : candidateDestIndices) {
-            populateMap(destRecords.get(i), mapDest, condition.getFieldB(), i);
-        }
+        for (Integer i : candidateSourceIndices) populateMap(sourceRecords.get(i), mapSource, condition.getFieldA(), i);
+        for (Integer i : candidateDestIndices) populateMap(destRecords.get(i), mapDest, condition.getFieldB(), i);
 
         Set<Integer> matchingSourceIndices = new HashSet<>();
         Set<Integer> matchingDestIndices = new HashSet<>();
@@ -852,37 +862,43 @@ public class ReconStatusService {
         for (Map.Entry<Object, Map<Integer, Transactions>> entry : mapSource.entrySet()) {
             Object key = entry.getKey();
             Map<Integer, Transactions> valueSource = entry.getValue();
-
             if (!mapDest.containsKey(key)) continue;
-
             Map<Integer, Transactions> valueDest = mapDest.get(key);
 
-            List<Integer> sourceList = new ArrayList<>(valueSource.keySet());
-            List<Integer> destList   = new ArrayList<>(valueDest.keySet());
-
-            int pairCount = Math.min(sourceList.size(), destList.size());
-            for (int p = 0; p < pairCount; p++) {
-                Integer srcIdx  = sourceList.get(p);
-                Integer dstIdx  = destList.get(p);
-
-                if (claimedSet.contains(dstIdx)) continue;
-
-                claimedSet.add(dstIdx);
-                matchingSourceIndices.add(srcIdx);
-                matchingDestIndices.add(dstIdx);
-                matchPairs.put(srcIdx, new HashSet<>(Set.of(dstIdx)));
+            if (isMultiPairerResolution) {
+                for (Integer srcIdx : valueSource.keySet()) {
+                    for (Integer dstIdx : valueDest.keySet()) {
+                        matchingSourceIndices.add(srcIdx);
+                        matchingDestIndices.add(dstIdx);
+                        matchPairs.computeIfAbsent(srcIdx, k -> new HashSet<>()).add(dstIdx);
+                    }
+                }
+            } else {
+                List<Integer> sourceList = new ArrayList<>(valueSource.keySet());
+                List<Integer> destList = new ArrayList<>(valueDest.keySet());
+                int pairCount = Math.min(sourceList.size(), destList.size());
+                for (int p = 0; p < pairCount; p++) {
+                    Integer srcIdx = sourceList.get(p);
+                    Integer dstIdx = destList.get(p);
+                    if (claimedSet.contains(dstIdx)) continue;
+                    claimedSet.add(dstIdx);
+                    matchingSourceIndices.add(srcIdx);
+                    matchingDestIndices.add(dstIdx);
+                    matchPairs.put(srcIdx, new HashSet<>(Set.of(dstIdx)));
+                }
             }
         }
 
         return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
     }
 
-    private CandidateSet filterSourceVsDestPairwiseWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition) {
+    private CandidateSet filterSourceVsDestPairwiseWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, boolean isMultiPairerResolution) {
+
         Set<Integer> matchingSourceIndices = new HashSet<>();
         Set<Integer> matchingDestIndices = new HashSet<>();
         Map<Integer, Set<Integer>> matchPairs = new HashMap<>();
 
-        performPairwiseCheckOneToOne(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs);
+        performPairwiseCheckOneToOne(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs, isMultiPairerResolution);
 
         return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
     }
@@ -1157,7 +1173,7 @@ public class ReconStatusService {
         return cachedColumnNames;
     }
 
-    private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map) {
+    private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map, boolean isMultiPairerResolution) {
         Set<Integer> claimedDest = new HashSet<>();
         for (Integer i : csi) {
             Transactions sourceTx = s.get(i);
@@ -1165,24 +1181,69 @@ public class ReconStatusService {
             if (valueA == null) continue;
 
             for (Integer j : cdi) {
-                if (claimedDest.contains(j)) continue;
+                if (!isMultiPairerResolution && claimedDest.contains(j)) continue;
                 if (Objects.equals(i, j) && s == d) continue;
 
                 Transactions destTx = d.get(j);
                 Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
                 if (valueB == null) continue;
 
-                boolean matches = isEqualityCheck(condition) ? Objects.equals(valueA.toString().trim(), valueB.toString().trim()) : evaluatePairwiseCondition(valueA, valueB, condition);
+                boolean matches = isEqualityCheck(condition)
+                        ? Objects.equals(valueA.toString().trim(), valueB.toString().trim())
+                        : evaluatePairwiseCondition(valueA, valueB, condition);
 
                 if (matches) {
-                    claimedDest.add(j);
                     msi.add(i);
                     mdi.add(j);
-                    map.put(i, new HashSet<>(Set.of(j)));
-                    break;
+                    map.computeIfAbsent(i, k -> new HashSet<>()).add(j);
+                    if (!isMultiPairerResolution) {
+                        claimedDest.add(j);
+                        break;
+                    }
                 }
             }
         }
+    }
+
+    private void resolveFinalPairs(CandidateSet candidates) {
+        Map<Integer, Set<Integer>> matchPairs = candidates.getMatchPairs();
+        if (matchPairs == null || matchPairs.isEmpty()) return;
+
+        Map<Integer, Integer> destOwner = new HashMap<>();
+
+        for (Integer source : matchPairs.keySet()) {
+            tryAssign(source, matchPairs, destOwner, new HashSet<>());
+        }
+
+        Set<Integer> finalSourceIndices = new HashSet<>();
+        Set<Integer> finalDestIndices = new HashSet<>();
+        Map<Integer, Set<Integer>> finalMatchPairs = new HashMap<>();
+
+        for (Map.Entry<Integer, Integer> e : destOwner.entrySet()) {
+            Integer destIndex = e.getKey();
+            Integer sourceIndex = e.getValue();
+            finalDestIndices.add(destIndex);
+            finalSourceIndices.add(sourceIndex);
+            finalMatchPairs.put(sourceIndex, new HashSet<>(Set.of(destIndex)));
+        }
+
+        candidates.setSourceIndices(finalSourceIndices);
+        candidates.setDestIndices(finalDestIndices);
+        candidates.setMatchPairs(finalMatchPairs);
+    }
+
+
+    private boolean tryAssign(Integer source, Map<Integer, Set<Integer>> matchPairs, Map<Integer, Integer> destOwner, Set<Integer> visited) {
+        for (Integer dest : matchPairs.getOrDefault(source, Collections.emptySet())) {
+            if (visited.contains(dest)) continue;
+            visited.add(dest);
+
+            if (!destOwner.containsKey(dest) || tryAssign(destOwner.get(dest), matchPairs, destOwner, visited)) {
+                destOwner.put(dest, source);
+                return true;
+            }
+        }
+        return false;
     }
 
 }

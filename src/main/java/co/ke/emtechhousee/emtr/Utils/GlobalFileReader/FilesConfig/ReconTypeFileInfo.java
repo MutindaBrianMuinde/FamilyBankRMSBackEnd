@@ -114,6 +114,10 @@ public class ReconTypeFileInfo {
      * Contains rules for extracting balances from transaction files.
      */
     private BalanceConfig balanceConfig;
+
+    // Amount Computation: adjustments to apply to the raw amount after extraction
+    private Boolean amountComputationEnabled;
+    private java.util.List<ProductsConfig.AmountAdjustmentConfig> amountAdjustments;
     
     /**
      * File-level value bindings: extract a value once from a specific row/column of the raw file

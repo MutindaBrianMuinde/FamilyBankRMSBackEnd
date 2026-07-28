@@ -82,7 +82,7 @@ public class SftpAsyncExecutor {
 
         localPathValidator.ensurePath(localTemplate, resolvedLocal);
 
-        boolean ok = handler.downloadFolder(tmp, resolvedRemote, resolvedLocal, null);
+        boolean ok = handler.downloadFolder(tmp, resolvedRemote, resolvedLocal, spec.getJobId());
         if (!ok) {
             silentDeleteIfEmptyDir(resolvedLocal);
             throw new ResourceValidationException("Folder download failed for remote path: " + resolvedRemote);
@@ -143,7 +143,7 @@ public class SftpAsyncExecutor {
                 localDir.delete();
             }
 
-            boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, null);
+            boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, spec.getJobId());
             if (!ok) {
 
                 silentDeleteIfEmptyDir(localFolder);

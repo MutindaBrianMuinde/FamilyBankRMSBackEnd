@@ -45,6 +45,10 @@ public class ProductsConfig {
         private BalanceConfig balanceConfig;
         /** File-level value bindings: extract once from specific file row/col, stamp on every transaction. */
         private List<FileValueBinding> fileValueBindings;
+
+        // Amount Computation
+        private Boolean amountComputationEnabled;
+        private List<AmountAdjustmentConfig> amountAdjustments;
         // XML configuration
         private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
         private String namespace;
@@ -246,6 +250,7 @@ public class ProductsConfig {
         private Integer multiBalanceClosingCol;
         /** Number of header rows to skip in multi-balance mode. */
         private Integer multiBalanceSkipHeaderRows;
+        private Boolean useTransactionFilters;
         private BalanceRule openingBalanceRule;
         private BalanceRule closingBalanceRule;
     }
@@ -304,6 +309,14 @@ public class ProductsConfig {
 
         private co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.CalculationConfig calculationConfig;
         private java.util.List<co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.TransactionFilter> transactionFilters;
+
+        // Balance Verification fields
+        private Boolean verifyClosingBalance;
+        private Integer verificationWindowSize;
+        private Integer verificationDebitColIndex;
+        private Integer verificationCreditColIndex;
+        private Integer verificationTranTypeColIndex;
+        private Integer verificationAmountColIndex;
     }
 
     @Data
@@ -314,6 +327,18 @@ public class ProductsConfig {
         private String value;
         private String regexPattern;
         private String regexFlags;
+    }
+
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AmountAdjustmentConfig {
+        private Long id;
+        private Integer columnIndex;
+        private String operation; // ADD or SUBTRACT
+        private String label;
+        private Boolean enabled;
+        private Integer priority;
     }
 
     @Getter

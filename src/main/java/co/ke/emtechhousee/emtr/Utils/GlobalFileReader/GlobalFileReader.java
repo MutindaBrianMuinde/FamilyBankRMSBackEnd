@@ -85,13 +85,21 @@ public class GlobalFileReader {
                 .orElseThrow(() -> new FileReaderException(
                         "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
-        List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
-        List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
-        Balances balancesWithParams = extractBalancesIfConfigured(
-                fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
-        if (balancesWithParams != null) {
-            balancesWithParams.setAccount(glAccount);
-            result.setBalances(balancesWithParams);
+        // Only extract single-balance if NOT in multi-balance mode
+        // (multi-balance extraction already happened inside processTransactionsFilesWithBalances)
+        if (fileInfo.getBalanceConfig() == null
+                || !Boolean.TRUE.equals(fileInfo.getBalanceConfig().getMultiBalanceMode())) {
+            List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
+            List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
+            Balances balancesWithParams = extractBalancesIfConfigured(
+                    fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
+            if (balancesWithParams != null) {
+                balancesWithParams.setAccount(glAccount);
+                result.setBalances(balancesWithParams);
+            }
+        } else {
+            log.info("Multi-balance mode active — skipping single-balance extraction. {} entries in balancesList",
+                    result.getBalancesList() != null ? result.getBalancesList().size() : 0);
         }
 
         return result;
@@ -249,13 +257,8 @@ public class GlobalFileReader {
                 fileInfo.getBalanceConfig(), linesForBalance, delimiter);
     }
 
-    private Balances extractBalancesIfConfigured(
-            ReconTypeFileInfo fileInfo,
-            List<TransactionRecord> transactions,
-            List<String> rawFileLines,
-            List<org.w3c.dom.Element> xmlElements,
-            LocalDate reconDate,
-            String glAccount) {
+    private Balances extractBalancesIfConfigured(ReconTypeFileInfo fileInfo, List<TransactionRecord> transactions,
+            List<String> rawFileLines, List<org.w3c.dom.Element> xmlElements, LocalDate reconDate, String glAccount) {
 
         // Check if balance config exists and is enabled
         if (fileInfo.getBalanceConfig() == null) {
@@ -310,9 +313,18 @@ public class GlobalFileReader {
                 log.info("Line filters count: {}", lineFilters.size());
                 boolean usingDedicatedBalanceSheet = fileInfo.getBalanceSheetRawLines() != null
                         && !fileInfo.getBalanceSheetRawLines().isEmpty();
-                List<String> linesForBalance = usingDedicatedBalanceSheet
-                        ? fileInfo.getBalanceSheetRawLines()
-                        : rawFileLines;
+                // When useTransactionFilters=true, use transaction raw lines (filters match transaction columns)
+                boolean useFullFilters = fileInfo.getBalanceConfig() != null
+                        && Boolean.TRUE.equals(fileInfo.getBalanceConfig().getUseTransactionFilters());
+                List<String> linesForBalance;
+                if (useFullFilters) {
+                    linesForBalance = rawFileLines;
+                    log.info("[Balance] useTransactionFilters=true — using transaction raw lines for balance extraction");
+                } else {
+                    linesForBalance = usingDedicatedBalanceSheet
+                            ? fileInfo.getBalanceSheetRawLines()
+                            : rawFileLines;
+                }
 
                 List<LineFilterRuleInfo> balanceLineFilters = lineFilters;
                 log.info("Balance extraction: using {} ({} lines, balanceSheetIndex={}), filters count: {}",
