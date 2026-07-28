@@ -76,7 +76,7 @@ public class CreditService {
         registerGroupMembership(coreGroup, thirdPartyGroup, matchResult, groupKey, debitResolved ? null : debit);
 
         for (Transactions credit : credits) {
-            markAsMovement(credit, processingDate, sessionId, "Amortized against debit RRN: " + debit.getRrn());
+            markAsMovement(credit, processingDate, sessionId, "Amortized against debit Ref: " + debit.getRefNum());
         }
 
         if (debit.getOriginalAmount() == null) {

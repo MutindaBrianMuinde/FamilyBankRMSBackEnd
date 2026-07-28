@@ -3431,11 +3431,12 @@ public class SummaryService {
             // Charge keys end in a Charge-Basis slug ("match", a status id, …), not a real
             // SourceType — resolve via the configured section instead of the generic
             // source/status/credit-debit string parsing below, which assumes SOURCE/DESTINATION.
-            ConfiguredStatusSection chargeSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
-            if (chargeSection != null && "charge".equalsIgnoreCase(chargeSection.statusName())) {
+            ConfiguredStatusSection configuredSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
+            boolean useOriginalAmount = configuredSection != null && configuredSection.useOriginalAmount();
+            if (configuredSection != null && "charge".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> chargeRecords = filterTransactionsByBranch(
-                        findChargeBasisRecords(chargeSection, gl, reconDate), branchContext);
-                return sumTransactionsByCreditDebit(chargeRecords, chargeSection.creditDebit(), false);
+                        findChargeBasisRecords(configuredSection, gl, reconDate), branchContext);
+                return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount);
             }
 
             SourceType sourceType = extractSourceType(normalizedKey);
@@ -3446,7 +3447,7 @@ public class SummaryService {
                 // status becomes the first part before _plus_
                 String status = extractStatus.split("_plus_")[0];
 
-                double baseAmount = 0.0;
+                double baseAmount;
                 double chargesTotal = 0.0;
 
                 boolean includePending = extractStatus.contains("pending");
@@ -3456,15 +3457,9 @@ public class SummaryService {
                         branchContext
                 );
 
-                if (extractStatus.contains("pending")) {
-                    baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, true);
-                } else {
-                    baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, false);
-                }
+                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount);
 
                 if (extractStatus.contains("charge")) {
-                    ConfiguredStatusSection configuredSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
-
                     if (configuredSection != null && configuredSection.usesInlineCharges()) {
                         chargesTotal = deduplicateTransactions(baseTransactions).stream()
                                 .map(tx -> toDoubleOrZero(rawStatusFieldValue(configuredSection.inlineChargeField(), tx, false, reconDate)))
@@ -3496,7 +3491,8 @@ public class SummaryService {
             return sumTransactionsByCreditDebit(
                     filterTransactionsByBranch(findTransactionsByStatus(extractStatus, gl, reconDate, sourceType, sessionId, false, creditDebit), branchContext),
                     creditDebit,
-                    false
+                    false,
+                    useOriginalAmount
             );
         }
 
@@ -3926,23 +3922,40 @@ public class SummaryService {
     }
 
     private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending) {
+        return sumTransactionsByCreditDebit(txs, creditDebit, includePending, false);
+    }
+
+    private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending, boolean useOriginalAmount) {
         if (txs == null || txs.isEmpty()) {
             return 0.0;
         }
         return txs.stream()
                 .map(tx -> {
                     if (creditDebit != null && !creditDebit.isBlank()) {
-                        BigDecimal amount = tx.getTranAmount();
+                        BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
                         return amount != null ? amount.doubleValue() : 0.0;
                     }
                     if (includePending) {
-                        return toSignedAmount(tx);
+                        return toSignedAmount(tx, useOriginalAmount);
                     }
-                    BigDecimal amount = tx.getTranAmount();
+                    BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
                     return amount != null ? amount.doubleValue() : 0.0;
                 })
                 .filter(Objects::nonNull)
                 .reduce(0.0, Double::sum);
+    }
+
+    /** originalAmount is only ever populated for debits touched by credit amortization —
+     * everything else naturally falls back to tranAmount, so this is a safe no-op for any
+     * status section outside that feature. */
+    private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount) {
+        if (tx == null) {
+            return null;
+        }
+        if (useOriginalAmount && tx.getOriginalAmount() != null) {
+            return tx.getOriginalAmount();
+        }
+        return tx.getTranAmount();
     }
 
     private boolean isDebitTransaction(Transactions tx) {
@@ -4197,6 +4210,11 @@ public class SummaryService {
                 // same status can be split into a "new today" section (includePending=false)
                 // and an "outstanding brought forward" section alongside it.
                 boolean outstandingOnly = asBoolean(rawStatus.get("outstandingOnly"));
+                // Sums this section's transactions using Transactions.originalAmount instead
+                // of the (possibly amortization-reduced) tranAmount. Falls back to tranAmount
+                // per-record whenever originalAmount is null — i.e. for every transaction that
+                // was never touched by credit amortization — so it's a safe no-op elsewhere.
+                boolean useOriginalAmount = asBoolean(rawStatus.get("useOriginalAmount"));
                 boolean includeCharges = asBoolean(rawStatus.get("includeCharges"));
                 String chargeMode = Objects.toString(rawStatus.get("chargeMode"), "RELATED_TXN").trim();
                 String inlineChargeField = Objects.toString(rawStatus.get("inlineChargeField"), "").trim();
@@ -4229,7 +4247,8 @@ public class SummaryService {
                             debitDisplayColumns,
                             chargeBasisStatusId,
                             chargeBasisStatusName,
-                            outstandingOnly
+                            outstandingOnly,
+                            useOriginalAmount
                     ));
                     sections.add(new ConfiguredStatusSection(
                             statusName,
@@ -4243,7 +4262,8 @@ public class SummaryService {
                             creditDisplayColumns,
                             chargeBasisStatusId,
                             chargeBasisStatusName,
-                            outstandingOnly
+                            outstandingOnly,
+                            useOriginalAmount
                     ));
                 } else {
                     sections.add(new ConfiguredStatusSection(
@@ -4258,7 +4278,8 @@ public class SummaryService {
                             statusDisplayColumns,
                             chargeBasisStatusId,
                             chargeBasisStatusName,
-                            outstandingOnly
+                            outstandingOnly,
+                            useOriginalAmount
                     ));
                 }
             }
@@ -5199,7 +5220,12 @@ public class SummaryService {
     }
 
     private double toSignedAmount(Transactions tx) {
-        double amount = tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0;
+        return toSignedAmount(tx, false);
+    }
+
+    private double toSignedAmount(Transactions tx, boolean useOriginalAmount) {
+        BigDecimal resolved = resolveSectionAmount(tx, useOriginalAmount);
+        double amount = resolved != null ? resolved.doubleValue() : 0.0;
         if ("D".equalsIgnoreCase(tx.getTranType())) {
             return -amount;
         }
@@ -5873,7 +5899,8 @@ public class SummaryService {
             List<StatusDisplayColumn> displayColumns,
             String chargeBasisStatusId,
             String chargeBasisStatusName,
-            boolean outstandingOnly
+            boolean outstandingOnly,
+            boolean useOriginalAmount
     ) {
         String displayStatusName() {
             if (creditDebit == null || creditDebit.isBlank()) {
