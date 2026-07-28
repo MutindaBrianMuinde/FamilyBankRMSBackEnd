@@ -833,6 +833,7 @@ public class DynamicAnalyticsService {
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
         boolean matchStatus  = "match".equalsIgnoreCase(status);
+        boolean movementStatus  = CONSTANTS.MOVEMENT.equalsIgnoreCase(status);
         String normalizedBranchCode = normalizeBranchCode(branchCode);
 
         List<Transactions> transactions;
@@ -841,14 +842,18 @@ public class DynamicAnalyticsService {
                 transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
             } else if (matchStatus) {
                 transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
-            } else {
+            }
+            else {
                 transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(date, glIds, status, sessionId, normalizedBranchCode);
             }
         } else if (allStatuses) {
             transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
         } else if (matchStatus) {
             transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcel(date, glIds, sessionId);
-        } else {
+        }else if(movementStatus){
+            transactions = analyticsRepository.findRecordsByDateAndStatusAndGlIdsForExcel(date, CONSTANTS.MOVEMENT, glIds, sessionId);
+        }
+        else {
             transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcel(date, glIds, status, sessionId);
         }
 

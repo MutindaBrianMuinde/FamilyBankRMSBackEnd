@@ -14,5 +14,6 @@ public enum ReconType {
     CLEARING,
     BRANCH,
     FINANCE,
-    HR
+    HR,
+    CREDIT
 }

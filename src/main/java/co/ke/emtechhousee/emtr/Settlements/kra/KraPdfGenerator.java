@@ -76,7 +76,7 @@ public class KraPdfGenerator {
         title.setAlignment(Element.ALIGN_CENTER);
         doc.add(title);
 
-        Paragraph sub = new Paragraph("Posting Date: " + date.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), subFont);
+        Paragraph sub = new Paragraph("Collection Date: " + date.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), subFont);
         sub.setAlignment(Element.ALIGN_CENTER);
         doc.add(sub);
         doc.add(new Paragraph("\n"));
@@ -92,7 +92,7 @@ public class KraPdfGenerator {
     private void addPostingTable(Document doc, List<Kra> data, String type, Font headerFont,
                                  Font normalFont, BaseColor headerBg, Font boldFont) throws DocumentException {
 
-        float[] columnWidths = {5f, 12f, 35f, 18f, 30f};
+        float[] columnWidths = {5f, 12f, 35f,0f, 30f};
         PdfPTable table = new PdfPTable(columnWidths);
         table.setWidthPercentage(100);
 

@@ -28,31 +28,9 @@ public class CONSTANTS {
     public static final Character NO = 'N';
     public static final String CLOSED = "Closed";
 
-    public static final String FINACLE = "FINACLE";
+
     public static final String THIRDPARTY = "ThirdParty";
-    public static final String BALANCES = "Balances";
-
+    public static final String MOVEMENT = "Movement";
     public static final String RESOLVED = "Resolved";
-    public static final String TZSELCOM = "TZSELCOM";
 
-    public static final String FINACLE_SELCOM="FINACLE_SELCOM";
-    public static final String TZVODA="TZVODA";
-    public static final String FINACLE_VODA = "FINACLE_VODA";
-    public static final String COMMISION = "Commision";
-    public static final String PENDING_AUTO_REV = "Pending Auto Reversal";
-    public static final String REFUND = "Refund";
-    public static final String CUSTOMER_REVERSAL = "Customer Reversal";
-
-    public static final String AUTO_REVERSAL = "Auto Reversal";
-
-    public static final String SPILL_OVER = "Spillover";
-
-    public static final String MOBILE_REV = "Mobile Reversal";
-    public static final String REVERSED_PAID_IN = "Reversed Pain In";
-
-    public static final String MANUAL_VERIFICATION = "Manual Verification";
-    public static final String MANUAL_VALIDATION = "Manual Validation";
-
-    public static final String GAG = "GAG";
-    public static final String MATCHED_SPILL_OVER = "Matched Spillover";
 }
