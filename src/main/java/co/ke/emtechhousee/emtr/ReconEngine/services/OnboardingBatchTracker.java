@@ -43,15 +43,18 @@ public class OnboardingBatchTracker {
     private final OnboardingBatchRepository repo;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Long start(String fileName, String fileHash, ModuleType moduleType, GlMaintenance gl) {
+    public Long start(String fileName, String fileHash, byte[] fileContent, String contentType,
+                       ModuleType moduleType, GlMaintenance gl) {
         OnboardingBatch batch = new OnboardingBatch();
         batch.setFileName(fileName);
         batch.setFileHash(fileHash);
+        batch.setFileContent(fileContent);
+        batch.setContentType(contentType);
         batch.setModuleType(moduleType);
         batch.setGlMaintenance(gl);
         batch.setStartedAt(LocalDateTime.now());
         batch.setStatus(OnboardingStatus.IN_PROGRESS);
-        return repo.save(batch).getId(); // commits immediately, independent of the import
+        return repo.save(batch).getId();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
