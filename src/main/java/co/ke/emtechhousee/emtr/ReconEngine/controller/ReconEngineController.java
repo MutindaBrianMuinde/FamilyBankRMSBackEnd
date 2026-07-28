@@ -1,16 +1,20 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.*;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
+import org.springframework.data.domain.Page;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +25,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -56,6 +61,8 @@ public class ReconEngineController {
     private final RangeHandler rangeHandler;
     private final ReconProgressTracker reconProgressTracker;
     private final ReconMgtService reconMgtService;
+    private final OnboardingBatchRepository onboardingBatchRepository;
+
 
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
@@ -235,5 +242,66 @@ public class ReconEngineController {
                 .contentLength(template.length)
                 .body(template);
     }
+
+
+    @GetMapping("/list-onboarded")
+    public ResponseEntity<ApiResponse<PagedResponse<OnboardingBatchResponse>>> listOnboarded(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "startedAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<OnboardingBatchResponse> pagedResult =
+                onboardingBatchRepository.findAllOnboarded(pageable);
+
+        String message = pagedResult.getContent().isEmpty() ? "No onboarded batches found." : "Onboarded batches fetched successfully.";
+
+        ApiResponse<PagedResponse<OnboardingBatchResponse>> response =
+                ResponseBuilder.paged(
+                        pagedResult.getContent(),
+                        pagedResult.getNumber(),
+                        pagedResult.getTotalElements(),
+                        pagedResult.getTotalPages(),
+                        message
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+
+    @GetMapping("/search-onboarded")
+    public ResponseEntity<ApiResponse<PagedResponse<OnboardingBatchResponse>>> searchOnboarded(
+            @RequestParam(required = false) String fileName,
+            @RequestParam(required = false) String moduleName,
+            @RequestParam(required = false) String glMaintenance,
+            @RequestParam(required = false) OnboardingStatus status,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime fromDate,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime toDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "startedAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        Sort sort = direction.equalsIgnoreCase("desc")  ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<OnboardingBatchResponse> pagedResult = onboardingBatchRepository.search(fileName, moduleName, glMaintenance, status, fromDate, toDate, pageable);
+
+        String message = pagedResult.getContent().isEmpty() ? "No onboarded batches found." : "Onboarded batches searched successfully.";
+
+        ApiResponse<PagedResponse<OnboardingBatchResponse>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+
+        return ResponseEntity.ok(response);
+    }
+
 
 }

@@ -6,7 +6,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionUploadSummary;
 
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.*;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -42,6 +43,8 @@ import com.github.pjfanning.xlsx.StreamingReader;
 import java.util.concurrent.atomic.AtomicReference;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.security.*;
+import java.time.LocalDateTime;
 
 
 @Service
@@ -57,6 +60,9 @@ public class OnboardExceptionsService {
     private static final int BATCH_SIZE = 1000;
     private final ReconHelperMethods helperMethods;
     private final ReconMgtService reconMgtService;
+
+    private final OnboardingBatchRepository onboardingBatchRepository;
+    private final OnboardingBatchTracker onboardingBatchTracker;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -97,14 +103,35 @@ public class OnboardExceptionsService {
         int totalCount = 0;
 
         List<SkippedRow> skippedRows = new ArrayList<>();
-        // Every distinct reconDate a row landed on — onboarded exceptions carry no session, so
-        // (glMaintenanceId, date) is the whole scope needed to refresh GLReconMgt.analytics.
         Set<Date> touchedReconDates = new HashSet<>();
 
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new ResourceNotFoundException("GL Maintenance not found: " + glMaintenanceId));
         ModuleType moduleType = moduleTypeRepository.findById(moduleTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Module Type not found: " + moduleTypeId));
+
+        // ── DEDUP + BATCH TRACKING (only for actual saves, not previews) ──
+        Long batchId = null;
+        if (saveToDb) {
+            String fileHash;
+            try {
+                fileHash = computeSha256(file.getBytes());
+            } catch (IOException e) {
+                return emptyResult("Could not read file for hashing: " + e.getMessage());
+            }
+
+            boolean alreadyOnboarded = onboardingBatchRepository
+                    .existsByFileHashAndModuleType_IdAndGlMaintenance_IdAndStatus(
+                            fileHash, moduleTypeId, glMaintenanceId, OnboardingStatus.COMPLETED);
+
+            if (alreadyOnboarded) {
+                return emptyResult("This exact file has already been successfully onboarded for this GL/module. Skipping duplicate.");
+            }
+
+            // Committed immediately in its own transaction — survives even if the import below
+            // crashes, times out, or the session is lost, so a later login can see it as IN_PROGRESS.
+            batchId = onboardingBatchTracker.start(file.getOriginalFilename(), fileHash, moduleType, glMaintenance);
+        }
 
         try (Workbook workbook = StreamingReader.builder()
                     .rowCacheSize(500)
@@ -115,6 +142,7 @@ public class OnboardExceptionsService {
             Iterator<Row> rowIterator = sheet.iterator();
 
             if (!rowIterator.hasNext()) {
+                if (saveToDb) onboardingBatchTracker.fail(batchId, "File has no rows");
                 return emptyResult("File has no rows");
             }
 
@@ -135,12 +163,14 @@ public class OnboardExceptionsService {
             }
 
             if (columnMap == null) {
-                return emptyResult("Could not locate valid header(AMOUNT and DATE) rows in the uploaded file");
+                String msg = "Could not locate valid header(AMOUNT and DATE) rows in the uploaded file";
+                if (saveToDb) onboardingBatchTracker.fail(batchId, msg);
+                return emptyResult(msg);
             }
 
             final Integer valueDateIdx       = columnMap.get("value date");
-            final Integer dateIdx            = columnMap.get("date");
-            final Integer amountIdx          = columnMap.get("amount");
+            final Integer dateIdx            = getColumnIndex(columnMap, "date", "recon date", "recon_date");
+            final Integer amountIdx          = getColumnIndex(columnMap, "amount", "tran_amount");
             final Integer drAmountIdx        = getColumnIndex(columnMap, "dr amount", "dr_amount", "debit", "debit amount");
             final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
@@ -149,12 +179,11 @@ public class OnboardExceptionsService {
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
-            final Integer tranIdx            = getColumnIndex(columnMap, "tran id", "trn ref no");
+            final Integer tranIdx            = getColumnIndex(columnMap, "tran id", "trn ref no", "tran_id", "tranid");
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx          = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx        = columnMap.get("currency");
 
-            // Rows with no parseable date fall back to the first valid date found in the file instead of being skipped.
             final Date fallbackReconDate = findFallbackReconDate(file, dateIdx);
 
             List<Transactions> batch = new ArrayList<>(BATCH_SIZE);
@@ -173,7 +202,6 @@ public class OnboardExceptionsService {
                 String rawAmount   = amountIdx   != null ? getCellRawString(row.getCell(amountIdx))
                                                            : (rawDrAmount != null ? rawDrAmount : rawCrAmount);
 
-                // ── GATE 1: Amount (DR/CR split columns, falling back to single AMOUNT column) ──
                 BigDecimal drAmount = drAmountIdx != null ? getDecimal(row.getCell(drAmountIdx)) : null;
                 BigDecimal crAmount = crAmountIdx != null ? getDecimal(row.getCell(crAmountIdx)) : null;
 
@@ -192,15 +220,12 @@ public class OnboardExceptionsService {
                             currentRowNum, drAmount, crAmount, rawDate, rawNarr, rawRef);
                     continue;
                 } else if (hasDr) {
-                    // A negative under either split column is a reversal — flip its type,
-                    // matching how the single-AMOUNT fallback below reads the sign.
                     parsedAmount = drAmount.abs();
                     derivedTranType = drAmount.signum() < 0 ? "C" : "D";
                 } else if (hasCr) {
                     parsedAmount = crAmount.abs();
                     derivedTranType = crAmount.signum() < 0 ? "D" : "C";
                 } else if (amountIdx != null) {
-                    // Fallback: single AMOUNT column + DR/CR flag (legacy format)
                     BigDecimal fallbackAmount = getDecimal(row.getCell(amountIdx));
                     if (fallbackAmount == null || fallbackAmount.compareTo(BigDecimal.ZERO) == 0) {
                         if (!isRowBlank(row)) {
@@ -228,24 +253,6 @@ public class OnboardExceptionsService {
                     continue;
                 }
 
-                // ── GATE 2: Date — fall back to the file's first valid date rather than skipping ──
-                /*Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
-                if (reconDate == null) {
-                    if (fallbackReconDate == null) {
-                        skippedRows.add(new SkippedRow(
-                                currentRowNum, SkipReason.NULL_DATE,
-                                rawDate, rawAmount, rawNarr, rawRef,
-                                "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() + " present but no date could be parsed or found anywhere in the file"));
-                        log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}' — no fallback date available in file",
-                                currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
-                        continue;
-                    }
-                    reconDate = fallbackReconDate;
-                    log.warn("Row {} has no valid date — defaulted to first record's date '{}'. raw_date='{}' narration='{}' ref='{}'",
-                            currentRowNum, fallbackReconDate, rawDate, rawNarr, rawRef);
-                }*/
-
-                // ── GATE 2: Date — row MUST have its own parseable date, no fallback ──
                 Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
                 if (reconDate == null) {
                     skippedRows.add(new SkippedRow(
@@ -265,7 +272,6 @@ public class OnboardExceptionsService {
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx))         : null;
                 String branch            = branchIdx       != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
-
 
                 Transactions tx = new Transactions();
                 tx.setReconDate(reconDate);
@@ -302,7 +308,6 @@ public class OnboardExceptionsService {
                     touchedReconDates.add(reconDate);
                 }
 
-                // ── BATCH FLUSH — evicts session cache, keeps heap flat across 300k rows ──
                 if (saveToDb && batch.size() >= BATCH_SIZE) {
                     transactionsRepository.saveAll(batch);
                     entityManager.flush();
@@ -323,19 +328,26 @@ public class OnboardExceptionsService {
             }
 
             if (totalCount == 0) {
+                if (saveToDb) onboardingBatchTracker.fail(batchId, "No valid transactions found in the uploaded file");
                 return emptyResult("No valid transactions found in the uploaded file");
             }
 
-            // ── TAIL FLUSH — remaining rows that didn't fill a full batch ──
             if (saveToDb && !batch.isEmpty()) {
                 transactionsRepository.saveAll(batch);
                 entityManager.flush();
                 entityManager.clear();
             }
 
+            // ── Only marked COMPLETED once every row has been flushed to the DB ──
+            if (saveToDb) {
+                onboardingBatchTracker.complete(batchId, totalCount, totalDebit, totalCredit);
+            }
 
         } catch (Exception e) {
             log.error("Error processing transaction file", e);
+            if (saveToDb && batchId != null) {
+                onboardingBatchTracker.fail(batchId, e.getMessage());
+            }
             return emptyResult(saveToDb ? "Failed to save transactions: " + e.getMessage()
                                         : "Records could not be previewed: " + e.getMessage());
         }
@@ -350,6 +362,19 @@ public class OnboardExceptionsService {
         );
     }
 
+    private String computeSha256(byte[] data) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(data);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hash) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    
     private TransactionUploadSummary emptyResult(String message) {
         return new TransactionUploadSummary(0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, message, List.of());
     }
