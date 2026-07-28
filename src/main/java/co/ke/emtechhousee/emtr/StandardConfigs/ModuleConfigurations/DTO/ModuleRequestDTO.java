@@ -51,5 +51,6 @@ public class ModuleRequestDTO {
     @NotNull(message = "Subsidiary ID is required")
     private Long subsidiaryId;
     private Boolean postVarianceCheck;
-    
+    private Boolean creditAmortizationEnabled = false;
+
 }

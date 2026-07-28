@@ -11,6 +11,7 @@ public enum SourceType {
 
     SWEEPING_SUMMARY,
     REVENUE_COLLECTION,
+    CUSTOM_REPORT,
     TAX_CODES,
     PRN_BREAKDOWN
 }

@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.Utils.Sftp.components.LocalPathValidator;
 import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
+import co.ke.emtechhousee.emtr.ReconEngine.services.FileProgressTracker;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.jcraft.jsch.*;
 import lombok.AllArgsConstructor;
@@ -41,12 +42,14 @@ public class SftpSourceHandler implements SourceHandler {
 
     private final PathResolver pathResolver;
     private final LocalPathValidator localPathValidator;
+    private final FileProgressTracker progressTracker;
 
 
     @Override
-    public void process(SourceLocation location, FileConfig fileConfig, Date date) throws Exception {
+    public void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception {
         Session session = null;
         ChannelSftp channelSftp = null;
+        boolean tracking = sessionId != null;
         try {
             String resolvedRemoteDir = pathResolver.resolve(location.getRemotePath(), date, fileConfig);
             resolvedRemoteDir = normalizePath(resolvedRemoteDir);
@@ -84,11 +87,15 @@ public class SftpSourceHandler implements SourceHandler {
             String remoteFilePath = resolvedRemoteDir + File.separator + fileName;
             String tempFilePath = localFilePath + ".part";
 
+            long expected = channelSftp.stat(remoteFilePath).getSize();
+            if (tracking) {
+                progressTracker.start(sessionId, remoteFilePath, localFilePath, expected);
+            }
+
             try {
                 Files.deleteIfExists(Paths.get(tempFilePath));
                 channelSftp.get(remoteFilePath, tempFilePath);
 
-                long expected = channelSftp.stat(remoteFilePath).getSize();
                 long actual = Files.size(Paths.get(tempFilePath));
                 if (actual != expected) {
                     throw new IOException("File size mismatch for " + fileName +
@@ -99,11 +106,17 @@ public class SftpSourceHandler implements SourceHandler {
                         StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
 
+                if (tracking) {
+                    progressTracker.addBytes(sessionId, actual, fileName);
+                    progressTracker.complete(sessionId);
+                }
+
                 log.info("Downloaded successfully: {} → {}", remoteFilePath, localFilePath);
 
             } catch (Exception e) {
                 silentDelete(tempFilePath);
                 silentDeleteIfEmpty(localFilePath);
+                if (tracking) progressTracker.fail(sessionId, e.getMessage());
                 throw e;
             }
 
@@ -214,10 +227,10 @@ public class SftpSourceHandler implements SourceHandler {
 
 
     @Override
-    public boolean downloadFolder(SourceLocation location, String remoteFolder,
-                                  String localFolder, String sessionId) throws Exception {
+    public boolean downloadFolder(SourceLocation location, String remoteFolder, String localFolder, String sessionId) throws Exception {
         Session session = null;
         ChannelSftp channelSftp = null;
+        boolean tracking = sessionId != null;
 
         try {
             JSch jsch = new JSch();
@@ -251,17 +264,41 @@ public class SftpSourceHandler implements SourceHandler {
 
             log.info("Found {} files to download from {}", allFiles.size(), remoteFolder);
 
+
+            long totalBytes = allFiles.stream().mapToLong(FileInfo::getSize).sum();
+            if (tracking) {
+                progressTracker.start(sessionId, remoteFolder, localFolder, totalBytes);
+            }
+
             int successCount = 0;
-            for (FileInfo file : allFiles) {
-                if (downloadFile(channelSftp, file)) {
-                    successCount++;
+            try {
+                for (FileInfo file : allFiles) {
+                    boolean ok = downloadFile(channelSftp, file);
+                    if (ok) {
+                        successCount++;
+                        if (tracking) {
+                            progressTracker.addBytes(sessionId, file.getSize(), file.getRelativePath());
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                if (tracking) progressTracker.fail(sessionId, e.getMessage());
+                throw e;
+            }
+
+            log.info("Downloaded {}/{} files from {}", successCount, allFiles.size(), remoteFolder);
+
+            boolean allSucceeded = successCount == allFiles.size();
+            if (tracking) {
+                if (allSucceeded) {
+                    progressTracker.complete(sessionId);
+                } else {
+                    progressTracker.fail(sessionId,
+                            successCount + "/" + allFiles.size() + " files downloaded — some failed");
                 }
             }
 
-            log.info("Downloaded {}/{} files from {}",
-                    successCount, allFiles.size(), remoteFolder);
-
-            return successCount == allFiles.size();
+            return allSucceeded;
 
         } finally {
             if (channelSftp != null) channelSftp.disconnect();

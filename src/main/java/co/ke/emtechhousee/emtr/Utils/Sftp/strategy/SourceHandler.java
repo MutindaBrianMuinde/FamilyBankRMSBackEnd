@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface SourceHandler {
 
-    void process(SourceLocation location, FileConfig fileConfig, Date date) throws Exception;
+    void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception;
 
     default boolean downloadFolder(SourceLocation location, String remoteFolder, String localFolder)
             throws Exception {

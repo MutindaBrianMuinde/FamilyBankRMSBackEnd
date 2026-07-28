@@ -5,9 +5,10 @@ import java.util.List;
 
 public record KraResponse(
 
-        List<RevenueCollection> revenueCollectionList,
-        List<SweepingSummary> sweepingSummaryList,
-        List<SweepingSummary> customsTransactionsSummaryList,
+        List<RevenueCollection> iTaxReports,
+        List<RevenueCollection> customReports,
+//        List<SweepingSummary> sweepingSummaryList,
+//        List<SweepingSummary> customsTransactionsSummaryList,
         List<CbkAccount> cbkAccounts,
         List<PrnBreakDown> prnBreakDowns,
         BigDecimal totalCustoms,
