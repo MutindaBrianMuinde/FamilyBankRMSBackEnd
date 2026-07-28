@@ -280,30 +280,31 @@ public class ReconEngineController {
 
     @GetMapping("/search-onboarded")
     public ResponseEntity<ApiResponse<PagedResponse<OnboardingBatchResponse>>> searchOnboarded(
-            @RequestParam(required = false) String fileName,
-            @RequestParam(required = false) String moduleName,
-            @RequestParam(required = false) String glMaintenance,
-            @RequestParam(required = false) OnboardingStatus status,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime fromDate,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime toDate,
+            @RequestParam(required = false) String search,          // ← single search term
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "startedAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
 
-        Sort sort = direction.equalsIgnoreCase("desc")  ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Sort sort = direction.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        Page<OnboardingBatchResponse> pagedResult = onboardingBatchRepository.search(fileName, moduleName, glMaintenance, status, fromDate, toDate, pageable);
+        Page<OnboardingBatchResponse> pagedResult = onboardingBatchRepository.search(search, pageable);
 
-        String message = pagedResult.getContent().isEmpty() ? "No onboarded batches found." : "Onboarded batches searched successfully.";
+        String message = pagedResult.getContent().isEmpty()
+                ? "No onboarded batches found."
+                : "Onboarded batches searched successfully.";
 
-        ApiResponse<PagedResponse<OnboardingBatchResponse>> response = ResponseBuilder.paged(pagedResult.getContent(), pagedResult.getNumber(), pagedResult.getTotalElements(), pagedResult.getTotalPages(), message);
+        ApiResponse<PagedResponse<OnboardingBatchResponse>> response =
+                ResponseBuilder.paged(
+                        pagedResult.getContent(),
+                        pagedResult.getNumber(),
+                        pagedResult.getTotalElements(),
+                        pagedResult.getTotalPages(),
+                        message);
 
         return ResponseEntity.ok(response);
     }
