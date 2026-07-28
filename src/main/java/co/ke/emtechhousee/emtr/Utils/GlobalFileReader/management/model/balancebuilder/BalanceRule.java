@@ -47,55 +47,23 @@ public class BalanceRule implements Serializable {
     @Column(nullable = false)
     private Boolean enabled = false;
 
-    // ============== NEW FIELDS FOR MULTI-SOURCE BALANCE EXTRACTION ==============
-    
-    /**
-     * Source type for balance extraction (NEW)
-     * - FILE_EXTRACTION: Extract from uploaded file (original functionality)
-     * - DATABASE_QUERY: Query from database table
-     * - CALCULATED: Calculate from opening balance + filtered transactions
-     * 
-     * DEFAULT: FILE_EXTRACTION (for backward compatibility)
-     */
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", length = 50)
     private BalanceSourceType sourceType = BalanceSourceType.FILE_EXTRACTION;
 
-    /**
-     * Query type identifier for DATABASE_QUERY source (NEW)
-     * Examples: "CLOSING_BALANCE_PREVIOUS_DAY", "OPENING_BALANCE_CURRENT_DAY"
-     */
     @Column(name = "query_type", length = 100)
     private String queryType;
 
-    /**
-     * SQL query for DATABASE_QUERY source (NEW)
-     * Uses parameterized queries with named parameters (e.g., :accountNumber, :previousDate)
-     */
     @Column(name = "database_query", columnDefinition = "TEXT")
     private String databaseQuery;
 
-    /**
-     * Named parameters for database query (NEW)
-     * Stored as JSON: {"paramName": "dynamicExpression"}
-     * Example: {"accountNumber": "${columnMapping.ACCOUNT_NUMBER}", "previousDate": "${currentDate - 1}"}
-     */
     @Type(JsonType.class)
     @Column(name = "query_parameters", columnDefinition = "jsonb")
     private Map<String, String> queryParameters = new HashMap<>();
 
-    /**
-     * Calculation configuration for CALCULATED source (NEW)
-     * Embedded configuration for opening balance source, transaction filters, and operations
-     */
     @Embedded
     private CalculationConfig calculationConfig;
 
-    /**
-     * Transaction filters for CALCULATED source (NEW)
-     * Filters which transactions to include in balance calculation
-     * One-to-Many relationship with TransactionFilter entity
-     */
     @OneToMany(mappedBy = "balanceRule", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     @OrderBy("priority ASC")
@@ -103,7 +71,6 @@ public class BalanceRule implements Serializable {
     private List<TransactionFilter> transactionFilters = new ArrayList<>();
 
     // ============== EXISTING FILE_EXTRACTION FIELDS ==============
-
     @Enumerated(EnumType.STRING)
     @Column(name = "extraction_method", length = 30)
     private BalanceExtractionMethod extractionMethod;
@@ -204,10 +171,6 @@ public class BalanceRule implements Serializable {
     private List<BalanceCondition> conditions = new ArrayList<>();
 
     // ============== BALANCE VERIFICATION FIELDS ==============
-    // When enabled, verifies the closing balance by walking backward from the last row
-    // and recomputing from the last verified consistent point.
-    // Solves out-of-order transaction commit issues in running balance files.
-
     @Column(name = "verify_closing_balance", columnDefinition = "boolean default false")
     private Boolean verifyClosingBalance = false;
 
