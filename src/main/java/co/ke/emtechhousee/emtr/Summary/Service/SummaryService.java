@@ -99,7 +99,8 @@ public class SummaryService {
             SourceType sourceType,
             Long sessionId,
             boolean includePending,
-            String creditDebit
+            String creditDebit,
+            boolean outstandingOnly
     ) {}
 
     /** One configured calculation row for the lightweight summary preview — label plus its
@@ -1781,10 +1782,11 @@ public class SummaryService {
                 ? slugifyForSourceKey(section.chargeBasisStatusId())
                 : (section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT));
         String pendingSegment = section.includePending() ? "_plus_pending" : "";
+        String outstandingOnlySegment = section.includePending() && section.outstandingOnly() ? "_outstanding_only" : "";
         String chargesSegment = section.includeCharges() ? "_plus_charges" : "";
         String splitSegment = section.splitCreditsDebits() ? "_split_credits_debits" : "";
         String creditDebitSegment = (section.creditDebit() != null && !section.creditDebit().isBlank()) ? "_" + section.creditDebit().toLowerCase(Locale.ROOT) : "";
-        return "status_" + statusName + pendingSegment + chargesSegment + splitSegment + creditDebitSegment + "_" + from;
+        return "status_" + statusName + pendingSegment + outstandingOnlySegment + chargesSegment + splitSegment + creditDebitSegment + "_" + from;
     }
 
     /** Normalizes a raw value (e.g. a Charge Basis id) into a stable worksheet-key segment.
@@ -3854,6 +3856,19 @@ public class SummaryService {
             boolean includePending,
             String creditDebit
     ) {
+        return findTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit, false);
+    }
+
+    private List<Transactions> findTransactionsByStatus(
+            String status,
+            GlMaintenance gl,
+            Date reconDate,
+            SourceType sourceType,
+            Long sessionId,
+            boolean includePending,
+            String creditDebit,
+            boolean outstandingOnly
+    ) {
         StatusTransactionsCacheKey cacheKey = new StatusTransactionsCacheKey(
                 status == null ? null : status.toLowerCase(Locale.ROOT),
                 gl.getId(),
@@ -3861,10 +3876,11 @@ public class SummaryService {
                 sourceType,
                 sessionId,
                 includePending,
-                creditDebit == null ? "" : creditDebit.toLowerCase(Locale.ROOT)
+                creditDebit == null ? "" : creditDebit.toLowerCase(Locale.ROOT),
+                outstandingOnly
         );
         return statusTransactionsCache.get().computeIfAbsent(cacheKey, ignored ->
-                fetchTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit));
+                fetchTransactionsByStatus(status, gl, reconDate, sourceType, sessionId, includePending, creditDebit, outstandingOnly));
     }
 
     private List<Transactions> fetchTransactionsByStatus(
@@ -3874,12 +3890,18 @@ public class SummaryService {
             SourceType sourceType,
             Long sessionId,
             boolean includePending,
-            String creditDebit
+            String creditDebit,
+            boolean outstandingOnly
     ) {
         if (includePending) {
             List<Transactions> txs = sessionId != null
                     ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
                     : transactionsRepository.findByOutstandingStatusAtReconDateAndSource(status, gl, reconDate, sourceType);
+            if (outstandingOnly && reconDate != null) {
+                txs = txs.stream()
+                        .filter(tx -> tx.getReconDate() == null || !tx.getReconDate().equals(reconDate))
+                        .toList();
+            }
             return filterTransactionsByBranch(filterTransactionsByCreditDebit(txs, creditDebit), null);
         }
 
@@ -4169,6 +4191,12 @@ public class SummaryService {
                 }
 
                 boolean includePending = asBoolean(rawStatus.get("includePending"));
+                // Only meaningful when includePending is true — narrows the combined
+                // "outstanding as of reconDate" set down to just the carried-forward
+                // records (excludes ones whose own reconDate is the selected date), so the
+                // same status can be split into a "new today" section (includePending=false)
+                // and an "outstanding brought forward" section alongside it.
+                boolean outstandingOnly = asBoolean(rawStatus.get("outstandingOnly"));
                 boolean includeCharges = asBoolean(rawStatus.get("includeCharges"));
                 String chargeMode = Objects.toString(rawStatus.get("chargeMode"), "RELATED_TXN").trim();
                 String inlineChargeField = Objects.toString(rawStatus.get("inlineChargeField"), "").trim();
@@ -4200,7 +4228,8 @@ public class SummaryService {
                             "debit",
                             debitDisplayColumns,
                             chargeBasisStatusId,
-                            chargeBasisStatusName
+                            chargeBasisStatusName,
+                            outstandingOnly
                     ));
                     sections.add(new ConfiguredStatusSection(
                             statusName,
@@ -4213,7 +4242,8 @@ public class SummaryService {
                             "credit",
                             creditDisplayColumns,
                             chargeBasisStatusId,
-                            chargeBasisStatusName
+                            chargeBasisStatusName,
+                            outstandingOnly
                     ));
                 } else {
                     sections.add(new ConfiguredStatusSection(
@@ -4227,7 +4257,8 @@ public class SummaryService {
                             null,
                             statusDisplayColumns,
                             chargeBasisStatusId,
-                            chargeBasisStatusName
+                            chargeBasisStatusName,
+                            outstandingOnly
                     ));
                 }
             }
@@ -4398,7 +4429,7 @@ public class SummaryService {
         if ("charge".equalsIgnoreCase(section.statusName())) {
             return findChargeBasisRecords(section, gl, reconDate);
         }
-        return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit());
+        return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit(), section.outstandingOnly());
     }
 
     /**
@@ -5841,7 +5872,8 @@ public class SummaryService {
             String creditDebit,
             List<StatusDisplayColumn> displayColumns,
             String chargeBasisStatusId,
-            String chargeBasisStatusName
+            String chargeBasisStatusName,
+            boolean outstandingOnly
     ) {
         String displayStatusName() {
             if (creditDebit == null || creditDebit.isBlank()) {

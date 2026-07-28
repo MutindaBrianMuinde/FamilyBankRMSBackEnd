@@ -9,6 +9,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.ManualExecutionRequestRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
@@ -67,6 +69,7 @@ public class ManualExecutionService {
     private final DynamicAnalyticsRepository analyticsRepository;
     private final ReconStatusRepo reconStatusRepo;
     private final ReconMgtService reconMgtService;
+    private final OutstandingTrackerRepository outstandingTrackerRepository;
 
 
     public EntityResponse<?> getTransactionsForManualMatching(
@@ -441,6 +444,7 @@ public class ManualExecutionService {
                     if (tx.getSession() != null) {
                         tx.setMatchedOnSessionId(tx.getSession().getId());
                     }
+                    clearStaleOutstandingTracker(tx);
                     touchedScopes.add(scopeOf(tx));
                 } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
                     tx.setStatus(CONSTANTS.EXCEPTION);
@@ -482,6 +486,8 @@ public class ManualExecutionService {
                 if (counterpart.getSession() != null) {
                     counterpart.setMatchedOnSessionId(counterpart.getSession().getId());
                 }
+                clearStaleOutstandingTracker(tx);
+                clearStaleOutstandingTracker(counterpart);
                 touchedScopes.add(scopeOf(tx));
                 touchedScopes.add(scopeOf(counterpart));
             }else if( request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH){
@@ -509,6 +515,35 @@ public class ManualExecutionService {
         for (GlAnalyticsScope scope : touchedScopes) {
             reconMgtService.recomputeGlAnalytics(
                     scope.moduleTypeId(), scope.glId(), scope.reconDate(), scope.sessionId());
+        }
+    }
+
+    /**
+     * A manually matched transaction is no longer outstanding, but its NewOutstandingTracker
+     * row(s) from the last automated run wouldn't otherwise get cleaned up until the next
+     * reconciliation pass. Remove the row for the most recent completed run (by reconDate,
+     * and by session too for session-based modules) so it doesn't linger as a false positive.
+     */
+    private void clearStaleOutstandingTracker(Transactions tx) {
+        if (tx == null || tx.getId() == null) {
+            return;
+        }
+        Long moduleTypeId = tx.getModuleTypeId();
+        if (moduleTypeId == null) {
+            return;
+        }
+        Long sessionId = tx.getSession() != null ? tx.getSession().getId() : null;
+
+        try {
+            ReconMgt latest = reconMgtService.fetchLatestSuccessRmgtByModule(moduleTypeId, sessionId);
+            if (latest.getSession() != null) {
+                outstandingTrackerRepository.deleteByTransactionAndLastSeenDateAndLastSeenSessionId(
+                        tx, latest.getReconDate(), latest.getSession().getId());
+            } else {
+                outstandingTrackerRepository.deleteByTransactionAndLastSeenDate(tx, latest.getReconDate());
+            }
+        } catch (Exception e) {
+            log.warn("Could not clear outstanding tracker for manually matched transaction {}: {}", tx.getId(), e.getMessage());
         }
     }
 
