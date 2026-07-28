@@ -25,6 +25,7 @@ public class RangeHandler {
     private final ReconciliationEngine reconciliationEngine;
     private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE);
     private final ModuleTypeRepo moduleTypeRepo;
+    private final ReconProgressTracker reconProgressTracker;
 
     public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
@@ -40,25 +41,30 @@ public class RangeHandler {
                     RANGE_RECON_SUPPORTED_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) +
                     " modules, coming soon for other modules");
         }
-
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
 
-        ResponseEntity<?> lastResponse = null;
-        for (String date : dates) {
-            try {
-                lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, date, sessionId, proceedOnFileMiss);
+        reconProgressTracker.beginRange(moduleTypeId, dates.size());
+        try {
+            ResponseEntity<?> lastResponse = null;
+            for (int i = 0; i < dates.size(); i++) {
+                reconProgressTracker.advanceRangeDate(moduleTypeId, i);
+                try {
+                    lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, dates.get(i), sessionId, proceedOnFileMiss);
 
-            } catch (FileMissChoiceException fmce) {
-                return buildFileMissResponse(fmce);
+                } catch (FileMissChoiceException fmce) {
+                    return buildFileMissResponse(fmce);
+                }
             }
-        }
 
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("status", "RANGE_RECON_COMPLETED");
-        summary.put("processedDates", dates);
-        summary.put("totalDates", dates.size());
-        summary.put("message", "Date-range reconciliation completed successfully for all " + dates.size() + " date(s).");
-        return ResponseEntity.ok(summary);
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("status", "RANGE_RECON_COMPLETED");
+            summary.put("processedDates", dates);
+            summary.put("totalDates", dates.size());
+            summary.put("message", "Date-range reconciliation completed successfully for all " + dates.size() + " date(s).");
+            return ResponseEntity.ok(summary);
+        } finally {
+            reconProgressTracker.endRange(moduleTypeId);
+        }
     }
 
     private List<String> stageDates(String start, String end) {

@@ -256,6 +256,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setAutoBalanceMatching(moduleType.getAutoBalanceMatching());
         dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
         dto.setPostVarianceCheck(moduleType.getPostVarianceCheck());
+        dto.setCreditAmortizationEnabled(moduleType.getCreditAmortizationEnabled());
 
         if (moduleType.getSessions() != null) {
             dto.setSessions(

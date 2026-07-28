@@ -58,12 +58,12 @@ public class KraMapper {
                 .build();
     }
 
-    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection,Date targetDate,Long glId) {
+    public Kra fromRevenueCollectionToKra(RevenueCollection revenueCollection,Date targetDate,Long glId,KraType kraType) {
         return Kra.builder()
                 .taxCode(revenueCollection.getTaxCode())
                 .taxObligation(revenueCollection.getTaxObligation())
                 .amount(revenueCollection.getAmount())
-                .kraType(KraType.INCOME)
+                .kraType(kraType)
                 .cbkAccount(revenueCollection.getCbkAccount())
                 .postingDate(targetDate)
                 .glId(glId)
