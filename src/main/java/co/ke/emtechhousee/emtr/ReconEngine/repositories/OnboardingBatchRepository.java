@@ -33,19 +33,20 @@ public interface OnboardingBatchRepository extends JpaRepository<OnboardingBatch
         from OnboardingBatch b
         join b.moduleType mt
         join b.glMaintenance gl
-        where (:fileName is null or lower(b.fileName) like lower(concat('%', :fileName, '%')))
-          and (:moduleTypeId is null or mt.id = :moduleTypeId)
-          and (:glMaintenanceId is null or gl.id = :glMaintenanceId)
-          and (:status is null or b.status = :status)
-          and (:fromDate is null or b.startedAt >= :fromDate)
-          and (:toDate is null or b.startedAt <= :toDate)
+        where (:fileName is null or lower(b.fileName) like lower(concat('%', cast(:fileName as string), '%')))
+          and (:moduleName is null or lower(mt.moduleName) like lower(concat('%', cast(:moduleName as string), '%')))
+          and (:glMaintenance is null or lower(gl.glName) like lower(concat('%', cast(:glMaintenance as string), '%')))
+          and (cast(:status as string) is null or b.status = :status)
+          and (cast(:fromDate as timestamp) is null or b.startedAt >= :fromDate)
+          and (cast(:toDate as timestamp) is null or b.startedAt <= :toDate)
         """)
     Page<OnboardingBatchResponse> search(
             @Param("fileName") String fileName,
-            @Param("moduleTypeId") Long moduleTypeId,
-            @Param("glMaintenanceId") Long glMaintenanceId,
+            @Param("moduleName") String moduleName,
+            @Param("glMaintenance") String glMaintenance,
             @Param("status") OnboardingStatus status,
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
             Pageable pageable);
+   
 }

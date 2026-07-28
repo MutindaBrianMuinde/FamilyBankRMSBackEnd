@@ -169,8 +169,8 @@ public class OnboardExceptionsService {
             }
 
             final Integer valueDateIdx       = columnMap.get("value date");
-            final Integer dateIdx            = columnMap.get("date");
-            final Integer amountIdx          = columnMap.get("amount");
+            final Integer dateIdx            = getColumnIndex(columnMap, "date", "recon date", "recon_date");
+            final Integer amountIdx          = getColumnIndex(columnMap, "amount", "tran_amount");
             final Integer drAmountIdx        = getColumnIndex(columnMap, "dr amount", "dr_amount", "debit", "debit amount");
             final Integer crAmountIdx        = getColumnIndex(columnMap, "cr amount", "cr_amount", "credit", "credit amount");
             final Integer drCrIdx            = columnMap.get("dr/cr");
@@ -179,7 +179,7 @@ public class OnboardExceptionsService {
             final Integer particularIdx      = getColumnIndex(columnMap, "narration", "remarks", "trans particulars", "description", "particulars");
             final Integer cardNoIdx          = columnMap.get("card no");
             final Integer extraDetailsIdx    = getColumnIndex(columnMap, "extra_details", "extra details", "tranparticular2", "details");
-            final Integer tranIdx            = getColumnIndex(columnMap, "tran id", "trn ref no");
+            final Integer tranIdx            = getColumnIndex(columnMap, "tran id", "trn ref no", "tran_id", "tranid");
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id", "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx          = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx        = columnMap.get("currency");
