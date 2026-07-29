@@ -995,7 +995,8 @@ public class ModuleFullExportService {
         if ("balance_config".equals(logicalTable)) {
             Long openingRuleId = asLong(row.get("opening_balance_rule_id"));
             Long closingRuleId = asLong(row.get("closing_balance_rule_id"));
-            if (openingRuleId == null && closingRuleId == null) {
+            boolean multiBalanceMode = asBoolean(row.get("multi_balance_mode"));
+            if (openingRuleId == null && closingRuleId == null && !multiBalanceMode) {
                 throw new IllegalArgumentException("balance_config opening/closing balance rule ids could not be resolved during import.");
             }
             if (openingRuleId == null && closingRuleId != null) {
@@ -1609,6 +1610,13 @@ public class ModuleFullExportService {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private boolean asBoolean(Object value) {
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        return value != null && Boolean.parseBoolean(value.toString());
     }
 
     private List<Map<String, Object>> selectByModuleType(String table, Long moduleTypeId, String... fallbacks) {

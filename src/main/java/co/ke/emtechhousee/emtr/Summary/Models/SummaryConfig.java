@@ -25,6 +25,8 @@ public class SummaryConfig {
     private String customBalances;
     @Column(name = "statuses", columnDefinition =  "TEXT")
     private String statuses;
+    @Column(name = "movement_section", columnDefinition = "TEXT")
+    private String movementSection;
     @Column(name = "balances", columnDefinition =  "TEXT")
     private String balances;
     @Column(name = "submission_source")

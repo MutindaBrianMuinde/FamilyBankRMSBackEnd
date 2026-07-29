@@ -439,6 +439,143 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("glMaintenance") GlMaintenance glMaintenance,
             @Param("matchDate") Date matchDate
     );
+
+    // Credit amortization: every credit ever matched against a debit is stamped Movement
+    // with matchDate = the day it was applied and correspondingRef = the debit's id (see
+    // CreditService) — this fetches all of them for a GL within a date range in one query,
+    // so the movement-history report can group them by correspondingRef in Java instead of
+    // querying per-debit.
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.matchDate BETWEEN :startDate AND :endDate
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndMatchDateBetween(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate
+    );
+
+    @Query("""
+                SELECT t
+                FROM Transactions t
+                WHERE LOWER(t.status) = LOWER(:status)
+                  AND t.glMaintenance = :glMaintenance
+                  AND t.matchDate BETWEEN :startDate AND :endDate
+                  AND t.session.id = :sessionId
+            """)
+    List<Transactions> findByStatusIgnoreCaseAndGlAndMatchDateBetweenAndSession(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("sessionId") Long sessionId
+    );
+
+    // Every debit relevant to the credit-amortization movement sheet for this GL/range: still
+    // outstanding (any status other than Resolved — a still-outstanding debit's own status can
+    // be renamed by configured ReconStatus rules, so it's not filtered on directly) regardless
+    // of when it originated, plus anything that got fully Resolved within this exact range.
+    // Deliberately NOT filtered on originalAmount IS NOT NULL: that field is only ever set once
+    // a debit is actually grouped with something in CreditService, so a debit that's never been
+    // matched with anything at all (zero movements, ever — not just none in this range) would
+    // otherwise be silently excluded, which is exactly the "no movement yet" case this sheet
+    // needs to show.
+    @Query("""
+                SELECT t FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND UPPER(t.tranType) LIKE CONCAT('%', :tranType, '%')
+                  AND (
+                        t.status <> :resolvedStatus
+                        OR (t.status = :resolvedStatus AND t.matchDate BETWEEN :startDate AND :endDate)
+                      )
+                ORDER BY t.reconDate
+            """)
+    List<Transactions> findAmortizedDebitsRelevantToRange(
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("tranType") String tranType,
+            @Param("resolvedStatus") String resolvedStatus,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate
+    );
+
+    @Query("""
+                SELECT t FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND UPPER(t.tranType) LIKE CONCAT('%', :tranType, '%')
+                  AND t.session.id = :sessionId
+                  AND (
+                        t.status <> :resolvedStatus
+                        OR (t.status = :resolvedStatus AND t.matchDate BETWEEN :startDate AND :endDate)
+                      )
+                ORDER BY t.reconDate
+            """)
+    List<Transactions> findAmortizedDebitsRelevantToRangeAndSession(
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("tranType") String tranType,
+            @Param("resolvedStatus") String resolvedStatus,
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("sessionId") Long sessionId
+    );
+
+    // "No Movement" pseudo-status for the Summary status-section builder: still-outstanding
+    // debits (not Resolved, not Movement — the latter never applies to a debit but excluded
+    // defensively) that have never had a single credit applied — i.e. no Movement-status
+    // transaction anywhere points its correspondingRef at this debit's uniqueRef. This is a
+    // stronger check than originalAmount IS NULL, which only tells you amortization was never
+    // *triggered*, not that zero credits were ever actually linked to it (see CreditService's
+    // debits.size() != 1 fallback, which can set originalAmount on a debit even without a
+    // matching credit ever being recorded).
+    @Query("""
+                SELECT t FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.source = :sourceType
+                  AND UPPER(t.tranType) LIKE CONCAT('%', :tranType, '%')
+                  AND t.status <> :resolvedStatus
+                  AND t.status <> :movementStatus
+                  AND NOT EXISTS (
+                        SELECT 1 FROM Transactions m
+                        WHERE m.status = :movementStatus
+                          AND m.correspondingRef = t.uniqueRef
+                      )
+                ORDER BY t.reconDate
+            """)
+    List<Transactions> findDebitsWithNoMovement(
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("sourceType") SourceType sourceType,
+            @Param("tranType") String tranType,
+            @Param("resolvedStatus") String resolvedStatus,
+            @Param("movementStatus") String movementStatus
+    );
+
+    @Query("""
+                SELECT t FROM Transactions t
+                WHERE t.glMaintenance = :glMaintenance
+                  AND t.source = :sourceType
+                  AND UPPER(t.tranType) LIKE CONCAT('%', :tranType, '%')
+                  AND t.status <> :resolvedStatus
+                  AND t.status <> :movementStatus
+                  AND t.session.id = :sessionId
+                  AND NOT EXISTS (
+                        SELECT 1 FROM Transactions m
+                        WHERE m.status = :movementStatus
+                          AND m.correspondingRef = t.uniqueRef
+                      )
+                ORDER BY t.reconDate
+            """)
+    List<Transactions> findDebitsWithNoMovementAndSession(
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("sourceType") SourceType sourceType,
+            @Param("tranType") String tranType,
+            @Param("resolvedStatus") String resolvedStatus,
+            @Param("movementStatus") String movementStatus,
+            @Param("sessionId") Long sessionId
+    );
+
     @Query("""
                 SELECT t
                 FROM Transactions t

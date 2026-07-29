@@ -394,6 +394,148 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             Pageable pageable
     );
 
+    // ─── Range queries (see ReconType.supportsDateRange()) ───────────────────
+    // A carried-forward record (e.g. still Pending across several days) must be counted once
+    // per range, not once per day it happened to be outstanding — so these use a single
+    // overlap check (firstSeenDate <= endDate AND lastSeenDate >= startDate) instead of
+    // looping per-date and summing daily snapshots, which would double-count it.
+
+    /** Count of matched transactions with matchDate anywhere in [startDate, endDate]. */
+    @Query("""
+        SELECT COUNT(t)
+        FROM Transactions t
+        WHERE t.matchDate BETWEEN :startDate AND :endDate
+          AND t.glMaintenance.id IN :glIds
+    """)
+    long countMatchesByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds
+    );
+
+    /** Sum of tran_amount for matched transactions with matchDate anywhere in the range. */
+    @Query("""
+        SELECT COALESCE(SUM(t.tranAmount), 0)
+        FROM Transactions t
+        WHERE t.matchDate BETWEEN :startDate AND :endDate
+          AND t.glMaintenance.id IN :glIds
+    """)
+    java.math.BigDecimal sumMatchAmountByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds
+    );
+
+    /** Paginated matched transactions with matchDate anywhere in the range. */
+    @Query("""
+        SELECT t FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.matchDate BETWEEN :startDate AND :endDate
+          AND t.glMaintenance.id IN :glIds
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findMatchesByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds,
+            Pageable pageable
+    );
+
+    /** Count of distinct transactions whose outstanding-tracker window for :status overlaps
+     * [startDate, endDate] at all — each transaction counted once regardless of how many days
+     * within the range it was outstanding for. */
+    @Query("""
+        SELECT COUNT(DISTINCT t)
+        FROM Transactions t
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id IN :glIds
+          AND ot.firstSeenDate <= :endDate
+          AND ot.lastSeenDate >= :startDate
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR UPPER(ot.status) = UPPER(:status)
+              )
+    """)
+    long countTrackerByStatusAndDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("status")    String status,
+            @Param("glIds")     List<Long> glIds
+    );
+
+    /** Sum of tranAmount for the same distinct-transaction set as countTrackerByStatusAndDateRangeAndGlIds. */
+    @Query("""
+        SELECT COALESCE(SUM(DISTINCT t.tranAmount), 0)
+        FROM Transactions t
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id IN :glIds
+          AND ot.firstSeenDate <= :endDate
+          AND ot.lastSeenDate >= :startDate
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR UPPER(ot.status) = UPPER(:status)
+              )
+    """)
+    java.math.BigDecimal sumTrackerAmountByStatusAndDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("status")    String status,
+            @Param("glIds")     List<Long> glIds
+    );
+
+    /** Paginated distinct transactions whose tracker window for :status overlaps the range. */
+    @Query("""
+        SELECT DISTINCT t
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.outstandingTrackers ot
+        WHERE t.glMaintenance.id IN :glIds
+          AND ot.firstSeenDate <= :endDate
+          AND ot.lastSeenDate >= :startDate
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR :status = '*'
+                OR UPPER(ot.status) = UPPER(:status)
+              )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findByTrackerDateRangeAndGlIdsAndStatus(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            Pageable pageable
+    );
+
+    /** Paginated ALL records (matched OR outstanding) touching the range at any point. */
+    @Query("""
+        SELECT t
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        WHERE t.glMaintenance.id IN :glIds
+          AND (
+                t.matchDate BETWEEN :startDate AND :endDate
+                OR EXISTS (
+                    SELECT 1 FROM t.outstandingTrackers ot
+                    WHERE ot.firstSeenDate <= :endDate
+                      AND ot.lastSeenDate >= :startDate
+                )
+              )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findAllByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds,
+            Pageable pageable
+    );
+
     /** Paginated matched transactions on :date filtered by source. */
     @Query("""
         SELECT t FROM Transactions t
