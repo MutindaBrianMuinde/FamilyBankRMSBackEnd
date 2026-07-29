@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.FileProgressTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
@@ -36,6 +37,7 @@ import java.util.*;
 public class SftpService {
 
     private final SourceHandlerFactory handlerFactory;
+    private final FileProgressTracker progressTracker;
     private final SftpAsyncExecutor asyncExecutor;
     private final PathResolver pathResolver;
     private final SftpAlertService alertService;
@@ -54,13 +56,15 @@ public class SftpService {
 
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
+        progressTracker.start(jobId);
         validateSourceType(location);
         validateSftpConfig(location);
-
+        progressTracker.update(jobId, "Validating configuration", 20);
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
+        progressTracker.update(jobId, "Connecting and downloading", 50);
 
         try {
             handler.process(location, fileConfig, date, jobId);
@@ -68,11 +72,13 @@ public class SftpService {
             String reason = e instanceof SftpException ?
                     "Remote file not found. Check configured path and file name. Detail: " + e.getMessage() :
                     e.getMessage();
+            progressTracker.fail(jobId, reason);
             if (isCron) {
                 alertService.sendFailureAlert(location, reason);
             }
             throw new ResourceNotFoundException(reason);
         }
+        progressTracker.complete(jobId, "Single-file download complete");
 
         log.info("Single-file download complete for location id={}", location.getId());
     }
