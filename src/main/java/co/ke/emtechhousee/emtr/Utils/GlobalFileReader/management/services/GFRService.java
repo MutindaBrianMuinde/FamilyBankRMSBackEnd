@@ -1558,7 +1558,7 @@ public class GFRService {
             }
             extractedBalances = balanceBuilderService.extractBalances(
                     balanceConfig, fileTransactions, linesForExtraction, account, delimiter, lineFilters,
-                    parsedReconDate, glAccountForQuery);
+                    parsedReconDate, configRequest.getGlMaintenanceId(), glAccountForQuery);
         }
 
         // Step 6: Build result
