@@ -995,10 +995,6 @@ public class ModuleFullExportService {
         if ("balance_config".equals(logicalTable)) {
             Long openingRuleId = asLong(row.get("opening_balance_rule_id"));
             Long closingRuleId = asLong(row.get("closing_balance_rule_id"));
-            // Multi-balance mode (BalanceConfig.multiBalanceMode) is mutually exclusive with the
-            // rule-based openingBalanceRule/closingBalanceRule — it extracts balances by column
-            // index instead, so both rule ids are legitimately null for these rows, not a failed
-            // id resolution.
             boolean multiBalanceMode = asBoolean(row.get("multi_balance_mode"));
             if (openingRuleId == null && closingRuleId == null && !multiBalanceMode) {
                 throw new IllegalArgumentException("balance_config opening/closing balance rule ids could not be resolved during import.");
