@@ -97,7 +97,67 @@ public class BalanceBuilderService {
             log.info("[Balance] useTransactionFilters=true — applied full filters: {} lines remain from {} raw",
                     fullyFilteredLines.size(), rawFileLines.size());
             
-            // Extract first/last running balance from the filtered lines using the balance column index
+            // Check if closing balance rule uses CALCULATED source type
+            // If so, we need to delegate to the normal extraction flow instead of just using running balance
+            BalanceRule closingRule = balanceConfig.getClosingBalanceRule();
+            boolean closingIsCalculated = closingRule != null 
+                    && closingRule.getEnabled() 
+                    && closingRule.getSourceType() == BalanceSourceType.CALCULATED;
+            
+            if (closingIsCalculated) {
+                log.info("[Balance] Closing balance uses CALCULATED source type — delegating to rule-based extraction");
+                // For CALCULATED closing balance, we need to:
+                // 1. Extract opening balance from filtered lines (first running balance)
+                // 2. Calculate closing balance using opening + transactions
+                
+                double openingBal = 0.0;
+                boolean openingExtractionSucceeded = false;
+                
+                // Extract opening balance using the opening balance rule
+                if (balanceConfig.getOpeningBalanceRule() != null && balanceConfig.getOpeningBalanceRule().getEnabled()) {
+                    Double extracted = extractSingleBalance(
+                            balanceConfig.getOpeningBalanceRule(),
+                            transactions,
+                            fullyFilteredLines,
+                            delimiter,
+                            0.0,
+                            reconDate,
+                            glAccount);
+                    if (extracted != null) {
+                        openingBal = extracted;
+                        openingExtractionSucceeded = true;
+                    } else if (balanceConfig.getOpeningBalanceRule().getFallbackValue() != null) {
+                        openingBal = balanceConfig.getOpeningBalanceRule().getFallbackValue();
+                    }
+                }
+                
+                // Calculate closing balance using the CALCULATED rule
+                Double closingBal = extractSingleBalance(
+                        closingRule,
+                        transactions,
+                        fullyFilteredLines,
+                        delimiter,
+                        openingBal,
+                        reconDate,
+                        glAccount);
+                
+                boolean closingExtractionSucceeded = closingBal != null;
+                if (closingBal == null) {
+                    closingBal = closingRule.getFallbackValue() != null ? closingRule.getFallbackValue() : 0.0;
+                }
+                
+                log.info("[Balance] CALCULATED closing: Opening={}, Closing={}", openingBal, closingBal);
+                
+                return Balances.builder()
+                        .account(account)
+                        .openingBalance(openingBal)
+                        .closingBalance(closingBal)
+                        .openingExtractionSucceeded(openingExtractionSucceeded)
+                        .closingExtractionSucceeded(closingExtractionSucceeded)
+                        .build();
+            }
+            
+            // Default behavior: Extract first/last running balance from the filtered lines
             BigDecimal firstRunningBal = null;
             BigDecimal lastRunningBal = null;
             
@@ -632,6 +692,11 @@ public class BalanceBuilderService {
             BalanceSourceType sourceType = rule.getSourceType() != null ? 
                     rule.getSourceType() : BalanceSourceType.FILE_EXTRACTION;
 
+            log.info("[extractSingleBalance] Rule: balanceType={}, sourceType={}, transactionsCount={}, rawLinesCount={}",
+                    rule.getBalanceType(), sourceType, 
+                    transactions != null ? transactions.size() : 0,
+                    rawFileLines != null ? rawFileLines.size() : 0);
+
             switch (sourceType) {
                 case FILE_EXTRACTION:
                     // Use existing extraction methods
@@ -642,6 +707,17 @@ public class BalanceBuilderService {
                     return extractBalanceFromDatabaseQuery(rule, reconDate, glAccount);
 
                 case CALCULATED:
+                    // Log transaction sample for debugging
+                    if (transactions != null && !transactions.isEmpty()) {
+                        TransactionRecord sample = transactions.get(0);
+                        log.info("[CALCULATED] First transaction sample: tranType='{}', tranAmount={}, rrn='{}'",
+                                sample.getTranType(), sample.getTranAmount(), sample.getRrn());
+                        if (transactions.size() > 1) {
+                            TransactionRecord last = transactions.get(transactions.size() - 1);
+                            log.info("[CALCULATED] Last transaction sample: tranType='{}', tranAmount={}, rrn='{}'",
+                                    last.getTranType(), last.getTranAmount(), last.getRrn());
+                        }
+                    }
                     // Calculate balance from filtered transactions
                     return extractBalanceFromCalculation(rule, transactions, rawFileLines, delimiter, extractedOpeningBalance, reconDate, glAccount);
 
@@ -672,11 +748,9 @@ public class BalanceBuilderService {
 
         switch (rule.getExtractionMethod()) {
             case RUNNING_BALANCE:
-                // For running balance, extract from raw file lines at first/last position
                 return extractRunningBalanceFromRawLines(rule, rawFileLines, delimiter);
 
             case STATIC_VALUE:
-                // For other methods, use raw file lines
                 return extractStaticValue(rule, rawFileLines, delimiter);
 
             case ROW_IDENTIFIER:
@@ -698,21 +772,7 @@ public class BalanceBuilderService {
         }
     }
 
-    /**
-     * Extract balance by executing a database query.
-     * <p>
-     * The {@code :glAccount} and {@code :reconDate} named parameters are bound when present in the
-     * SQL.  If the SQL already contains literal values (preview mode) the parameters are simply
-     * ignored by {@code NamedParameterJdbcTemplate}.
-     *
-     * @param rule      The balance rule (carries {@code databaseQuery} and optional
-     *                  {@code queryParameters["reconDateOffset"]})
-     * @param reconDate Base reconciliation date — may be {@code null} for preview
-     * @param glAccount GL account number — may be {@code null} for preview
-     */
-    private Double extractBalanceFromDatabaseQuery(BalanceRule rule,
-                                                   LocalDate reconDate,
-                                                   String glAccount) {
+    private Double extractBalanceFromDatabaseQuery(BalanceRule rule, LocalDate reconDate, String glAccount) {
         if (!StringUtils.hasText(rule.getDatabaseQuery())) {
             log.warn("Database query required for DATABASE_QUERY source type");
             return rule.getFallbackValue();
@@ -774,11 +834,24 @@ public class BalanceBuilderService {
             return rule.getFallbackValue();
         }
 
+        // Log configuration for debugging
+        log.info("[CALCULATED] Config: useOpeningBalance={}, openingBalanceSource={}, " +
+                 "tranTypeSource={}, debitOperation={}, creditOperation={}, applyTransactionFiltering={}",
+                config.getUseOpeningBalance(),
+                config.getOpeningBalanceSource(),
+                config.getTranTypeSource(),
+                config.getDebitOperation(),
+                config.getCreditOperation(),
+                config.getApplyTransactionFiltering());
+
         try {
             // STEP 1: Get opening balance
             BigDecimal openingBalance = BigDecimal.ZERO;
             if (config.getUseOpeningBalance() != null && config.getUseOpeningBalance()) {
                 openingBalance = getOpeningBalanceForCalculation(rule, transactions, rawFileLines, delimiter, config, extractedOpeningBalance, reconDate, glAccount);
+                log.info("[CALCULATED] Opening balance resolved: {}", openingBalance);
+            } else {
+                log.info("[CALCULATED] useOpeningBalance=false, starting from 0");
             }
 
             // STEP 2: Filter transactions if configured
@@ -794,14 +867,22 @@ public class BalanceBuilderService {
                         rule.getTransactionFilters(),
                         filterLogic
                 );
-                log.info("Filtered transactions for calculation: {} of {} transactions remain",
-                        transactionsToProcess.size(), transactions.size());
+                log.info("[CALCULATED] Filtered transactions: {} of {} remain after applying {} filter(s) with logic={}",
+                        transactionsToProcess.size(), transactions.size(), 
+                        rule.getTransactionFilters().size(), filterLogic);
+            } else {
+                log.info("[CALCULATED] No transaction filtering applied, processing all {} transactions", 
+                        transactions != null ? transactions.size() : 0);
             }
 
             // STEP 3: Calculate balance by applying transaction operations
             BigDecimal calculatedBalance = openingBalance;
+            int debitCount = 0, creditCount = 0, skippedCount = 0;
+            BigDecimal totalDebits = BigDecimal.ZERO, totalCredits = BigDecimal.ZERO;
+            
             for (TransactionRecord transaction : transactionsToProcess) {
                 if (transaction.getTranAmount() == null) {
+                    skippedCount++;
                     continue;
                 }
 
@@ -810,20 +891,44 @@ public class BalanceBuilderService {
                 // Determine whether this is debit or credit using tranTypeSource config
                 boolean isDebit = isDebitTransaction(transaction, config);
                 
+                // Get the configured operation for this transaction type
                 BalanceOperation operation = isDebit ? config.getDebitOperation() : config.getCreditOperation();
                 if (operation == null) {
-                    operation = BalanceOperation.ADD; // Default
+                    // Default: debits subtract, credits add
+                    operation = isDebit ? BalanceOperation.SUBTRACT : BalanceOperation.ADD;
+                    log.debug("[CALCULATED] Operation was null for {}, defaulting to {}", 
+                             isDebit ? "debit" : "credit", operation);
                 }
 
+                // Track for logging
+                if (isDebit) {
+                    debitCount++;
+                    totalDebits = totalDebits.add(amount);
+                } else {
+                    creditCount++;
+                    totalCredits = totalCredits.add(amount);
+                }
+
+                // Apply the operation
+                BigDecimal beforeBalance = calculatedBalance;
                 if (operation == BalanceOperation.ADD) {
                     calculatedBalance = calculatedBalance.add(amount);
                 } else {
                     calculatedBalance = calculatedBalance.subtract(amount);
                 }
+                
+                // Debug log first few transactions
+                if (debitCount + creditCount <= 5) {
+                    log.debug("[CALCULATED] Txn: tranType='{}', amount={}, isDebit={}, operation={}, balance: {} -> {}",
+                            transaction.getTranType(), amount, isDebit, operation, beforeBalance, calculatedBalance);
+                }
             }
 
-            log.info("Calculated {} balance: Opening={}, Transactions={}, Final={}",
-                    rule.getBalanceType(), openingBalance, transactionsToProcess.size(), calculatedBalance);
+            log.info("[CALCULATED] Summary: {} debits (total={}), {} credits (total={}), {} skipped (null amount)",
+                    debitCount, totalDebits, creditCount, totalCredits, skippedCount);
+            log.info("[CALCULATED] {} balance: Opening={}, Final={} (change={})",
+                    rule.getBalanceType(), openingBalance, calculatedBalance, 
+                    calculatedBalance.subtract(openingBalance));
 
             return calculatedBalance.doubleValue();
 
@@ -931,29 +1036,45 @@ public class BalanceBuilderService {
      */
     private boolean isDebitFromTranType(TransactionRecord transaction) {
         String tranType = transaction.getTranType();
+        
         if (tranType != null && !tranType.isEmpty()) {
             String type = tranType.trim().toUpperCase();
             
             // Single-character indicators (most common from trantypeFilter)
-            if (type.equals("D")) return true;
-            if (type.equals("C")) return false;
+            if (type.equals("D")) {
+                log.trace("[CALCULATED] TranType='{}' -> DEBIT (exact match 'D')", tranType);
+                return true;
+            }
+            if (type.equals("C")) {
+                log.trace("[CALCULATED] TranType='{}' -> CREDIT (exact match 'C')", tranType);
+                return false;
+            }
             
             // Full word indicators
             if (type.contains("DEBIT") || type.contains("DR") || type.contains("WITHDRAWAL")) {
+                log.trace("[CALCULATED] TranType='{}' -> DEBIT (contains keyword)", tranType);
                 return true;
             }
             if (type.contains("CREDIT") || type.contains("CR") || type.contains("DEPOSIT")) {
+                log.trace("[CALCULATED] TranType='{}' -> CREDIT (contains keyword)", tranType);
                 return false;
             }
+            
+            log.warn("[CALCULATED] TranType='{}' does not match known D/C patterns, falling back to amount sign", tranType);
+        } else {
+            log.warn("[CALCULATED] TranType is null/empty, falling back to amount sign");
         }
 
         // Fall back to amount sign (negative = debit, positive = credit)
         BigDecimal amount = transaction.getTranAmount();
         if (amount != null) {
-            return amount.compareTo(BigDecimal.ZERO) < 0;
+            boolean isDebit = amount.compareTo(BigDecimal.ZERO) < 0;
+            log.trace("[CALCULATED] Fallback to amount sign: amount={}, isDebit={}", amount, isDebit);
+            return isDebit;
         }
 
         // Default to credit
+        log.trace("[CALCULATED] No tranType or amount, defaulting to CREDIT");
         return false;
     }
 
