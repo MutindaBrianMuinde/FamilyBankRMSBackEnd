@@ -30,7 +30,7 @@ public class SftpfilesController {
     private final SourceLocationRepository sourceLocationRepository;
 
     @GetMapping("/download-file")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFileFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr) throws Exception {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFileFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr, @RequestParam(required = false) String jobId) throws Exception {
 
         SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
@@ -39,13 +39,12 @@ public class SftpfilesController {
         sdf.setLenient(false);
         Date date = sdf.parse(dateStr);
 
-        String jobId = UUID.randomUUID().toString();
-
-        sftpService.processSftpFiles(location, date, false, jobId);
+        String effectiveJobId = (jobId != null && !jobId.isBlank()) ? jobId : UUID.randomUUID().toString();
+        sftpService.processSftpFiles(location, date, false, effectiveJobId);
 
         ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
                 .success(true)
-                .result(Map.of("jobId", jobId))
+                .result(Map.of("jobId", effectiveJobId))
                 .code(HttpStatus.OK.value())
                 .message("SFTP download triggered successfully")
                 .timestamp(LocalDateTime.now().toString())
@@ -56,25 +55,18 @@ public class SftpfilesController {
 
 
     @PostMapping("/download-folder")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFolderFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFolderFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr, @RequestParam(required = false) String jobId) {
 
-        SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Source Location not found"));
+        SourceLocation location = sourceLocationRepository.findById(sourceLocationId).orElseThrow(() -> new ResourceNotFoundException("Source Location not found"));
 
-        String jobId = UUID.randomUUID().toString();
+        String effectiveJobId = (jobId != null && !jobId.isBlank()) ? jobId : UUID.randomUUID().toString();
+        sftpService.processSftpFolderAsync(location, dateStr, effectiveJobId, false);
 
-        sftpService.processSftpFolderAsync(location, dateStr, jobId, false);
-
-        ApiResponse<Map<String, Object>> response = ApiResponse
-                .<Map<String, Object>>builder()
+        ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
                 .success(true)
                 .code(HttpStatus.ACCEPTED.value())
                 .message("Remote directory verified. Folder download started in background.")
-                .result(Map.of(
-                        "jobId", jobId,
-                        "status", "ACCEPTED"
-                ))
+                .result(Map.of("jobId", effectiveJobId, "status", "ACCEPTED"))
                 .timestamp(LocalDateTime.now().toString())
                 .build();
 
