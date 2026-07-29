@@ -394,7 +394,7 @@ public class KraService {
 
         for (var matchedSource : matchedSources) {
 
-            if (matchedSource.getMatchDate().equals(matchedSource.getTranDate())) continue;
+            if (matchedSource.getMatchDate().equals(matchedSource.getReconDate())) continue;
 
             log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
                     matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());

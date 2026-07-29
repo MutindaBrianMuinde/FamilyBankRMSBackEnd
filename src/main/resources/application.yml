@@ -88,16 +88,20 @@ spring:
             enable: true
             required: true
 
-
 logging:
   level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
+    root: INFO
+    co.ke.emtechhousee.emtr: DEBUG
+
+#logging:
+#  level:
+#    co:
+#      ke:
+#        emtechhousee:
+#          emtr:
+#            Utils:
+#              GlobalFileReader:
+#                XMLFileReader: DEBUG
     org:
       hibernate:
         SQL: error
