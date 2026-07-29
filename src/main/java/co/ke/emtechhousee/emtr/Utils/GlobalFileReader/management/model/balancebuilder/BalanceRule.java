@@ -71,8 +71,10 @@ public class BalanceRule implements Serializable {
     private List<TransactionFilter> transactionFilters = new ArrayList<>();
 
     // ============== EXISTING FILE_EXTRACTION FIELDS ==============
+    // NOTE: extraction_method is nullable because CALCULATED and DATABASE_QUERY source types don't use it.
+    // If you get a NOT NULL constraint error, run: ALTER TABLE balance_rule ALTER COLUMN extraction_method DROP NOT NULL;
     @Enumerated(EnumType.STRING)
-    @Column(name = "extraction_method", length = 30)
+    @Column(name = "extraction_method", length = 30, nullable = true)
     private BalanceExtractionMethod extractionMethod;
 
     // RUNNING_BALANCE fields
