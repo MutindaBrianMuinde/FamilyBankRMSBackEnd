@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.repositories;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.OnboardingBatchResponse;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
 import co.ke.emtechhousee.emtr.ReconEngine.models.OnboardingBatch;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -42,5 +43,9 @@ public interface OnboardingBatchRepository extends JpaRepository<OnboardingBatch
               )
           """)
     Page<OnboardingBatchResponse> search(@Param("search") String search, Pageable pageable);
-   
+
+    void deleteAllByModuleType_Id(Long moduleTypeId);
+
+    void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
+
 }
