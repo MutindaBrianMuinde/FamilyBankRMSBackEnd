@@ -45,8 +45,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.objecthunter.exp4j.Expression;
 import net.objecthunter.exp4j.ExpressionBuilder;
 
@@ -108,6 +110,18 @@ public class SummaryService {
     public record SummaryPreviewRow(String label, Map<String, Double> valuesByGl) {}
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+        return generateSummaryExcel(reconDate, moduleId, moduleName, sessionId, branchCode, null);
+    }
+
+    /**
+     * @param startDate optional — when supplied alongside a module's configured, enabled
+     *                   movement section, an extra "movement breakdown" sheet is appended
+     *                   covering [startDate, reconDate]. Every other section on the report
+     *                   still resolves purely off reconDate (used as the range's end), exactly
+     *                   as when startDate is omitted — the range only ever feeds the movement
+     *                   sheet.
+     */
+    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, Date startDate) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
@@ -129,6 +143,7 @@ public class SummaryService {
         String computationTreeJson = configOpt.map(SummaryConfig::getSummaryComputationTree).orElse(null);
         String customBalances = configOpt.map(SummaryConfig::getCustomBalances).orElse(null);
         String statusesJson = configOpt.map(SummaryConfig::getStatuses).orElse(null);
+        String movementSectionJson = configOpt.map(SummaryConfig::getMovementSection).orElse(null);
         String submissionSource = configOpt.map(SummaryConfig::getSubmissionSource).orElse(null);
         String headerConfigJson = configOpt.map(SummaryConfig::getHeaderConfig).orElse(null);
         String headerOrientation = configOpt.map(SummaryConfig::getHeaderOrientation).orElse("HORIZONTAL");
@@ -256,6 +271,11 @@ public class SummaryService {
         if (!chargeTotalsByReconDate.isEmpty()) {
             rowIdx += 2;
             rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, combinedDisplayColumns, styles, reconDate);
+        }
+
+        if (startDate != null) {
+            MovementSectionConfig movementSectionConfig = parseMovementSectionConfig(movementSectionJson);
+            renderMovementSheet(workbook, styles, activeGls, startDate, reconDate, sessionId, movementSectionConfig);
         }
 
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
@@ -1884,6 +1904,21 @@ public class SummaryService {
         }
     }
 
+    /** Same per-field sizing as applyStatusColumnWidths, shifted one column right — the
+     * movement sheet has a leading "Type" column (Debit/Movement/Difference) that normal
+     * status sections don't, so column 0 there isn't a StatusDisplayColumn at all. */
+    private void applyMovementSheetColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+        ensureColumnWidth(sheet, 0, ("Difference".length() + 2) * 256);
+        for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+            StatusDisplayColumn column = columns.get(colIdx);
+            int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
+                    column.field() == null ? "" : column.field().toLowerCase(Locale.ROOT),
+                    SUMMARY_DEFAULT_COLUMN_WIDTH);
+            int labelWidth = (Objects.toString(column.label(), "").length() + 2) * 256;
+            ensureColumnWidth(sheet, colIdx + 1, Math.max(fieldWidth, labelWidth));
+        }
+    }
+
     /** Only ever widens a column, so sections sharing a column index keep the widest need. */
     private void ensureColumnWidth(Sheet sheet, int colIdx, int width) {
         if (sheet.getColumnWidth(colIdx) < width) {
@@ -3427,16 +3462,18 @@ public class SummaryService {
         if (normalizedKey.startsWith("status_")) {
 
             log.info("Key for status {}", key);
-
-            // Charge keys end in a Charge-Basis slug ("match", a status id, …), not a real
-            // SourceType — resolve via the configured section instead of the generic
-            // source/status/credit-debit string parsing below, which assumes SOURCE/DESTINATION.
             ConfiguredStatusSection configuredSection = findConfiguredStatusByWorksheetKey(normalizedKey, configuredStatusSections);
             boolean useOriginalAmount = configuredSection != null && configuredSection.useOriginalAmount();
             if (configuredSection != null && "charge".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> chargeRecords = filterTransactionsByBranch(
                         findChargeBasisRecords(configuredSection, gl, reconDate), branchContext);
                 return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount);
+            }
+
+            if (configuredSection != null && "no_movement".equalsIgnoreCase(configuredSection.statusName())) {
+                List<Transactions> noMovementRecords = filterTransactionsByBranch(
+                        findNoMovementDebits(gl, configuredSection.sourceType(), sessionId), branchContext);
+                return sumTransactionsByCreditDebit(noMovementRecords, configuredSection.creditDebit(), false, useOriginalAmount);
             }
 
             SourceType sourceType = extractSourceType(normalizedKey);
@@ -3579,9 +3616,6 @@ public class SummaryService {
     private SourceType extractSourceType(String key) {
         String normalizedKey = extractBaseSourceKey(key);
         if (normalizedKey.startsWith("status_charge_") || normalizedKey.equals("status_charge")) {
-            // Charge keys end in a Charge-Basis slug ("match", a status id, …), never a real
-            // SourceType — genuine Charge resolution goes through findChargeBasisRecords
-            // and never consults this value, so any inert placeholder is safe here.
             return SourceType.SOURCE;
         }
         if (normalizedKey.endsWith("_source")) {
@@ -3945,9 +3979,6 @@ public class SummaryService {
                 .reduce(0.0, Double::sum);
     }
 
-    /** originalAmount is only ever populated for debits touched by credit amortization —
-     * everything else naturally falls back to tranAmount, so this is a safe no-op for any
-     * status section outside that feature. */
     private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount) {
         if (tx == null) {
             return null;
@@ -4058,10 +4089,6 @@ public class SummaryService {
 
 
     private String extractStatus(String key) {
-        // Charge keys end in a Charge-Basis slug, not "_source"/"_destination" — the caller
-        // resolves the real Charge section (and its records) separately via
-        // findConfiguredStatusByWorksheetKey/findChargeBasisRecords; this fallback value only
-        // matters if that lookup fails (e.g. an orphaned key), where it must not throw.
         if (key != null && (key.startsWith("status_charge_") || key.equals("status_charge"))) {
             return "charge";
         }
@@ -4204,16 +4231,7 @@ public class SummaryService {
                 }
 
                 boolean includePending = asBoolean(rawStatus.get("includePending"));
-                // Only meaningful when includePending is true — narrows the combined
-                // "outstanding as of reconDate" set down to just the carried-forward
-                // records (excludes ones whose own reconDate is the selected date), so the
-                // same status can be split into a "new today" section (includePending=false)
-                // and an "outstanding brought forward" section alongside it.
                 boolean outstandingOnly = asBoolean(rawStatus.get("outstandingOnly"));
-                // Sums this section's transactions using Transactions.originalAmount instead
-                // of the (possibly amortization-reduced) tranAmount. Falls back to tranAmount
-                // per-record whenever originalAmount is null — i.e. for every transaction that
-                // was never touched by credit amortization — so it's a safe no-op elsewhere.
                 boolean useOriginalAmount = asBoolean(rawStatus.get("useOriginalAmount"));
                 boolean includeCharges = asBoolean(rawStatus.get("includeCharges"));
                 String chargeMode = Objects.toString(rawStatus.get("chargeMode"), "RELATED_TXN").trim();
@@ -4229,9 +4247,6 @@ public class SummaryService {
                         ? parseStatusDisplayColumns(rawStatus.get("debitDisplayColumns"))
                         : statusDisplayColumns;
                 String chargeBasisStatusId = Objects.toString(rawStatus.get("chargeBasisStatusId"), "").trim();
-                // Pre-resolved by the frontend (the literal Transactions.status value to
-                // query) — avoids the backend re-deriving it from an ambiguously-typed
-                // JSON-numeric id.
                 String chargeBasisStatusName = Objects.toString(rawStatus.get("chargeBasisStatusName"), "").trim();
 
                 if (splitCreditsDebits) {
@@ -4288,6 +4303,109 @@ public class SummaryService {
         } catch (Exception e) {
             log.error("Failed to parse summary statuses JSON", e);
             return Collections.emptyList();
+        }
+    }
+
+    private static final List<StatusDisplayColumn> DEFAULT_MOVEMENT_COLUMNS = List.of(
+            new StatusDisplayColumn("tranDate", "Date", "field", ""),
+            new StatusDisplayColumn("refNum", "Ref No", "field", ""),
+            new StatusDisplayColumn("tranParticular", "Narration", "field", ""),
+            new StatusDisplayColumn("tranAmount", "Amount", "field", ""),
+            new StatusDisplayColumn("aging", "Aging", "field", "")
+    );
+
+
+    private record MovementSectionConfig(boolean enabled, String outputName, List<StatusDisplayColumn> displayColumns) {}
+
+    private MovementSectionConfig parseMovementSectionConfig(String movementSectionJson) {
+        if (movementSectionJson == null || movementSectionJson.isBlank()) {
+            return new MovementSectionConfig(false, "Movement Breakdown", DEFAULT_MOVEMENT_COLUMNS);
+        }
+        try {
+            Map<String, Object> raw = objectMapper.readValue(movementSectionJson, new TypeReference<LinkedHashMap<String, Object>>() {});
+            boolean enabled = asBoolean(raw.get("enabled"));
+            String outputName = Objects.toString(raw.get("outputName"), "Movement Breakdown").trim();
+            List<StatusDisplayColumn> displayColumns = raw.containsKey("displayColumns")
+                    ? parseStatusDisplayColumns(raw.get("displayColumns"))
+                    : DEFAULT_MOVEMENT_COLUMNS;
+            return new MovementSectionConfig(enabled, outputName.isBlank() ? "Movement Breakdown" : outputName, displayColumns);
+        } catch (Exception e) {
+            log.error("Failed to parse movement section JSON", e);
+            return new MovementSectionConfig(false, "Movement Breakdown", DEFAULT_MOVEMENT_COLUMNS);
+        }
+    }
+    private void renderMovementSheet(SXSSFWorkbook workbook, SummaryExcelStyles styles, List<GlMaintenance> gls, Date startDate, Date endDate, Long sessionId, MovementSectionConfig config) {
+        if (config == null || !config.enabled() || startDate == null || endDate == null || gls == null || gls.isEmpty()) {
+            return;
+        }
+
+        Sheet sheet = workbook.createSheet(sanitizeWorksheetName(config.outputName()));
+        List<StatusDisplayColumn> columns = config.displayColumns();
+        applyMovementSheetColumnWidths(sheet, columns);
+        int rowIdx = 0;
+
+        for (GlMaintenance gl : gls) {
+            List<Transactions> movements = sessionId != null
+                    ? transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDateBetweenAndSession(CONSTANTS.MOVEMENT, gl, startDate, endDate, sessionId)
+                    : transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDateBetween(CONSTANTS.MOVEMENT, gl, startDate, endDate);
+
+            Map<String, List<Transactions>> movementsByDebitRef = movements.stream()
+                    .filter(tx -> tx.getCorrespondingRef() != null && !tx.getCorrespondingRef().isBlank())
+                    .collect(Collectors.groupingBy(Transactions::getCorrespondingRef, LinkedHashMap::new, Collectors.toList()));
+
+            List<Transactions> debits = sessionId != null
+                    ? transactionsRepository.findAmortizedDebitsRelevantToRangeAndSession(gl, CONSTANTS.Debit, CONSTANTS.RESOLVED, startDate, endDate, sessionId)
+                    : transactionsRepository.findAmortizedDebitsRelevantToRange(gl, CONSTANTS.Debit, CONSTANTS.RESOLVED, startDate, endDate);
+
+            if (debits.isEmpty()) {
+                continue;
+            }
+
+            for (Transactions debit : debits) {
+                List<Transactions> debitMovements = movementsByDebitRef.getOrDefault(debit.getUniqueRef(), Collections.emptyList());
+
+                Row columnHeaderRow = sheet.createRow(rowIdx++);
+                createCell(columnHeaderRow, 0, "Type", styles.tableHeader);
+                int headerCol = 1;
+                for (StatusDisplayColumn column : columns) {
+                    createCell(columnHeaderRow, headerCol++, column.label(), styles.tableHeader);
+                }
+
+                Row debitRow = sheet.createRow(rowIdx++);
+                createCell(debitRow, 0, "Debit", null);
+                int debitCol = 1;
+                for (StatusDisplayColumn column : columns) {
+                    if ("tranAmount".equals(column.field())) {
+                        BigDecimal startingAmount = debit.getOriginalAmount() != null ? debit.getOriginalAmount() : debit.getTranAmount();
+                        createAmount(debitRow, debitCol++, startingAmount != null ? startingAmount.doubleValue() : 0.0, styles.amount);
+                    } else {
+                        writeStatusColumnValue(debitRow, debitCol++, column, debit, styles, false, endDate);
+                    }
+                }
+
+                for (Transactions movement : debitMovements) {
+                    Row movementRow = sheet.createRow(rowIdx++);
+                    createCell(movementRow, 0, "Movement", null);
+                    int movementCol = 1;
+                    for (StatusDisplayColumn column : columns) {
+                        writeStatusColumnValue(movementRow, movementCol++, column, movement, styles, false, endDate);
+                    }
+                }
+
+                Row differenceRow = sheet.createRow(rowIdx++);
+                createCell(differenceRow, 0, "Difference", styles.headerLabel);
+                int amountColIdx = 1;
+                for (int i = 0; i < columns.size(); i++) {
+                    if ("tranAmount".equals(columns.get(i).field())) {
+                        amountColIdx = i + 1;
+                        break;
+                    }
+                }
+                double difference = debit.getTranAmount() != null ? debit.getTranAmount().doubleValue() : 0.0;
+                createAmount(differenceRow, amountColIdx, difference, styles.amount);
+
+                rowIdx++;
+            }
         }
     }
 
@@ -4450,7 +4568,20 @@ public class SummaryService {
         if ("charge".equalsIgnoreCase(section.statusName())) {
             return findChargeBasisRecords(section, gl, reconDate);
         }
+        if ("no-movement".equalsIgnoreCase(section.statusName())) {
+            return findNoMovementDebits(gl, section.sourceType(), sessionId);
+        }
         return findTransactionsByStatus(section.statusName(), gl, reconDate, section.sourceType(), sessionId, section.includePending(), section.creditDebit(), section.outstandingOnly());
+    }
+
+    /** "No Movement" pseudo-status: still-outstanding debits with zero credits ever applied
+     * (see TransactionsRepository.findDebitsWithNoMovement for the exact definition). A
+     * current-state check, not scoped to reconDate — a debit either has a movement or it
+     * doesn't, regardless of which day's report is being generated. */
+    private List<Transactions> findNoMovementDebits(GlMaintenance gl, SourceType sourceType, Long sessionId) {
+        return sessionId != null
+                ? transactionsRepository.findDebitsWithNoMovementAndSession(gl, sourceType, CONSTANTS.Debit, CONSTANTS.RESOLVED, CONSTANTS.MOVEMENT, sessionId)
+                : transactionsRepository.findDebitsWithNoMovement(gl, sourceType, CONSTANTS.Debit, CONSTANTS.RESOLVED, CONSTANTS.MOVEMENT);
     }
 
     /**

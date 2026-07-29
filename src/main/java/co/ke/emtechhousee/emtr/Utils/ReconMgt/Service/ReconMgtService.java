@@ -218,13 +218,15 @@ public class ReconMgtService {
             BigDecimal totalAmount = BigDecimal.ZERO;
             for (String statusName : reconStatuses) {
                 StatusAggregate agg = actualCounts.getOrDefault(statusName, StatusAggregate.EMPTY);
-                analyticsMap.put(statusName, Map.of("count", agg.count(), "amount", agg.amount()));
+                if (agg.count() > 0) {
+                    analyticsMap.put(statusName, Map.of("count", agg.count(), "amount", agg.amount()));
+                }
                 totalCount += agg.count();
                 totalAmount = totalAmount.add(agg.amount());
             }
 
             for (Map.Entry<String, StatusAggregate> entry : actualCounts.entrySet()) {
-                if (!analyticsMap.containsKey(entry.getKey())) {
+                if (!analyticsMap.containsKey(entry.getKey()) && entry.getValue().count() > 0) {
                     analyticsMap.put(entry.getKey(), Map.of("count", entry.getValue().count(), "amount", entry.getValue().amount()));
                     totalCount += entry.getValue().count();
                     totalAmount = totalAmount.add(entry.getValue().amount());
@@ -263,10 +265,7 @@ public class ReconMgtService {
             return;
         }
 
-        // t.status is mutable, so a naive "reconDate = :date GROUP BY status" drifts wrong for
-        // any carried-forward/re-matched record — count Match via matchDate (it stops being
-        // tracked as outstanding once matched) and every other status via outstandingTrackers'
-        // firstSeenDate/lastSeenDate, the actual historical-status-as-of-a-date record.
+
         long matchCount = sessionId != null
                 ? dynamicAnalyticsRepository.countMatchForGlAndMatchDateAndSession(reconDate, glId, sessionId)
                 : dynamicAnalyticsRepository.countMatchForGlAndMatchDate(reconDate, glId);

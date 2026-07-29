@@ -53,6 +53,7 @@ public class SummaryConfigService {
                     .customBalances(toJson(request.getCustomBalances()))
                     .balances(toJson(request.getBalances()))
                     .statuses(toJson(request.getStatuses()))
+                    .movementSection(toJsonSafe(request.getMovementSection()))
                     .submissionSource(request.getSubmissionSource())
                     .summaryScope(summaryScope)
                     .branchMode(branchMode)
@@ -157,6 +158,7 @@ public class SummaryConfigService {
             dto.setCustomBalances(readJsonSafely(config.getCustomBalances()));
             dto.setBalances(readJsonSafely(config.getBalances()));
             dto.setStatuses(readJsonSafely(config.getStatuses()));
+            dto.setMovementSection(readJsonSafely(config.getMovementSection()));
         } catch (Exception e) {
             throw new RuntimeException("Invalid computation tree JSON", e);
         }
@@ -187,6 +189,9 @@ public class SummaryConfigService {
             }
             if (request.getStatuses() != null) {
                 config.setStatuses(toJson(request.getStatuses()));
+            }
+            if (request.getMovementSection() != null) {
+                config.setMovementSection(toJson(request.getMovementSection()));
             }
             if (request.getSubmissionSource() != null) {
                 config.setSubmissionSource(request.getSubmissionSource());

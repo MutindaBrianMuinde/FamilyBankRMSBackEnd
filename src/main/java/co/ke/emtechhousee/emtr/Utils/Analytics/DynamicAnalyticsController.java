@@ -93,6 +93,7 @@ public class DynamicAnalyticsController {
     @GetMapping("/summary")
     public ResponseEntity<?> getAnalyticsSummary(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date endDate,
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
@@ -101,7 +102,7 @@ public class DynamicAnalyticsController {
         try {
             EntityResponse response = isFloatModule(moduleId)
                     ? floatReconService.getFloatAnalyticsSummary(moduleId, date)
-                    : analyticsService.getAnalyticsSummary(date, moduleId, glMaintenanceId, sessionId);
+                    : analyticsService.getAnalyticsSummary(date, endDate, moduleId, glMaintenanceId, sessionId);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);
@@ -148,6 +149,7 @@ public class DynamicAnalyticsController {
     @GetMapping("/transactions")
     public ResponseEntity<?> getTransactionsByStatus(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date endDate,
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long glMaintenanceId,
             @RequestParam(required = false) Long sessionId,
@@ -159,7 +161,7 @@ public class DynamicAnalyticsController {
             // For FLOAT: no source filter → returns both SOURCE and DESTINATION combined
             EntityResponse response = isFloatModule(moduleId)
                     ? floatReconService.getFloatRecordsByStatus(moduleId, date, status, null, pageable)
-                    : analyticsService.getTransactionsByStatus(date, moduleId, glMaintenanceId, sessionId, status, pageable);
+                    : analyticsService.getTransactionsByStatus(date, endDate, moduleId, glMaintenanceId, sessionId, status, pageable);
             return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatusCode()));
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);

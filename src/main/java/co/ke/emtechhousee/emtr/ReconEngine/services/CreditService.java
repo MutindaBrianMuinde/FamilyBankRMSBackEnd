@@ -14,13 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
-/**
- * Handles groups for modules with ModuleType.creditAmortizationEnabled set: within a matched group, credits are
- * amortized against the group's single debit. Credits are always marked Movement; the
- * debit's tranAmount is reduced in place by the credits consumed — no new transaction
- * row is created, so gl_recon_mgt counts and record totals never inflate. The debit's
- * pre-amortization amount is preserved once, on first touch, in originalAmount.
- */
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -68,15 +62,18 @@ public class CreditService {
         BigDecimal remainder = debitAmount.subtract(creditsSum);
         boolean debitResolved = remainder.compareTo(BigDecimal.ZERO) <= 0;
 
-        // Credits are always fully consumed (terminal) so they're excluded from unmatched
-        // classification. The debit is only excluded when Resolved — when it's left Pending
-        // with a reduced balance, it must fall through to the normal unmatched pipeline so
-        // reconcile() still runs it through classifyRecords/outstanding-tracker bookkeeping,
-        // exactly as if it were any other unresolved record.
+
         registerGroupMembership(coreGroup, thirdPartyGroup, matchResult, groupKey, debitResolved ? null : debit);
+
+        boolean canLinkMovements = debit.getUniqueRef() != null && !debit.getUniqueRef().isBlank();
 
         for (Transactions credit : credits) {
             markAsMovement(credit, processingDate, sessionId, "Amortized against debit Ref: " + debit.getRefNum());
+            if (canLinkMovements) {
+                credit.setCorrespondingRef(debit.getUniqueRef());
+            } else {
+                log.warn("Credit amortization: debit RRN={} has no uniqueRef — movement-history link left unset for its credits", debit.getRrn());
+            }
         }
 
         if (debit.getOriginalAmount() == null) {
@@ -95,13 +92,7 @@ public class CreditService {
         }
     }
 
-    /**
-     * Marks every group member as accounted-for in matchResult.coreToThirdParty, except
-     * {@code excluded} (if non-null) — that member is deliberately left unregistered so it
-     * falls through to reconcile()'s normal unmatched-record classification. The pairing
-     * itself is synthetic (mirrors the __syn_ convention used for many-to-many overflow
-     * elsewhere): only "is this key accounted for" matters downstream, not who it's paired with.
-     */
+
     private void registerGroupMembership(Map<String, Transactions> coreGroup, Map<String, Transactions> thirdPartyGroup, ReconciliationEngine.MatchResult matchResult, String groupKey, Transactions excluded) {
         int index = 0;
         for (Map.Entry<String, Transactions> entry : coreGroup.entrySet()) {

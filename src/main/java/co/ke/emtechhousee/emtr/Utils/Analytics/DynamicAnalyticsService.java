@@ -9,11 +9,15 @@ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranche
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -189,14 +193,49 @@ public class DynamicAnalyticsService {
 
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
                                               Long glMaintenanceId, Long sessionId) {
+        return getAnalyticsSummary(date, null, moduleId, glMaintenanceId, sessionId);
+    }
+
+    /**
+     * @param endDate when non-null and different from date, treats [date, endDate] as a range
+     *                and computes each GL's summary with a single live range query per status
+     *                (gated to ReconType.supportsDateRange() modules — same restriction as range
+     *                reconciliation itself, see RangeHandler). Deliberately does NOT compute this
+     *                by running the single-date summary once per day and summing the results:
+     *                a record that's still outstanding across several days (e.g. Pending) would
+     *                get counted once per day it appeared instead of once overall — the cached
+     *                GLReconMgt.analytics snapshot has exactly this problem, which is also why
+     *                the cache is skipped entirely for a range (see calculateSummary).
+     */
+    public EntityResponse getAnalyticsSummary(Date date, Date endDate, Long moduleId,
+                                              Long glMaintenanceId, Long sessionId) {
         EntityResponse response = new EntityResponse();
         try {
-            String dateStr = new SimpleDateFormat("yyyy-MM-dd").format(date);
+            boolean isRange = endDate != null && !endDate.equals(date);
+            if (isRange) {
+                ModuleType moduleType = moduleTypeRepo.findById(moduleId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleId));
+                if (!moduleType.getReconType().supportsDateRange()) {
+                    throw new ResourceValidationException("Range analytics currently only supports " +
+                            ReconType.dateRangeSupportedTypes().stream().map(Enum::name).collect(Collectors.joining(", ")) +
+                            " modules.");
+                }
+                if (endDate.before(date)) {
+                    throw new ResourceValidationException("Start date cannot be after end date");
+                }
+            }
+
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+            String reconDateLabel = isRange
+                    ? fmt.format(date) + " to " + fmt.format(endDate)
+                    : fmt.format(date);
 
             List<Map<String, Object>> perGlSummaries = new ArrayList<>();
             for (Long glId : glIds) {
-                perGlSummaries.add(calculateSummary(dateStr, glId, sessionId, moduleId, date));
+                perGlSummaries.add(isRange
+                        ? calculateSummary(reconDateLabel, glId, sessionId, moduleId, date, endDate)
+                        : calculateSummary(reconDateLabel, glId, sessionId, moduleId, date));
             }
 
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -215,10 +254,17 @@ public class DynamicAnalyticsService {
             payload.put("moduleId", moduleId);
             if (glMaintenanceId != null) payload.put("glMaintenanceId", glMaintenanceId);
             if (sessionId        != null) payload.put("sessionId",        sessionId);
+            if (isRange) {
+                payload.put("startDate", fmt.format(date));
+                payload.put("endDate", fmt.format(endDate));
+            }
 
             response.setStatusCode(HttpStatus.OK.value());
             response.setEntity(payload);
             response.setMessage("Analytics summary retrieved successfully");
+        } catch (ResourceValidationException | ResourceNotFoundException e) {
+            response.setStatusCode(HttpStatus.BAD_REQUEST.value());
+            response.setMessage(e.getMessage());
         } catch (Exception e) {
             log.error("Error getting analytics summary: {}", e.getMessage(), e);
             response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
@@ -265,6 +311,7 @@ public class DynamicAnalyticsService {
         combined.put("totalCount",      totalCount);
         combined.put("totalAmount",     totalAmount);
         combined.put("statusBreakdown", combinedBreakdown);
+        combined.put("distinctStatuses", combinedBreakdown.keySet());
         return combined;
     }
 
@@ -389,12 +436,24 @@ public class DynamicAnalyticsService {
                                                  Long sessionId,
                                                  Long moduleId,
                                                  Date date) {
+        return calculateSummary(reconDate, glMaintenanceId, sessionId, moduleId, date, null);
+    }
+
+    /** @param endDate when non-null, computes a live range summary spanning [date, endDate]
+     *                 instead of a single-date one — see getAnalyticsSummary for why this
+     *                 skips the GLReconMgt cache and the day-by-day-sum approach entirely. */
+    private Map<String, Object> calculateSummary(String reconDate,
+                                                 Long glMaintenanceId,
+                                                 Long sessionId,
+                                                 Long moduleId,
+                                                 Date date,
+                                                 Date endDate) {
         Query glQuery = entityManager.createNativeQuery(
                 """
-                        SELECT g.gl_name, g.gl_number, g.statement_account_number, 
-                               (SELECT STRING_AGG(c.currency_name, ', ') 
-                                FROM currency c 
-                                JOIN gl_maintenance_currencies gmc ON c.id = gmc.currency_id 
+                        SELECT g.gl_name, g.gl_number, g.statement_account_number,
+                               (SELECT STRING_AGG(c.currency_name, ', ')
+                                FROM currency c
+                                JOIN gl_maintenance_currencies gmc ON c.id = gmc.currency_id
                                 WHERE gmc.gl_maintenance_id = g.id) as currency_names
                         FROM gl_maintenance g
                         WHERE g.id = ?1
@@ -404,13 +463,19 @@ public class DynamicAnalyticsService {
         Object[] glResult = (Object[]) glQuery.getSingleResult();
 
         List<Long> glIds = List.of(glMaintenanceId);
+        boolean isRange = endDate != null;
 
         // Get the distinct statuses recorded in the tracker on this date for this GL
         List<String> distinctStatuses = reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId);
 
-        Map<String, Map<String, Object>> statusDetails = readCachedStatusDetails(moduleId, glMaintenanceId, date, sessionId);
-        if (statusDetails == null) {
-            statusDetails = computeLiveStatusDetails(date, glIds, sessionId, distinctStatuses);
+        Map<String, Map<String, Object>> statusDetails;
+        if (isRange) {
+            statusDetails = computeLiveStatusDetailsForRange(date, endDate, glIds, distinctStatuses);
+        } else {
+            statusDetails = readCachedStatusDetails(moduleId, glMaintenanceId, date, sessionId);
+            if (statusDetails == null) {
+                statusDetails = computeLiveStatusDetails(date, glIds, sessionId, distinctStatuses);
+            }
         }
 
         long totalCount = 0L;
@@ -448,9 +513,10 @@ public class DynamicAnalyticsService {
         summary.put("distinctStatuses", statusDetails.keySet());
 
 
-        //For GLs with Variance Trackingi
+        //For GLs with Variance Tracking — a closing-balance snapshot isn't meaningfully
+        // summable across days, so it's skipped for a range rather than guessed at.
 
-        moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
+        if (!isRange) moduleTypeRepo.findById(moduleId).ifPresent(moduleType -> {
             if (Boolean.TRUE.equals(moduleType.getPostVarianceCheck())) {
                 List<VarianceDetailsDTO> varianceDetailsDTOList = outstandingVarianceTrackerRepository.findByReconDateAndGlId(date, glMaintenanceId);
                 List<Map<String, Object>> varianceBreakdown = varianceDetailsDTOList.stream()
@@ -543,6 +609,38 @@ public class DynamicAnalyticsService {
         return statusDetails;
     }
 
+    /** Range counterpart of computeLiveStatusDetails — each status/count uses a single overlap
+     * query spanning [startDate, endDate] rather than looping per-date and summing, so a
+     * carried-forward record is counted once for the whole range instead of once per day it
+     * happened to still be outstanding. */
+    private Map<String, Map<String, Object>> computeLiveStatusDetailsForRange(Date startDate, Date endDate, List<Long> glIds, List<String> distinctStatuses) {
+        Map<String, Map<String, Object>> statusDetails = new LinkedHashMap<>();
+
+        for (String status : distinctStatuses) {
+            long count = analyticsRepository
+                    .countTrackerByStatusAndDateRangeAndGlIds(startDate, endDate, status, glIds);
+            BigDecimal amount = analyticsRepository
+                    .sumTrackerAmountByStatusAndDateRangeAndGlIds(startDate, endDate, status, glIds);
+            if (amount == null) amount = BigDecimal.ZERO;
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  count);
+            d.put("amount", amount);
+            statusDetails.put(status, d);
+        }
+
+        long matchCount = analyticsRepository.countMatchesByDateRangeAndGlIds(startDate, endDate, glIds);
+        if (matchCount > 0) {
+            BigDecimal matchAmount = analyticsRepository.sumMatchAmountByDateRangeAndGlIds(startDate, endDate, glIds);
+            if (matchAmount == null) matchAmount = BigDecimal.ZERO;
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("count",  matchCount);
+            d.put("amount", matchAmount);
+            statusDetails.put("Match", d);
+        }
+
+        return statusDetails;
+    }
+
     private long toLong(Object value) {
         return value instanceof Number n ? n.longValue() : 0L;
     }
@@ -602,13 +700,45 @@ public class DynamicAnalyticsService {
     public EntityResponse getTransactionsByStatus(Date date, Long moduleId,
                                                   Long glMaintenanceId, Long sessionId,
                                                   String status, Pageable pageable) {
+        return getTransactionsByStatus(date, null, moduleId, glMaintenanceId, sessionId, status, pageable);
+    }
+
+    /** @param endDate when non-null, lists transactions touching [date, endDate] at any point
+     *                 (matched within the range, or an outstanding-tracker window overlapping
+     *                 it) instead of a single date — see getAnalyticsSummary for why this isn't
+     *                 done by unioning per-date pages. */
+    public EntityResponse getTransactionsByStatus(Date date, Date endDate, Long moduleId,
+                                                  Long glMaintenanceId, Long sessionId,
+                                                  String status, Pageable pageable) {
         EntityResponse response = new EntityResponse();
         try {
+            boolean isRange = endDate != null && !endDate.equals(date);
+            if (isRange) {
+                ModuleType moduleType = moduleTypeRepo.findById(moduleId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleId));
+                if (!moduleType.getReconType().supportsDateRange()) {
+                    throw new ResourceValidationException("Range analytics currently only supports " +
+                            ReconType.dateRangeSupportedTypes().stream().map(Enum::name).collect(Collectors.joining(", ")) +
+                            " modules.");
+                }
+                if (endDate.before(date)) {
+                    throw new ResourceValidationException("Start date cannot be after end date");
+                }
+            }
+
             List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
             String upperStatus = status.toUpperCase();
             Page<Transactions> page;
-            if ("MATCH".equals(upperStatus)) {
+            if (isRange) {
+                if ("MATCH".equals(upperStatus)) {
+                    page = analyticsRepository.findMatchesByDateRangeAndGlIds(date, endDate, glIds, pageable);
+                } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
+                    page = analyticsRepository.findAllByDateRangeAndGlIds(date, endDate, glIds, pageable);
+                } else {
+                    page = analyticsRepository.findByTrackerDateRangeAndGlIdsAndStatus(date, endDate, glIds, status, pageable);
+                }
+            } else if ("MATCH".equals(upperStatus)) {
                 page = analyticsRepository.findMatchesByDateAndGlIds(date, glIds, sessionId, pageable);
             } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                 page = analyticsRepository.findAllByDateAndGlIdsAndSession(date, glIds, sessionId, pageable);
@@ -641,6 +771,9 @@ public class DynamicAnalyticsService {
             response.setStatusCode(HttpStatus.OK.value());
             response.setEntity(result);
             response.setMessage("Transactions retrieved successfully");
+        } catch (ResourceValidationException | ResourceNotFoundException e) {
+            response.setStatusCode(HttpStatus.BAD_REQUEST.value());
+            response.setMessage(e.getMessage());
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);
             response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
