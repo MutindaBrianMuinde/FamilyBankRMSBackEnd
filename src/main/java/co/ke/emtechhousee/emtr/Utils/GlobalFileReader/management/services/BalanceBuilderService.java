@@ -57,27 +57,26 @@ public class BalanceBuilderService {
                                     List<LineFilterRuleInfo> lineFilters,
                                     LocalDate reconDate,
                                     String glAccount) {
-        return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, reconDate, glAccount, true);
+        return extractBalances(balanceConfig, transactions, rawFileLines, account, delimiter, lineFilters, reconDate, null, glAccount);
     }
 
     /**
-     * Full overload: extract balances with reconDate and glAccount for DATABASE_QUERY source.
+     * Full overload: extract balances with reconDate, glMaintenanceId, and glAccount for DATABASE_QUERY source.
      *
-     * @param reconDate  The base reconciliation date; combined with each rule's reconDateOffset
-     *                   to bind {@code :reconDate} in the query.  Pass {@code null} for preview
-     *                   calls where the query already contains literal date values.
-     * @param glAccount  The GL account number to bind as {@code :glAccount}.  Pass {@code null}
-     *                   for preview calls.
+     * @param reconDate        The base reconciliation date; combined with each rule's reconDateOffset
+     *                         to bind {@code :reconDate} in the query.
+     * @param glMaintenanceId  GL Maintenance ID from Step 1 to bind as {@code :glMaintenanceId}.
+     * @param glAccount        The GL account number to bind as {@code :glAccount} (legacy).
      */
-    private Balances extractBalances(BalanceConfig balanceConfig,
+    public Balances extractBalances(BalanceConfig balanceConfig,
                                     List<TransactionRecord> transactions,
                                     List<String> rawFileLines,
                                     String account,
                                     String delimiter,
                                     List<LineFilterRuleInfo> lineFilters,
                                     LocalDate reconDate,
-                                    String glAccount,
-                                    boolean internal) {
+                                    Long glMaintenanceId,
+                                    String glAccount) {
         
         if (balanceConfig == null || !balanceConfig.getEnabled()) {
             log.debug("Balance extraction is disabled");
@@ -122,6 +121,7 @@ public class BalanceBuilderService {
                             delimiter,
                             0.0,
                             reconDate,
+                            glMaintenanceId,
                             glAccount);
                     if (extracted != null) {
                         openingBal = extracted;
@@ -139,6 +139,7 @@ public class BalanceBuilderService {
                         delimiter,
                         openingBal,
                         reconDate,
+                        glMaintenanceId,
                         glAccount);
                 
                 boolean closingExtractionSucceeded = closingBal != null;
@@ -317,6 +318,7 @@ public class BalanceBuilderService {
                     delimiter,
                     0.0,
                     reconDate,
+                    glMaintenanceId,
                     glAccount);
 
             if (extracted != null) {
@@ -340,6 +342,7 @@ public class BalanceBuilderService {
                     delimiter,
                     openingBalance,
                     reconDate,
+                    glMaintenanceId,
                     glAccount);
 
             if (extracted != null) {
@@ -673,7 +676,7 @@ public class BalanceBuilderService {
                                        List<TransactionRecord> transactions,
                                        List<String> rawFileLines,
                                        String delimiter) {
-        return extractSingleBalance(rule, transactions, rawFileLines, delimiter, 0.0, null, null);
+        return extractSingleBalance(rule, transactions, rawFileLines, delimiter, 0.0, null, null, null);
     }
 
     private Double extractSingleBalance(BalanceRule rule,
@@ -682,6 +685,7 @@ public class BalanceBuilderService {
                                        String delimiter,
                                        double extractedOpeningBalance,
                                        LocalDate reconDate,
+                                       Long glMaintenanceId,
                                        String glAccount) {
         if (rule == null || !rule.getEnabled()) {
             return null;
@@ -704,7 +708,7 @@ public class BalanceBuilderService {
 
                 case DATABASE_QUERY:
                     // Execute database query to get balance
-                    return extractBalanceFromDatabaseQuery(rule, reconDate, glAccount);
+                    return extractBalanceFromDatabaseQuery(rule, reconDate, glMaintenanceId, glAccount);
 
                 case CALCULATED:
                     // Log transaction sample for debugging
@@ -772,17 +776,35 @@ public class BalanceBuilderService {
         }
     }
 
-    private Double extractBalanceFromDatabaseQuery(BalanceRule rule, LocalDate reconDate, String glAccount) {
+    /**
+     * Extract balance using DATABASE_QUERY source type.
+     * 
+     * @param rule The balance rule containing the query and parameters
+     * @param reconDate Base reconciliation date
+     * @param glMaintenanceId GL Maintenance ID from Step 1 (used for :glMaintenanceId parameter)
+     * @param glAccount GL account number (legacy, used for :glAccount parameter)
+     */
+    private Double extractBalanceFromDatabaseQuery(BalanceRule rule, LocalDate reconDate, 
+                                                   Long glMaintenanceId, String glAccount) {
         if (!StringUtils.hasText(rule.getDatabaseQuery())) {
             log.warn("Database query required for DATABASE_QUERY source type");
             return rule.getFallbackValue();
         }
 
         try {
-            int reconDateOffset = resolveReconDateOffset(rule.getQueryParameters());
+            Map<String, String> queryParams = rule.getQueryParameters();
+            int reconDateOffset = resolveReconDateOffset(queryParams);
+            
+            // Extract sourceType from queryParameters (SOURCE or DESTINATION)
+            String sourceType = queryParams != null ? queryParams.get("sourceType") : null;
+
+            log.info("[DATABASE_QUERY] Executing query with glMaintenanceId={}, sourceType={}, glAccount={}, reconDate={}, offset={}",
+                    glMaintenanceId, sourceType, glAccount, reconDate, reconDateOffset);
 
             BigDecimal result = databaseQueryService.executeBalanceQuery(
                     rule.getDatabaseQuery(),
+                    glMaintenanceId,
+                    sourceType,
                     glAccount,
                     reconDate,
                     reconDateOffset
