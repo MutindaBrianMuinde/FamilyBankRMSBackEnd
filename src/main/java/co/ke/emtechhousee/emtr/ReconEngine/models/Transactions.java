@@ -231,30 +231,6 @@ public class Transactions {
     private Boolean isExcludedInRecon = false;
     private Boolean createdByMovement = false;
 
-//    @ElementCollection(fetch = FetchType.LAZY)
-//    @CollectionTable(
-//            name = "transaction_outstanding_tracker",
-//            joinColumns = @JoinColumn(
-//                    name = "transaction_id",
-//                    foreignKey = @ForeignKey(
-//                            name = "fk_tracker_transaction",
-//                            foreignKeyDefinition = "FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE"
-//                    )
-//            ),
-//            uniqueConstraints = @UniqueConstraint(
-//                    name = "uk_txn_date",
-//                    columnNames = {"transaction_id", "recon_date", "session_id", "status"}
-//            ),
-//            indexes = {
-//                    @Index(
-//                            name = "idx_tracker_date_status_txn",
-//                            columnList = "recon_date, status, transaction_id"
-//                    )
-//            }
-//    )
-//    @OrderBy("reconDate DESC")
-//    private List<OutstandingTracker> outstandingTracker;
-
     @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("firstSeenDate DESC")
     private List<NewOutstandingTracker> outstandingTrackers;

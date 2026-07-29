@@ -13,7 +13,7 @@ import java.io.IOException;
 public class ExceptionTemplateService {
 
     private static final String[] HEADERS = {
-            "Date", "Value Date", "Ref", "Narration", "Amount", "DR/CR", "Tran ID", "Source", "branch", "currency"
+            "Date", "Ref", "Narration", "Amount", "DR/CR", "Tran_ID", "Source", "branch", "currency"
     };
 
     public byte[] generateTemplate() throws IOException {

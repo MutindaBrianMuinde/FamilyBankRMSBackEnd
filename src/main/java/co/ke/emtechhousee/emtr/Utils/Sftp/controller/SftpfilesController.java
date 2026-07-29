@@ -30,9 +30,7 @@ public class SftpfilesController {
     private final SourceLocationRepository sourceLocationRepository;
 
     @GetMapping("/download-file")
-    public ResponseEntity<ApiResponse<Void>> downloadFileFromSFTP(
-            @RequestParam Long sourceLocationId,
-            @RequestParam String dateStr) throws Exception {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFileFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr) throws Exception {
 
         SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
@@ -41,11 +39,13 @@ public class SftpfilesController {
         sdf.setLenient(false);
         Date date = sdf.parse(dateStr);
 
-        sftpService.processSftpFiles(location, date, false);
+        String jobId = UUID.randomUUID().toString();
 
-        ApiResponse<Void> response = ApiResponse.<Void>builder()
+        sftpService.processSftpFiles(location, date, false, jobId);
+
+        ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
                 .success(true)
-                .result(null)
+                .result(Map.of("jobId", jobId))
                 .code(HttpStatus.OK.value())
                 .message("SFTP download triggered successfully")
                 .timestamp(LocalDateTime.now().toString())

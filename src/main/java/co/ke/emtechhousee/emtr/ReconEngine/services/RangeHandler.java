@@ -14,10 +14,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -25,6 +23,7 @@ import java.util.Map;
 public class RangeHandler {
 
     private final ReconciliationEngine reconciliationEngine;
+    private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE);
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconProgressTracker reconProgressTracker;
 
@@ -37,10 +36,10 @@ public class RangeHandler {
         Long sessionId           = reconRequest.getSessionId();
         boolean proceedOnFileMiss = Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss());
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleTypeId));
-        if (!(ReconType.HR.equals(moduleType.getReconType()) || Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()))) {
-            throw new ResourceValidationException(
-                    "Range reconciliation feature currently only supports HR and Credit-amortization modules. Support for other modules is coming soon."
-            );
+        if (!RANGE_RECON_SUPPORTED_TYPES.contains(moduleType.getReconType())) {
+            throw new ResourceValidationException("Range reconciliation feature currently only supports " +
+                    RANGE_RECON_SUPPORTED_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) +
+                    " modules, coming soon for other modules");
         }
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
 
