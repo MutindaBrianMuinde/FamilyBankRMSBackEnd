@@ -89,7 +89,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final VarianceTracking outstandingVarianceTracking;
     private final NotificationService notificationService;
     private final KraService kraService;
-private final OnboardingBatchRepository onboardingBatchRepository;
+    private final OnboardingBatchRepository onboardingBatchRepository;
+    
     @Autowired
     private EntityManager em;
     @Transactional
@@ -618,7 +619,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                         log.warn("Started deleting onboarded exception");
                         try {
                             transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                            onboardingBatchRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                            onboardingBatchRepository.deleteByGlMaintenanceId(glMaintance.getId());
                         } catch (Exception e) {
                             log.error("Error deleting onboarded exception", e);
                         }
@@ -695,7 +696,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                         log.warn("Started deleting onboarded exception");
                         try {
                             transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
-                            onboardingBatchRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                            onboardingBatchRepository.deleteByGlMaintenanceId(glMaintance.getId());
                         } catch (Exception e) {
                             log.error("Error deleting onboarded exception", e);
                         }

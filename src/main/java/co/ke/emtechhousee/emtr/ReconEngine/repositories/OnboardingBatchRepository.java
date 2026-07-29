@@ -9,6 +9,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.jpa.repository.Modifying;
+
+
 
 import java.time.LocalDateTime;
 
@@ -46,6 +50,12 @@ public interface OnboardingBatchRepository extends JpaRepository<OnboardingBatch
 
     void deleteAllByModuleType_Id(Long moduleTypeId);
 
-    void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
+    @Transactional
+    @Modifying
+    @Query("""
+        delete from OnboardingBatch b
+        where b.glMaintenance.id = :glMaintenanceId
+        """)
+    int deleteByGlMaintenanceId(@Param("glMaintenanceId") Long glMaintenanceId);
 
 }
