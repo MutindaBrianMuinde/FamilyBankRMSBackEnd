@@ -138,7 +138,7 @@ public class KraService {
 
 
     @Transactional
-    public List<Kra> settlement(Long glMaintenanceId, Date reconDate) {
+    public List<Kra> settlement(Long glMaintenanceId, Date reconDate,Date startDate) {
         Date targetDate = normalizeToMidnight(reconDate);
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new RuntimeException("gl not found"));
@@ -166,15 +166,15 @@ public class KraService {
 //                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
 
         var exceptionsSource = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.SOURCE);
+                .findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource("Exception", glMaintenance,startDate, reconDate, SourceType.SOURCE);
 
         var matchedSources = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
+                .findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource("Match", glMaintenance, startDate,reconDate, SourceType.SOURCE);
         log.warn("Custom balance BEFORE.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
 
 //        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate, glMaintenanceId);
         applyCoreExceptionsdditions(kraList,kraResponse,exceptionsSource,reconDate,glMaintenanceId);
-        applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
+        applyMatchedSourceDeductions(kraList, kraResponse, matchedSources,startDate);
 
         log.warn("Custom balance AFTER.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
         kraRepository.saveAll(kraList);
@@ -389,12 +389,21 @@ public class KraService {
     }
 
     private void applyMatchedSourceDeductions(List<Kra> kraList, KraResponse kraResponse,
-                                              List<Transactions> matchedSources) {
+                                              List<Transactions> matchedSources,Date startDate) {
         if (matchedSources.isEmpty()) return;
 
         for (var matchedSource : matchedSources) {
 
             if (matchedSource.getMatchDate().equals(matchedSource.getReconDate())) continue;
+            if(startDate!=null){
+                Date matchDate = matchedSource.getMatchDate();
+
+                if (!matchDate.before(matchedSource.getReconDate()) &&
+                        !matchDate.after(startDate)) {
+                    continue;
+                }
+
+            }
 
             log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
                     matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());

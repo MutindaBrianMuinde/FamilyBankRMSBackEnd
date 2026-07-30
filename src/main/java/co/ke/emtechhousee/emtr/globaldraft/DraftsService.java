@@ -178,7 +178,7 @@ private final RoleDetailsQueryService roleDetailsQueryService;
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
-        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketUser(user.getRoleConfig().getId());
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketUser(user.getEmail(),user.getRoleConfig().getId());
 
         MakerRequest makerRequest = new MakerRequest();
 
@@ -289,7 +289,7 @@ private final RoleDetailsQueryService roleDetailsQueryService;
             default -> throw new IllegalStateException(
                     "Role is not in a pending approval state. Current status: " + role.getApprovalStatus());
         }
-        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketUser(role.getId());
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketRole(role.getId());
 
     }
 
@@ -347,7 +347,7 @@ private final RoleDetailsQueryService roleDetailsQueryService;
             default -> throw new IllegalStateException(
                     "Policy is not in a pending approval state. Current status: " + policy.getApprovalStatus());
         }
-        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocket(policy.getId());
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketPolicy(policy.getId());
 
     }
 
@@ -580,24 +580,48 @@ private final RoleDetailsQueryService roleDetailsQueryService;
             default -> type.toString();
         };
     }
-    private void pushToWebsocketUser(Long roleId){
-        messagingTemplate.convertAndSendToUser(roleId.toString(),
-                "/queue/profile-updates",
-               roleDetailsQueryService.getRoleDetailsByRoleId(roleId));
+//    private void pushToWebsocketUser(Long roleId){
+//
+//        messagingTemplate.convertAndSendToUser(roleId.toString(),
+//                "/queue/profile-updates",
+//               roleDetailsQueryService.getRoleDetailsByRoleId(roleId));
+//
+//        log.debug("sent to particular user {}",roleId);
+//    }
+//
+//    private void pushToWebsocket(Long policyId) {
+//        List<Long> affectedRoleIds = getAffectedRoleIds(policyId);
+//
+//        affectedRoleIds.forEach(roleId -> {
+//            messagingTemplate.convertAndSend(
+//                    "/topic/role-updates/" + roleId,
+//                    roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+//            );
+//            log.debug("sent to topic {}", roleId);
+//        });
+//    }
 
-        log.debug("sent to particular user {}",roleId);
+    public void pushToWebsocketUser(String username, Long roleId) {
+        messagingTemplate.convertAndSendToUser(
+                username,
+                "/queue/profile-updates",
+                roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+        );
+        log.debug("sent to particular user {}", username);
     }
 
-    private void pushToWebsocket(Long policyId) {
-        List<Long> affectedRoleIds = getAffectedRoleIds(policyId);
 
-        affectedRoleIds.forEach(roleId -> {
-            messagingTemplate.convertAndSend(
-                    "/topic/role-updates/" + roleId,
-                    roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
-            );
-            log.debug("sent to topic {}", roleId);
-        });
+    public void pushToWebsocketRole(Long roleId) {
+        messagingTemplate.convertAndSend(
+                "/topic/role-updates/" + roleId,
+                roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+        );
+        log.debug("sent to topic role-updates/{}", roleId);
+    }
+
+    public void pushToWebsocketPolicy(Long policyId) {
+        List<Long> affectedRoleIds = getAffectedRoleIds(policyId);
+        affectedRoleIds.forEach(this::pushToWebsocketRole);
     }
 
     private String getCurrentUser() {

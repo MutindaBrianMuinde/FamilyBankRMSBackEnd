@@ -408,7 +408,25 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.source = :sourceType
             """)
     List<Transactions> findByStatusIgnoreCaseAndGlAndDateAndSource(String status, GlMaintenance glMaintenance, Date reconDate, SourceType sourceType);
-
+    @Query("""
+    SELECT t
+    FROM Transactions t
+    WHERE LOWER(t.status) = LOWER(:status)
+      AND t.glMaintenance = :glMaintenance
+      AND (
+            (:startDate IS NULL AND t.reconDate = :reconDate)
+            OR
+            (t.reconDate BETWEEN :startDate AND :reconDate)
+          )
+      AND t.source = :sourceType
+""")
+    List<Transactions> findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("startDate") Date startDate,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
     // Source-agnostic: matched pairs carry the same RRN on both their source and destination
     // rows, so a Charge-basis lookup (which dedupes by RRN) needs both sides, not just one.
     @Query("""
