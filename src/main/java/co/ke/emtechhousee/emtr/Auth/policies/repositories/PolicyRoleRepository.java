@@ -18,4 +18,6 @@ public interface PolicyRoleRepository extends JpaRepository<PolicyRole, Long> {
     void deleteAllByRoleConfig(RoleConfig roleConfig);
 
     List<PolicyRole> findAllByRoleConfigIn(List<RoleConfig> attr0);
+
+    List<PolicyRole> findAllByPoliciesConfig_id(Long policyId);
 }

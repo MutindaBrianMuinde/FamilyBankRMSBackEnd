@@ -166,25 +166,28 @@ public class ReconMgtService {
 
         List<GLReconMgt> glReconMgtList = new ArrayList<>(validatedGls.size());
 
-        for (GlMaintenance glMaintenance : validatedGls) {
-            GeneralAnalyticsByGl analytics = session != null
-                    ? dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlIdAndSession(
-                    reconDate, glMaintenance.getId(), session.getId())
-                    : dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
-                    reconDate, glMaintenance.getId());
+        if(status == ReconMgtStatus.COMPLETED) {
+            for (GlMaintenance glMaintenance : validatedGls) {
+                GeneralAnalyticsByGl analytics = session != null
+                        ? dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlIdAndSession(
+                        reconDate, glMaintenance.getId(), session.getId())
+                        : dynamicAnalyticsRepository.getAnalyticsByReconDateAndGlId(
+                        reconDate, glMaintenance.getId());
 
-            glReconMgtList.add(
-                    GLReconMgt.builder()
-                            .glMaintenance(glMaintenance)
-                            .totalRecords(analytics != null ? analytics.getTotalRecords() : 0L)
-                            .totalMatches(analytics != null ? analytics.getTotalMatches() : 0L)
-                            .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() : 0L)
-                            .reconMgt(savedReconMgt)
-                            .build()
-            );
+                glReconMgtList.add(
+                        GLReconMgt.builder()
+                                .glMaintenance(glMaintenance)
+                                .totalRecords(analytics != null ? analytics.getTotalRecords() : 0L)
+                                .totalMatches(analytics != null ? analytics.getTotalMatches() : 0L)
+                                .totalNonMatched(analytics != null ? analytics.getTotalNonMatched() : 0L)
+                                .reconMgt(savedReconMgt)
+                                .build()
+                );
+            }
+
+            updateGlAnalytics(moduleType.getId(), glReconMgtList, glStatusCounts);
         }
 
-        updateGlAnalytics(moduleType.getId(), glReconMgtList, glStatusCounts);
 
         if (reconMgt != null) {
             glReconMgtRepo.deleteByReconMgtId(savedReconMgt.getId());
@@ -192,11 +195,7 @@ public class ReconMgtService {
 
         glReconMgtRepo.saveAll(glReconMgtList);
     }
-    /**
-     * Writes {statusName: {count, amount}, ..., "All": {count, amount}} into each GLReconMgt's
-     * analytics JSON — the shape DynamicAnalyticsService reads back to serve /analytics/summary
-     * without re-querying transactions.
-     */
+
     private void updateGlAnalytics(Long moduleId, List<GLReconMgt> glReconMgtList,
                                     Map<Long, Map<String, StatusAggregate>> glStatusCounts) {
         List<String> reconStatuses = new ArrayList<>(reconStatusRepo.findActiveReconStatusNamesByModuleType(moduleId));
@@ -219,14 +218,15 @@ public class ReconMgtService {
             BigDecimal totalAmount = BigDecimal.ZERO;
             for (String statusName : reconStatuses) {
                 StatusAggregate agg = actualCounts.getOrDefault(statusName, StatusAggregate.EMPTY);
-                analyticsMap.put(statusName, Map.of("count", agg.count(), "amount", agg.amount()));
+                if (agg.count() > 0) {
+                    analyticsMap.put(statusName, Map.of("count", agg.count(), "amount", agg.amount()));
+                }
                 totalCount += agg.count();
                 totalAmount = totalAmount.add(agg.amount());
             }
-            // Include statuses present in the data but not in the configured list, rather
-            // than silently dropping their counts from the total.
+
             for (Map.Entry<String, StatusAggregate> entry : actualCounts.entrySet()) {
-                if (!analyticsMap.containsKey(entry.getKey())) {
+                if (!analyticsMap.containsKey(entry.getKey()) && entry.getValue().count() > 0) {
                     analyticsMap.put(entry.getKey(), Map.of("count", entry.getValue().count(), "amount", entry.getValue().amount()));
                     totalCount += entry.getValue().count();
                     totalAmount = totalAmount.add(entry.getValue().amount());
@@ -244,15 +244,7 @@ public class ReconMgtService {
     }
 
 
-    /**
-     * Re-counts a single GL's status breakdown straight from the DB and rewrites its
-     * GLReconMgt.analytics JSON. Used by every mutation path that changes Transactions.status
-     * outside the bulk recon-engine run (which already recomputes analytics for every GL it
-     * touches via saveReconMgtDetails' finally-block call): manual-match approval, exception
-     * onboarding uploads, and GL rollback restoring a prior date's status. If no ReconMgt/
-     * GLReconMgt row exists yet for the given scope (e.g. a historical date recon was never run
-     * for), this is a safe no-op — there's nothing to refresh.
-     */
+
     @Transactional
     public void recomputeGlAnalytics(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
@@ -273,10 +265,7 @@ public class ReconMgtService {
             return;
         }
 
-        // t.status is mutable, so a naive "reconDate = :date GROUP BY status" drifts wrong for
-        // any carried-forward/re-matched record — count Match via matchDate (it stops being
-        // tracked as outstanding once matched) and every other status via outstandingTrackers'
-        // firstSeenDate/lastSeenDate, the actual historical-status-as-of-a-date record.
+
         long matchCount = sessionId != null
                 ? dynamicAnalyticsRepository.countMatchForGlAndMatchDateAndSession(reconDate, glId, sessionId)
                 : dynamicAnalyticsRepository.countMatchForGlAndMatchDate(reconDate, glId);

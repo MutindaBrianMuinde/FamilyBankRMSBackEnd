@@ -12,6 +12,7 @@ public class SummaryConfigCreateRequest {
     private Map<String, Object> customBalances;
     private List<Map<String, Object>> balances;
     private List<Map<String, Object>> statuses;
+    private Map<String, Object> movementSection;
     private String submissionSource;
     private String summaryScope;
     private String branchMode;

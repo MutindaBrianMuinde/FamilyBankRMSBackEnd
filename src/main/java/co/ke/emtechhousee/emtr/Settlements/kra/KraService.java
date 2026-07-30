@@ -122,9 +122,9 @@ public class KraService {
 //                log.warn("sweeping summary ::: taxCode={} | amount={}", s.getTaxCode(), s.getAmount());
 //            }
             BigDecimal totalCustoms = customReport.stream()
-                    .map(RevenueCollection::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            log.warn("total Customs {}", totalCustoms);
-
+                    .map(RevenueCollection::getAmount)
+                    .map(amount -> amount == null ? BigDecimal.ZERO : amount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             return new KraResponse(revenueCollectionlist, customReport,
 //                    sweepingSummaryList, customsFilteredRecords,
                     cbkAccountsList,
@@ -138,7 +138,7 @@ public class KraService {
 
 
     @Transactional
-    public List<Kra> settlement(Long glMaintenanceId, Date reconDate) {
+    public List<Kra> settlement(Long glMaintenanceId, Date reconDate,Date startDate) {
         Date targetDate = normalizeToMidnight(reconDate);
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new RuntimeException("gl not found"));
@@ -166,15 +166,15 @@ public class KraService {
 //                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
 
         var exceptionsSource = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.SOURCE);
+                .findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource("Exception", glMaintenance,startDate, reconDate, SourceType.SOURCE);
 
         var matchedSources = transactionsRepository
-                .findByStatusIgnoreCaseAndGlAndLastCheckedDateAndSource("Match", glMaintenance, reconDate, SourceType.SOURCE);
+                .findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource("Match", glMaintenance, startDate,reconDate, SourceType.SOURCE);
         log.warn("Custom balance BEFORE.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
 
 //        applyManualMatchesAdditions(kraList, kraResponse, exceptionsDestination, reconDate, glMaintenanceId);
         applyCoreExceptionsdditions(kraList,kraResponse,exceptionsSource,reconDate,glMaintenanceId);
-        applyMatchedSourceDeductions(kraList, kraResponse, matchedSources);
+        applyMatchedSourceDeductions(kraList, kraResponse, matchedSources,startDate);
 
         log.warn("Custom balance AFTER.............{}  Itax balance  .........{}", kraResponse.totalCustoms(), kraResponse.totalItax());
         kraRepository.saveAll(kraList);
@@ -183,14 +183,13 @@ public class KraService {
                 .filter(kra -> kra.getKraType() == KraType.INCOME)
                 .map(Kra::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
         BigDecimal recomputedCustoms = kraList.stream()
                 .filter(kra -> kra.getKraType() == KraType.CUSTOMS)
-                .map(Kra::getAmount)
+                .map(kra -> kra.getAmount() == null ? BigDecimal.ZERO : kra.getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         glBalanceService.saveGlBalances(List.of(
-                kraMapper.toGlBalance(recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
-                kraMapper.toGlBalance(recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
+                kraMapper.toGlBalance(recomputedCustoms==null?0:recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
+                kraMapper.toGlBalance(recomputedItax==null?0:recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
 
 //        kraBalanceRepository.save(
 //                kraMapper.toKraBalances(recomputedCustoms,
@@ -210,30 +209,58 @@ public class KraService {
         kraRepository.deleteByPostingDateAndGlId(reconDate, glId);
     }
 
-    private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
-        List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
-                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.INCOME))
-                .toList());
-        List<Kra> customList = new ArrayList<>(kraResponse.customReports().stream()
-                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.CUSTOMS))
-                .toList());
-
-        kraList.addAll(customList);
-
-//        kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
-//                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
+//    private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
+//        List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
+//                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.INCOME))
+//                .toList());
+//        List<Kra> customList = new ArrayList<>(kraResponse.customReports().stream()
+//                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.CUSTOMS))
 //                .toList());
 //
-//        log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
-//                kraList.size(),
-//                kraResponse.iTaxReports().size(),
-//                kraResponse.customsTransactionsSummaryList().size());
+//        kraList.addAll(customList);
+//
+////        kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
+////                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
+////                .toList());
+////
+////        log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
+////                kraList.size(),
+////                kraResponse.iTaxReports().size(),
+////                kraResponse.customsTransactionsSummaryList().size());
+//
+//        kraList.forEach(kra ->
+//                log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
+//
+//        return kraList;
+//    }
 
-        kraList.forEach(kra ->
-                log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
+private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
+    List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
+            .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId, KraType.INCOME))
+            .toList());
 
-        return kraList;
-    }
+    List<Kra> customList = new ArrayList<>(kraResponse.customReports().stream()
+            .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId, KraType.CUSTOMS))
+            .toList());
+
+    kraList.addAll(customList);
+
+    List<Kra> validKraList = kraList.stream()
+            .filter(kra -> {
+                boolean valid = kra.getAmount() != null;
+                if (!valid) {
+                    log.error("[KRA BUILD] Dropping record with null amount | taxCode={} | glId={} | type={}",
+                            kra.getTaxCode(), glId, kra.getKraType());
+                }
+                return valid;
+            })
+            .toList();
+
+    validKraList.forEach(kra ->
+            log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
+
+    return validKraList;
+}
 
 
     private void applyManualMatchesAdditions(List<Kra> kraList, KraResponse kraResponse,
@@ -389,12 +416,21 @@ public class KraService {
     }
 
     private void applyMatchedSourceDeductions(List<Kra> kraList, KraResponse kraResponse,
-                                              List<Transactions> matchedSources) {
+                                              List<Transactions> matchedSources,Date startDate) {
         if (matchedSources.isEmpty()) return;
 
         for (var matchedSource : matchedSources) {
 
-            if (matchedSource.getMatchDate().equals(matchedSource.getTranDate())) continue;
+            if (matchedSource.getMatchDate().equals(matchedSource.getReconDate())) continue;
+            if(startDate!=null){
+                Date matchDate = matchedSource.getMatchDate();
+
+                if (!matchDate.before(matchedSource.getReconDate()) &&
+                        !matchDate.after(startDate)) {
+                    continue;
+                }
+
+            }
 
             log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
                     matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());

@@ -13,6 +13,8 @@ import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
 import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
+import co.ke.emtechhousee.emtr.Auth.policies.PoliciesService;
+import co.ke.emtechhousee.emtr.Auth.policies.RoleDetailsQueryService;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.enums.PoliciesStatus;
@@ -25,6 +27,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseD
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
@@ -47,6 +50,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -70,6 +74,10 @@ public class DraftsService {
     private final MailService mailService;
     private final PasswordGenerator passwordGenerator = new PasswordGenerator();
     private final PasswordUtil passwordUtil;
+    private final SimpMessagingTemplate messagingTemplate;
+private final RoleDetailsQueryService roleDetailsQueryService;
+    private final PolicyRoleRepository policyRoleRepository;
+
     @Value("${application_link}")
     private String applicationLink;
 
@@ -77,9 +85,6 @@ public class DraftsService {
 
 //    private final MailService mailService;
 
-    // =========================================================================
-    // PUBLIC API
-    // =========================================================================
     @Transactional
     public DraftTable createDraft(@NonNull Long entityId,
                                   @NonNull UpdateRecordsType updateRecordsType,
@@ -173,6 +178,7 @@ public class DraftsService {
             default -> throw new IllegalStateException(
                     "User is not in a pending approval state. Current status: " + user.getApprovalStatus());
         }
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketUser(user.getEmail(),user.getRoleConfig().getId());
 
         MakerRequest makerRequest = new MakerRequest();
 
@@ -194,7 +200,6 @@ public class DraftsService {
     private void approveUserDelete(User user, ApprovalConfigRequest request) {
         if (request.approvalStatus().equals(ApprovalStatus.APPROVED)) {
             userRepository.deleteById(request.entityId());
-
         } else {
             user.setApprovalRemarks(request.remarks());
             user.setApprovalStatus(ApprovalStatus.REJECTED);
@@ -284,6 +289,8 @@ public class DraftsService {
             default -> throw new IllegalStateException(
                     "Role is not in a pending approval state. Current status: " + role.getApprovalStatus());
         }
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketRole(role.getId());
+
     }
 
     private void approveRoleOnboarding(RoleConfig role, ApprovalStatus approvalStatus) {
@@ -340,6 +347,8 @@ public class DraftsService {
             default -> throw new IllegalStateException(
                     "Policy is not in a pending approval state. Current status: " + policy.getApprovalStatus());
         }
+        if(request.approvalStatus()==ApprovalStatus.APPROVED) pushToWebsocketPolicy(policy.getId());
+
     }
 
     private void approvePolicyDelete(PoliciesConfig policy, ApprovalConfigRequest approvalConfigRequest) {
@@ -571,8 +580,59 @@ public class DraftsService {
             default -> type.toString();
         };
     }
+//    private void pushToWebsocketUser(Long roleId){
+//
+//        messagingTemplate.convertAndSendToUser(roleId.toString(),
+//                "/queue/profile-updates",
+//               roleDetailsQueryService.getRoleDetailsByRoleId(roleId));
+//
+//        log.debug("sent to particular user {}",roleId);
+//    }
+//
+//    private void pushToWebsocket(Long policyId) {
+//        List<Long> affectedRoleIds = getAffectedRoleIds(policyId);
+//
+//        affectedRoleIds.forEach(roleId -> {
+//            messagingTemplate.convertAndSend(
+//                    "/topic/role-updates/" + roleId,
+//                    roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+//            );
+//            log.debug("sent to topic {}", roleId);
+//        });
+//    }
+
+    public void pushToWebsocketUser(String username, Long roleId) {
+        messagingTemplate.convertAndSendToUser(
+                username,
+                "/queue/profile-updates",
+                roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+        );
+        log.debug("sent to particular user {}", username);
+    }
+
+
+    public void pushToWebsocketRole(Long roleId) {
+        messagingTemplate.convertAndSend(
+                "/topic/role-updates/" + roleId,
+                roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+        );
+        log.debug("sent to topic role-updates/{}", roleId);
+    }
+
+    public void pushToWebsocketPolicy(Long policyId) {
+        List<Long> affectedRoleIds = getAffectedRoleIds(policyId);
+        affectedRoleIds.forEach(this::pushToWebsocketRole);
+    }
 
     private String getCurrentUser() {
         return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+
+    private List<Long> getAffectedRoleIds(Long policyId) {
+        return policyRoleRepository.findAllByPoliciesConfig_id(policyId)
+                .stream()
+                .map(pr -> pr.getRoleConfig().getId())
+                .distinct()
+                .toList();
     }
 }

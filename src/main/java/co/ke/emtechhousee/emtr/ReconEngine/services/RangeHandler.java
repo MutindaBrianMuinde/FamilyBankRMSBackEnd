@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 public class RangeHandler {
 
     private final ReconciliationEngine reconciliationEngine;
-    private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE);
+    private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE,ReconType.UTILITIES);
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconProgressTracker reconProgressTracker;
 
@@ -36,9 +36,9 @@ public class RangeHandler {
         Long sessionId           = reconRequest.getSessionId();
         boolean proceedOnFileMiss = Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss());
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleTypeId));
-        if (!RANGE_RECON_SUPPORTED_TYPES.contains(moduleType.getReconType())) {
+        if (!moduleType.getReconType().supportsDateRange()) {
             throw new ResourceValidationException("Range reconciliation feature currently only supports " +
-                    RANGE_RECON_SUPPORTED_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) +
+                    ReconType.dateRangeSupportedTypes().stream().map(Enum::name).collect(Collectors.joining(", ")) +
                     " modules, coming soon for other modules");
         }
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());

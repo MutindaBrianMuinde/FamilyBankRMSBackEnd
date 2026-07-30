@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.Settlements.shared.dto;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import lombok.Data;
 
+import java.util.Date;
+
 @Data
 public class SettlementProcessRequest {
 
@@ -11,4 +13,6 @@ public class SettlementProcessRequest {
     private String settlementDate;
 
     private Long sessionId;
+
+    private String startDate;
 }

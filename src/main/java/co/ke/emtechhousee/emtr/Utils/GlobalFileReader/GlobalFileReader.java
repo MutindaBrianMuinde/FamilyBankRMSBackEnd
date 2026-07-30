@@ -81,7 +81,7 @@ public class GlobalFileReader {
 
         FileProcessingResult result = fileConfigRepository.findByFileConfigIdAndGlMaintenanceIdAndFileType(request.getFileConfigId(),
                         glMaintenanceId, request.getSourceType())
-                .map(reconFileConfig -> processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, effectiveReconDate, effectiveGlAccount))
+                .map(reconFileConfig -> processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, effectiveReconDate, glMaintenanceId, effectiveGlAccount))
                 .orElseThrow(() -> new FileReaderException(
                         "Reconciliation Configurations for selected date not found for processing. Please contact system admin for support."));
 
@@ -92,7 +92,7 @@ public class GlobalFileReader {
             List<String> rawLines = fileInfo.getRawFileLines() != null ? fileInfo.getRawFileLines() : new ArrayList<>();
             List<org.w3c.dom.Element> xmlElems = fileInfo.getXmlElements() != null ? fileInfo.getXmlElements() : new ArrayList<>();
             Balances balancesWithParams = extractBalancesIfConfigured(
-                    fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glAccount);
+                    fileInfo, result.getTransactions(), rawLines, xmlElems, parsedReconDate, glMaintenanceId, glAccount);
             if (balancesWithParams != null) {
                 balancesWithParams.setAccount(glAccount);
                 result.setBalances(balancesWithParams);
@@ -107,13 +107,13 @@ public class GlobalFileReader {
 
     @SneakyThrows
     private List<TransactionRecord> processTransactionsFiles(ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action) {
-        FileProcessingResult result = processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, null, null);
+        FileProcessingResult result = processTransactionsFilesWithBalances(fileInfo, reconFileConfig, files, action, null, null, null);
         return result.getTransactions();
     }
 
     @SneakyThrows
     private FileProcessingResult processTransactionsFilesWithBalances(
-            ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action, LocalDate reconDate, String glAccount) {
+            ReconTypeFileInfo fileInfo, FileConfig reconFileConfig, List<File> files, String action, LocalDate reconDate, Long glMaintenanceId, String glAccount) {
         if (CollectionUtils.isEmpty(files)) {
             throw new FileNotFoundException("Files for selected date not available");
         }
@@ -224,7 +224,7 @@ public class GlobalFileReader {
         // Extract balances if balance config is present and enabled
         List<Balances> multiBalances = extractMultiBalancesIfConfigured(fileInfo);
         Balances balances = multiBalances != null ? null
-                : extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glAccount);
+                : extractBalancesIfConfigured(fileInfo, transactionRecordList, allRawLines, allXmlElements, reconDate, glMaintenanceId, glAccount);
 
         return FileProcessingResult.builder()
                 .transactions(transactionRecordList)
@@ -258,7 +258,7 @@ public class GlobalFileReader {
     }
 
     private Balances extractBalancesIfConfigured(ReconTypeFileInfo fileInfo, List<TransactionRecord> transactions,
-            List<String> rawFileLines, List<org.w3c.dom.Element> xmlElements, LocalDate reconDate, String glAccount) {
+            List<String> rawFileLines, List<org.w3c.dom.Element> xmlElements, LocalDate reconDate, Long glMaintenanceId, String glAccount) {
 
         // Check if balance config exists and is enabled
         if (fileInfo.getBalanceConfig() == null) {
@@ -344,6 +344,7 @@ public class GlobalFileReader {
                         delimiter,
                         balanceLineFilters,
                         reconDate,
+                        glMaintenanceId,
                         glAccount);
             } else {
                 log.warn("No raw data available for balance extraction, attempting running balance only");
@@ -355,6 +356,7 @@ public class GlobalFileReader {
                         delimiter,
                         lineFilters,
                         reconDate,
+                        glMaintenanceId,
                         glAccount);
             }
         } catch (Exception e) {
