@@ -678,6 +678,23 @@ public class ConfigurationLoader {
     private ProductsConfig.BalanceRule mapEntityBalanceRuleToProductConfigBalanceRule(
             co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceRule entityRule) {
 
+        log.info("[ConfigurationLoader] Mapping BalanceRule from DB: id={}, balanceType={}, sourceType={}, queryType={}, queryParameters={}",
+                entityRule.getId(),
+                entityRule.getBalanceType(),
+                entityRule.getSourceType(),
+                entityRule.getQueryType(),
+                entityRule.getQueryParameters());
+
+        if (entityRule.getCalculationConfig() != null) {
+            var calcConfig = entityRule.getCalculationConfig();
+            log.info("[ConfigurationLoader] CalculationConfig from DB: useOpeningBalance={}, openingBalanceSource={}, debitOperation={}, creditOperation={}, tranTypeSource={}",
+                    calcConfig.getUseOpeningBalance(),
+                    calcConfig.getOpeningBalanceSource(),
+                    calcConfig.getDebitOperation(),
+                    calcConfig.getCreditOperation(),
+                    calcConfig.getTranTypeSource());
+        }
+
         ProductsConfig.BalanceRule balanceRule = new ProductsConfig.BalanceRule();
         balanceRule.setId(entityRule.getId());
         balanceRule.setBalanceType(entityRule.getBalanceType() != null ?
