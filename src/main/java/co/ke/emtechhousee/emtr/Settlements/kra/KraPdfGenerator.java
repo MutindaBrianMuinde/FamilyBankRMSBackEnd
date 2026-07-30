@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 
 @Component
@@ -25,12 +26,12 @@ public class KraPdfGenerator {
     public byte[] generate(KraPostingFile postingFile, LocalDate postingDate) throws Exception {
         List<Kra> itax = postingFile.kraPosting().stream()
                 .filter(k -> "INCOME".equalsIgnoreCase(k.getKraType().toString()))
-                .sorted((a, b) -> a.getTaxCode().compareTo(b.getTaxCode()))
+                .sorted(Comparator.comparing(Kra::getTaxCode, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
 
         List<Kra> customs = postingFile.kraPosting().stream()
                 .filter(k -> "CUSTOMS".equalsIgnoreCase(k.getKraType().toString()))
-                .sorted((a, b) -> a.getTaxCode().compareTo(b.getTaxCode()))
+                .sorted(Comparator.comparing(Kra::getTaxCode, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
 
         KraBalances bal = postingFile.kraBalances();

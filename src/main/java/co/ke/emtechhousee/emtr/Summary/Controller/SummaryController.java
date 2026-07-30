@@ -44,7 +44,13 @@ public class SummaryController {
             // Only meaningful when glMaintenanceId is absent (module-level, multi-GL download):
             // "accumulated" (default) — every GL as a column in one shared sheet.
             // "per_gl" — one sheet per GL, each formatted like the single-GL export.
-            @RequestParam(value = "layout", defaultValue = "accumulated") String layout) {
+            @RequestParam(value = "layout", defaultValue = "accumulated") String layout,
+            // Optional: only used by a module's configured, enabled "movement breakdown"
+            // section (credit amortization) to know the start of the range — reconDate is
+            // still the end of that range, and every other section on the report is
+            // unaffected. Currently only wired into the "accumulated" (non-per-GL) layout.
+            @RequestParam(value = "startDate", required = false)
+            @DateTimeFormat(pattern = "yyyy-MM-dd") Date startDate) {
         try {
 
             Long resolvedModuleTypeId = moduleTypeId;
@@ -68,7 +74,7 @@ public class SummaryController {
             } else if (perGlSheets) {
                 excelData = summaryService.generateSummaryExcelPerGlSheets(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
             } else {
-                excelData = summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
+                excelData = summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode, startDate);
             }
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);

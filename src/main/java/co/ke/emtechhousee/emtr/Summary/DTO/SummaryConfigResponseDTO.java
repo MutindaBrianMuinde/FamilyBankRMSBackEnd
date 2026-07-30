@@ -12,6 +12,7 @@ public class SummaryConfigResponseDTO {
     private Object customBalances;
     private Object balances;
     private Object statuses;
+    private Object movementSection;
     private Boolean isActive;
     private String submissionSource;
     private String summaryScope;
