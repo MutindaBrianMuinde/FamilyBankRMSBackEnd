@@ -730,15 +730,7 @@ public class ReconciliationEngine {
                 }
             }
         }
-
-
-        // hasManyToManyMatching already builds these WITH duplicates merged in (~line 654-666) and
-        // matches against that duplicate-inclusive map — matchResult.coreToThirdParty keys/values
-        // can legitimately be a duplicate transaction's dupKey. Overwriting with a unique-only copy
-        // here (as used to happen unconditionally) made persistResults fail to resolve those keys
-        // ("Matched pair has null transaction"), silently dropping the transaction from what gets
-        // saved. Only build fresh unique-only maps for the branches that never populated these
-        // above (autoBalanceMatching, plain one-to-one), where duplicates are never matched anyway.
+        
         if (allCoreTransactionsByDupKey == null) {
             allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
         }
