@@ -246,6 +246,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
         dto.setHasBridgeFile(moduleType.getHasBridgeFile());
+        dto.setOpenManualMatching(moduleType.getOpenManualMatching());
         dto.setAutoPosting(moduleType.getAutoPosting());
         dto.setPostingFile(moduleType.getPostingFile());
         dto.setByPassNormalMatching(moduleType.getByPassNormalMatching());

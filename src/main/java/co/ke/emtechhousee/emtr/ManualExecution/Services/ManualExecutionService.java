@@ -533,6 +533,9 @@ public class ManualExecutionService {
                 } else {
                     java.sql.Date dayBeforeMatch = java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate().minusDays(1));
                     tracker.setLastSeenDate(dayBeforeMatch);
+                    if (tracker.getCounter() != null) {
+                        tracker.setCounter(tracker.getCounter() - 1);
+                    }
                     outstandingTrackerRepository.save(tracker);
                 }
             }
