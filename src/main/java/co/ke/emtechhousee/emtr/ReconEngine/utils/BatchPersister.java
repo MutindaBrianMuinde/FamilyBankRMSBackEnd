@@ -22,9 +22,6 @@ public class BatchPersister {
 
     private final TransactionsRepository transactionsRepository;
     private final ReconProgressTracker reconProgressTracker;
-
-    // The batch-save loop reports progress within this window; everything before it
-    // (loading/matching) and after it (finalizing) is tracked elsewhere in the engine.
     private static final int BATCH_SAVE_PROGRESS_START = 75;
     private static final int BATCH_SAVE_PROGRESS_END = 90;
 

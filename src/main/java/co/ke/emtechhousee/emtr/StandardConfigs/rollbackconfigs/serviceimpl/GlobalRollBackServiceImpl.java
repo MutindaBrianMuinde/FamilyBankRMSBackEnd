@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
@@ -42,7 +43,6 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
-import co.ke.emtechhousee.emtr.notificationengine.enums.EntityNames;
 import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
@@ -89,7 +89,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final VarianceTracking outstandingVarianceTracking;
     private final NotificationService notificationService;
     private final KraService kraService;
-
+    private final OnboardingBatchRepository onboardingBatchRepository;
+    
     @Autowired
     private EntityManager em;
     @Transactional
@@ -618,6 +619,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                         log.warn("Started deleting onboarded exception");
                         try {
                             transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                            onboardingBatchRepository.deleteByGlMaintenanceId(glMaintance.getId());
                         } catch (Exception e) {
                             log.error("Error deleting onboarded exception", e);
                         }
@@ -694,6 +696,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                         log.warn("Started deleting onboarded exception");
                         try {
                             transactionsRepository.deleteAllByGlMaintenance_Id(glMaintance.getId());
+                            onboardingBatchRepository.deleteByGlMaintenanceId(glMaintance.getId());
                         } catch (Exception e) {
                             log.error("Error deleting onboarded exception", e);
                         }

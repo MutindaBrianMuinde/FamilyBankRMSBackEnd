@@ -1,16 +1,21 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
+import co.ke.emtechhousee.emtr.ReconEngine.models.OnboardingBatch;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.*;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
+import org.springframework.data.domain.Page;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +26,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,6 +35,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import jakarta.servlet.http.HttpServletResponse;
+import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -56,6 +66,8 @@ public class ReconEngineController {
     private final RangeHandler rangeHandler;
     private final ReconProgressTracker reconProgressTracker;
     private final ReconMgtService reconMgtService;
+    private final OnboardingBatchRepository onboardingBatchRepository;
+
 
     @PostMapping("/init")
     public ResponseEntity<?> initiateReconciliation(@RequestBody ReconRequestDto reconRequest) {
@@ -63,11 +75,8 @@ public class ReconEngineController {
             boolean hasSingleDate = reconRequest.getReconDate() != null && !reconRequest.getReconDate().isBlank();
             boolean hasRangeDate  = reconRequest.getStartDate() != null && !reconRequest.getStartDate().isBlank() && reconRequest.getEndDate()   != null && !reconRequest.getEndDate().isBlank();
 
-            if (hasSingleDate && hasRangeDate) {
+            if (hasSingleDate == hasRangeDate) {
                 return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or startDate/endDate range — not both.").statusCode(HttpStatus.BAD_REQUEST.value()).reconStatus(false).build());
-            }
-            if (!hasSingleDate && !hasRangeDate) {
-                return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or a startDate/endDate range.").statusCode(400).reconStatus(false).build());
             }
 
             if (hasSingleDate) {
@@ -235,5 +244,85 @@ public class ReconEngineController {
                 .contentLength(template.length)
                 .body(template);
     }
+
+
+    @GetMapping("/list-onboarded")
+    public ResponseEntity<ApiResponse<PagedResponse<OnboardingBatchResponse>>> listOnboarded(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "startedAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<OnboardingBatchResponse> pagedResult =
+                onboardingBatchRepository.findAllOnboarded(pageable);
+
+        String message = pagedResult.getContent().isEmpty() ? "No onboarded batches found." : "Onboarded batches fetched successfully.";
+
+        ApiResponse<PagedResponse<OnboardingBatchResponse>> response =
+                ResponseBuilder.paged(
+                        pagedResult.getContent(),
+                        pagedResult.getNumber(),
+                        pagedResult.getTotalElements(),
+                        pagedResult.getTotalPages(),
+                        message
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+
+    @GetMapping("/search-onboarded")
+    public ResponseEntity<ApiResponse<PagedResponse<OnboardingBatchResponse>>> searchOnboarded(
+            @RequestParam(required = false) String search,          // ← single search term
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "startedAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        Sort sort = direction.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<OnboardingBatchResponse> pagedResult = onboardingBatchRepository.search(search, pageable);
+
+        String message = pagedResult.getContent().isEmpty()
+                ? "No onboarded batches found."
+                : "Onboarded batches searched successfully.";
+
+        ApiResponse<PagedResponse<OnboardingBatchResponse>> response =
+                ResponseBuilder.paged(
+                        pagedResult.getContent(),
+                        pagedResult.getNumber(),
+                        pagedResult.getTotalElements(),
+                        pagedResult.getTotalPages(),
+                        message);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/download-onboarded/{id}")
+    public void downloadOnboarded(@PathVariable Long id, HttpServletResponse response) throws IOException {
+        OnboardingBatch batch = onboardingBatchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Onboarding batch not found: " + id));
+
+        if (batch.getFileContent() == null) {
+            throw new ResourceNotFoundException("Original file was not retained for this batch");
+        }
+
+        response.setContentType(batch.getContentType() != null
+                ? batch.getContentType()
+                : "application/octet-stream");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + batch.getFileName() + "\"");
+        response.setContentLength(batch.getFileContent().length);
+        response.getOutputStream().write(batch.getFileContent());
+        response.getOutputStream().flush();
+    }
+
 
 }

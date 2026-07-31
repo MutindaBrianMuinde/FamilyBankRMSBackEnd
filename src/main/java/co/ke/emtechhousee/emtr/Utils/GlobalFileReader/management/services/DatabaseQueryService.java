@@ -18,13 +18,13 @@ import java.util.Map;
  * <p>
  * Supported named parameters in the SQL:
  * <ul>
- *   <li>{@code :glAccount}  — the GL account number resolved from the GlMaintenance record</li>
- *   <li>{@code :reconDate}  — the reconciliation date after applying {@code reconDateOffset} days</li>
+ *   <li>{@code :glMaintenanceId} — the GL Maintenance ID from Step 1 configuration</li>
+ *   <li>{@code :sourceType}      — SOURCE or DESTINATION</li>
+ *   <li>{@code :reconDate}       — the reconciliation date after applying {@code reconDateOffset} days</li>
+ *   <li>{@code :glAccount}       — (legacy) the GL account number</li>
  * </ul>
  * <p>
- * When neither parameter is present in the SQL (e.g. the query already has literal values
- * for a preview call) the query is executed as-is; {@code NamedParameterJdbcTemplate}
- * silently ignores parameters that are not referenced in the SQL.
+ * When a parameter is not present in the SQL, it is silently ignored by NamedParameterJdbcTemplate.
  */
 @Slf4j
 @Service
@@ -34,15 +34,19 @@ public class DatabaseQueryService {
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
     /**
-     * Execute a balance SQL query, binding {@code :glAccount} and {@code :reconDate} when present.
+     * Execute a balance SQL query with support for multiple parameter types.
      *
-     * @param query          SQL query (may contain {@code :glAccount} / {@code :reconDate}, or may be fully literal)
-     * @param glAccount      GL account number — may be {@code null} for preview calls with fully-literal SQL
-     * @param reconDate      Base reconciliation date — may be {@code null} for preview calls
-     * @param reconDateOffset Days to add to {@code reconDate} before binding (negative = look back)
-     * @return Scalar balance value from the first column of the first row, or {@code null} if no rows
+     * @param query             SQL query with named parameters
+     * @param glMaintenanceId   GL Maintenance ID from Step 1 — used for :glMaintenanceId
+     * @param sourceType        SOURCE or DESTINATION — used for :sourceType
+     * @param glAccount         GL account number (legacy) — used for :glAccount
+     * @param reconDate         Base reconciliation date
+     * @param reconDateOffset   Days to add to reconDate (negative = look back)
+     * @return Scalar balance value from the first column of the first row, or null if no rows
      */
     public BigDecimal executeBalanceQuery(String query,
+                                          Long glMaintenanceId,
+                                          String sourceType,
                                           String glAccount,
                                           LocalDate reconDate,
                                           int reconDateOffset) {
@@ -57,15 +61,27 @@ public class DatabaseQueryService {
 
             // Build parameter source — NamedParameterJdbcTemplate ignores params not in the SQL
             MapSqlParameterSource params = new MapSqlParameterSource();
+            
+            // New parameters: glMaintenanceId and sourceType
+            if (glMaintenanceId != null) {
+                params.addValue("glMaintenanceId", glMaintenanceId);
+            }
+            if (StringUtils.hasText(sourceType)) {
+                params.addValue("sourceType", sourceType);
+            }
+            
+            // Legacy parameter: glAccount
             if (StringUtils.hasText(glAccount)) {
                 params.addValue("glAccount", glAccount);
             }
+            
+            // Date parameter
             if (effectiveDate != null) {
                 params.addValue("reconDate", effectiveDate);
             }
 
-            log.info("Executing balance query | glAccount={} | effectiveDate={} (base={}, offset={}) | SQL={}",
-                    glAccount, effectiveDate, reconDate, reconDateOffset,
+            log.info("Executing balance query | glMaintenanceId={} | sourceType={} | glAccount={} | effectiveDate={} (base={}, offset={}) | SQL={}",
+                    glMaintenanceId, sourceType, glAccount, effectiveDate, reconDate, reconDateOffset,
                     query.length() > 120 ? query.substring(0, 120) + "..." : query);
 
             List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(query, params);
@@ -93,5 +109,17 @@ public class DatabaseQueryService {
             log.error("Error executing balance query: {}", e.getMessage(), e);
             throw new FileReaderException("Database query execution failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Legacy overload for backward compatibility.
+     * @deprecated Use the new overload with glMaintenanceId and sourceType parameters.
+     */
+    @Deprecated
+    public BigDecimal executeBalanceQuery(String query,
+                                          String glAccount,
+                                          LocalDate reconDate,
+                                          int reconDateOffset) {
+        return executeBalanceQuery(query, null, null, glAccount, reconDate, reconDateOffset);
     }
 }

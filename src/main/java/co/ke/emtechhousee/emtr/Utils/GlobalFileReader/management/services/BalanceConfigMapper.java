@@ -21,6 +21,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebu
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.ConditionMatchType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.enums.BalanceSourceType;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class BalanceConfigMapper {
@@ -156,6 +158,21 @@ public class BalanceConfigMapper {
             return null;
         }
 
+        // Log the incoming request values for debugging
+        log.info("[BalanceConfigMapper] Mapping CalculationConfigRequest:");
+        log.info("  - useOpeningBalance: {}", request.getUseOpeningBalance());
+        log.info("  - openingBalanceSource: {}", request.getOpeningBalanceSource());
+        log.info("  - tranTypeSource: {}", request.getTranTypeSource());
+        log.info("  - debitOperation (from request): {}", request.getDebitOperation());
+        log.info("  - creditOperation (from request): {}", request.getCreditOperation());
+        log.info("  - applyTransactionFiltering: {}", request.getApplyTransactionFiltering());
+        log.info("  - filterLogic: {}", request.getFilterLogic());
+        log.info("  - includeAllTransactions: {}", request.getIncludeAllTransactions());
+        if (request.getOpeningBalanceQuery() != null) {
+            log.info("  - openingBalanceQuery.query: {}", request.getOpeningBalanceQuery().getQuery());
+            log.info("  - openingBalanceQuery.parameters: {}", request.getOpeningBalanceQuery().getParameters());
+        }
+
         CalculationConfig.CalculationConfigBuilder builder = CalculationConfig.builder()
                 .useOpeningBalance(request.getUseOpeningBalance())
                 .openingBalanceSource(request.getOpeningBalanceSource())
@@ -174,7 +191,12 @@ public class BalanceConfigMapper {
             builder.openingBalanceQueryParameters(request.getOpeningBalanceQuery().getParameters());
         }
 
-        return builder.build();
+        CalculationConfig config = builder.build();
+        log.info("[BalanceConfigMapper] Built CalculationConfig:");
+        log.info("  - debitOperation (in entity): {}", config.getDebitOperation());
+        log.info("  - creditOperation (in entity): {}", config.getCreditOperation());
+
+        return config;
     }
 
     /**
