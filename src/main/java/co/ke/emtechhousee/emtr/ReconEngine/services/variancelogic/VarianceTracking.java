@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.services;
+package co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.models.MatchesVarianceTracker;

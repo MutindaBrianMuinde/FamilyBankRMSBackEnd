@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.services;
+package co.ke.emtechhousee.emtr.ReconEngine.services.recon;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -13,6 +13,8 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
+import co.ke.emtechhousee.emtr.ReconEngine.services.containslogic.Grams;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.components.BoundaryHandler;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -97,6 +99,7 @@ public class ReconciliationEngine {
     @PersistenceContext
     private EntityManager entityManager;
     private final CreditService creditService;
+    private final Grams grams = new Grams(this::getFieldValue, this::getStringForTPI, this::safeLower, this::ngrams3, this::containsLogic);
 
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         Instant executionStartTime = Instant.now();
@@ -669,12 +672,11 @@ public class ReconciliationEngine {
 
             if (bypassNormalMatching) {
                 matchResult = reconcileMany(finalAllCoreTransactionsByDupKey, finalAllThirdPartyTransactionsByDupKey,
-                        tpis, rules, coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount,
-                        processingDate, sessionId, creditAmortizationEnabled);
+                        tpis, rules, coreDuplicates, thirdPartyDuplicates, processingDate, coreKeyFn, tpKeyFn,  sessionId, creditAmortizationEnabled);
             }
             else {
                 matchResult = processManyToMany(allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, tpis, rules,
-                        coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
+                        coreDuplicates, thirdPartyDuplicates, glNumberMatchWithStatementAccount, processingDate, coreKeyFn, tpKeyFn,
                         isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
             }
 
@@ -805,7 +807,7 @@ public class ReconciliationEngine {
     }
 
 
-    private MatchResult processManyToMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId, boolean creditAmortizationEnabled) {
+    private MatchResult processManyToMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, boolean isStreamEnabled, boolean isMultiPairerResolution, Long sessionId, boolean creditAmortizationEnabled) {
 
         Map<String, Transactions> uniqueCoreTxns = new HashMap<>();
         Map<String, Transactions> uniqueThirdPartyTxns = new HashMap<>();
@@ -830,12 +832,16 @@ public class ReconciliationEngine {
         Set<String> matchedThirdPartyKeys = new HashSet<>(oneToOneResult.coreToThirdParty.values());
 
         TransactionPairIdentifier primaryTpi = tpis.getFirst();
-        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, matchedCoreKeys, coreDuplicates, primaryTpi.getSourceColumn());
-        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, matchedThirdPartyKeys, thirdPartyDuplicates, primaryTpi.getDestinationColumn());
+        List<Transactions> coreCandidates = subtractMatched(coreMap, matchedCoreKeys, coreDuplicates);
+        List<Transactions> tpCandidates = subtractMatched(thirdPartyMap, matchedThirdPartyKeys, thirdPartyDuplicates);
+//        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, matchedCoreKeys, coreDuplicates, primaryTpi.getSourceColumn());
+//        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, matchedThirdPartyKeys, thirdPartyDuplicates, primaryTpi.getDestinationColumn());
+
+        Grams.EngineResult engineResult = grams.group(coreCandidates, tpCandidates, primaryTpi, coreKeyFn, tpKeyFn);
 
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
-        MatchResult manyToManyResult = findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId, creditAmortizationEnabled);
+        MatchResult manyToManyResult = findManyToManyMatches(engineResult.coreGroups, engineResult.thirdPartyGroups, processingDate, tolerance, sessionId, creditAmortizationEnabled);
 
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
@@ -1178,10 +1184,20 @@ public class ReconciliationEngine {
         if (tpi.getOperator() == Operator.EQUALS) {
             return sv.toString();
         }
-        if (tpi.getOperator() == Operator.MATCH_REGEX && tpi.getValue() != null && tpi.getPairGroup() != null) {
+        if ((tpi.getOperator() == Operator.MATCH_REGEX || tpi.getOperator() == Operator.CONTAINS)
+                && tpi.getValue() != null && tpi.getPairGroup() != null) {
             return extractRegexGroupValue(sv.toString(), tpi.getValue(), tpi.getPairGroup());
         }
         return sv.toString();
+    }
+
+    private List<Transactions> subtractMatched(Map<String, Transactions> transactionMap, Set<String> matchedKeys, List<Transactions> duplicates) {
+        List<Transactions> out = new ArrayList<>();
+        for (var entry : transactionMap.entrySet()) {
+            if (!matchedKeys.contains(entry.getKey())) out.add(entry.getValue());
+        }
+        out.addAll(duplicates);
+        return out;
     }
 
     private String extractRegexGroupValue(String input, String regex, Integer group) {
@@ -1656,15 +1672,23 @@ public class ReconciliationEngine {
         return rrnGroupMap;
     }
 
-    private MatchResult reconcileMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, boolean glNumberMatchWithStatementAccount, Date processingDate, Long sessionId, boolean creditAmortizationEnabled){
+    private MatchResult reconcileMany(Map<String, Transactions> coreMap, Map<String, Transactions> thirdPartyMap, List<TransactionPairIdentifier> tpis, List<MatchingRuleConfig> rules, List<Transactions> coreDuplicates, List<Transactions> thirdPartyDuplicates, Date processingDate, Function<Transactions, String> coreKeyFn, Function<Transactions, String> tpKeyFn, Long sessionId, boolean creditAmortizationEnabled) {
         TransactionPairIdentifier primaryTpi = tpis.getFirst();
 
-        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, Collections.emptySet(), coreDuplicates, primaryTpi.getSourceColumn());
-        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, Collections.emptySet(), thirdPartyDuplicates, primaryTpi.getDestinationColumn());
+        List<Transactions> coreCandidates = new ArrayList<>(coreMap.values());
+        coreCandidates.addAll(coreDuplicates);
+        List<Transactions> tpCandidates = new ArrayList<>(thirdPartyMap.values());
+        tpCandidates.addAll(thirdPartyDuplicates);
+
+        Grams.EngineResult engineResult = grams.group(coreCandidates, tpCandidates, primaryTpi, coreKeyFn, tpKeyFn);
+
+
+//        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, Collections.emptySet(), coreDuplicates, primaryTpi.getSourceColumn());
+//        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, Collections.emptySet(), thirdPartyDuplicates, primaryTpi.getDestinationColumn());
 
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
-        return findManyToManyMatches(coreCombinedMap, thirdPartyCombinedMap, processingDate, tolerance, sessionId, creditAmortizationEnabled);
+        return findManyToManyMatches(engineResult.coreGroups, engineResult.thirdPartyGroups, processingDate, tolerance, sessionId, creditAmortizationEnabled);
     }
 
     private MatchResult findManyToManyMatches(Map<String, Map<String, Transactions>> coreCombinedMap, Map<String, Map<String, Transactions>> thirdPartyCombinedMap, Date processingDate, BigDecimal tolerance, Long sessionId, boolean creditAmortizationEnabled) {
