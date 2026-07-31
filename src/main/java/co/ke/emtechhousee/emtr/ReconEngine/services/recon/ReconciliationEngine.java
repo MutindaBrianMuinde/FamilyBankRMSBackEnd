@@ -64,6 +64,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -618,8 +619,8 @@ public class ReconciliationEngine {
         MatchResult matchResult;
         List<Transactions> unmatchedCore = new ArrayList<>();
         List<Transactions> unmatchedThirdParty = new ArrayList<>();
-        Map<String, Transactions> allCoreTransactionsByDupKey;
-        Map<String, Transactions> allThirdPartyTransactionsByDupKey;
+        Map<String, Transactions> allCoreTransactionsByDupKey = null;
+        Map<String, Transactions> allThirdPartyTransactionsByDupKey = null;
         Map<String, Map<String, Transactions>> autoBalanceCoreGroups = null;
         Map<String, Map<String, Transactions>> autoBalanceThirdPartyGroups = null;
 
@@ -656,16 +657,18 @@ public class ReconciliationEngine {
         } else if (hasManyToManyMatching) {
             allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
             Map<String, Transactions> finalAllCoreTransactionsByDupKey = allCoreTransactionsByDupKey;
+            AtomicInteger coreDupCounter = new AtomicInteger();
             coreDuplicates.forEach(txn -> {
                 String key = coreKeyFn.apply(txn);
-                if (key != null) finalAllCoreTransactionsByDupKey.putIfAbsent(key, txn);
+                if (key != null) finalAllCoreTransactionsByDupKey.put(key + "_dup_" + coreDupCounter.incrementAndGet(), txn);
             });
 
             allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
             Map<String, Transactions> finalAllThirdPartyTransactionsByDupKey = allThirdPartyTransactionsByDupKey;
+            AtomicInteger tpDupCounter = new AtomicInteger();
             thirdPartyDuplicates.forEach(txn -> {
                 String key = tpKeyFn.apply(txn);
-                if (key != null) finalAllThirdPartyTransactionsByDupKey.putIfAbsent(key, txn);
+                if (key != null) finalAllThirdPartyTransactionsByDupKey.put(key + "_dup_" + tpDupCounter.incrementAndGet(), txn);
             });
 
             boolean bypassNormalMatching = Boolean.TRUE.equals(moduleType.getByPassNormalMatching());
@@ -727,10 +730,13 @@ public class ReconciliationEngine {
                 }
             }
         }
-
-
-        allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
-        allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
+        
+        if (allCoreTransactionsByDupKey == null) {
+            allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
+        }
+        if (allThirdPartyTransactionsByDupKey == null) {
+            allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
+        }
 
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
 
@@ -834,8 +840,6 @@ public class ReconciliationEngine {
         TransactionPairIdentifier primaryTpi = tpis.getFirst();
         List<Transactions> coreCandidates = subtractMatched(coreMap, matchedCoreKeys, coreDuplicates);
         List<Transactions> tpCandidates = subtractMatched(thirdPartyMap, matchedThirdPartyKeys, thirdPartyDuplicates);
-//        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, matchedCoreKeys, coreDuplicates, primaryTpi.getSourceColumn());
-//        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, matchedThirdPartyKeys, thirdPartyDuplicates, primaryTpi.getDestinationColumn());
 
         Grams.EngineResult engineResult = grams.group(coreCandidates, tpCandidates, primaryTpi, coreKeyFn, tpKeyFn);
 
@@ -1682,10 +1686,6 @@ public class ReconciliationEngine {
 
         Grams.EngineResult engineResult = grams.group(coreCandidates, tpCandidates, primaryTpi, coreKeyFn, tpKeyFn);
 
-
-//        Map<String, Map<String, Transactions>> coreCombinedMap = buildTpiGroupMap(coreMap, Collections.emptySet(), coreDuplicates, primaryTpi.getSourceColumn());
-//        Map<String, Map<String, Transactions>> thirdPartyCombinedMap = buildTpiGroupMap(thirdPartyMap, Collections.emptySet(), thirdPartyDuplicates, primaryTpi.getDestinationColumn());
-
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
         return findManyToManyMatches(engineResult.coreGroups, engineResult.thirdPartyGroups, processingDate, tolerance, sessionId, creditAmortizationEnabled);
@@ -2330,27 +2330,6 @@ public class ReconciliationEngine {
             groupMap.computeIfAbsent(groupKey, k -> new LinkedHashMap<>()).put(groupKey + "_dup_" + txn.getId(), txn);
         }
 
-        return groupMap;
-    }
-
-    private Map<String, Map<String, Transactions>> buildTpiGroupMap(Map<String, Transactions> transactionMap, Set<String> matchDupKeys, List<Transactions> duplicateTransactions, String column) {
-        Map<String, Map<String, Transactions>> groupMap = new HashMap<>();
-
-        for (Map.Entry<String, Transactions> entry : transactionMap.entrySet()) {
-            String dupKey = entry.getKey();
-            Transactions txn = entry.getValue();
-
-            boolean isUnmatched = !matchDupKeys.contains(dupKey);
-            boolean isDuplicate = duplicateTransactions.contains(txn);
-
-            if (isUnmatched || isDuplicate) {
-                Object raw = getFieldValue(txn, column);
-                if (raw != null && !raw.toString().isBlank()) {
-                    String groupKey = raw.toString().trim();
-                    groupMap.computeIfAbsent(groupKey, k -> new LinkedHashMap<>()).put(dupKey, txn);
-                }
-            }
-        }
         return groupMap;
     }
 

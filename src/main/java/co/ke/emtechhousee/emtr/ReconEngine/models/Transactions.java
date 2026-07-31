@@ -229,7 +229,7 @@ public class Transactions {
     private LocalDate lastFlagged;
     @Builder.Default
     private Boolean isExcludedInRecon = false;
-    private Boolean createdByMovement = false;
+
 
     @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("firstSeenDate DESC")

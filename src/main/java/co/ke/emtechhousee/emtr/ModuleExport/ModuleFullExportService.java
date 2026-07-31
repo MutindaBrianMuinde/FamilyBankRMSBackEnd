@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -305,7 +306,7 @@ public class ModuleFullExportService {
                 importedModuleTypeId = applyParentModuleBinding(logicalTable, data, validColumns, importedModuleTypeId);
                 applySharedIdentityBinding(logicalTable, data, validColumns, importedModuleTypeId);
                 applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
-                applyImportAuditOverrides(data, validColumns);
+                applyImportAuditOverrides(logicalTable, data, validColumns);
 
                 data.entrySet().removeIf(entry -> !validColumns.contains(entry.getKey()));
                 if (data.isEmpty()) {
@@ -426,7 +427,7 @@ public class ModuleFullExportService {
                 applyGlImportModuleBinding(data, validColumns, moduleTypeId);
                 applySharedIdentityBinding(logicalTable, data, validColumns, moduleTypeId);
                 applyGlMaintenanceBinding(logicalTable, data, validColumns, importedGlMaintenanceIds);
-                applyImportAuditOverrides(data, validColumns);
+                applyImportAuditOverrides(logicalTable, data, validColumns);
 
                 data.entrySet().removeIf(entry -> !validColumns.contains(entry.getKey()));
                 if (data.isEmpty()) {
@@ -623,18 +624,57 @@ public class ModuleFullExportService {
         }
     }
 
-    private void applyImportAuditOverrides(Map<String, Object> row, Set<String> validColumns) {
+    private void applyImportAuditOverrides(String logicalTable, Map<String, Object> row, Set<String> validColumns) {
+        String actorEmail = SecurityContextHolder.getContext().getAuthentication().getName();
         String actor = subsidiaryConfigImpl.getFullNameOrEmail();
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
 
         if (validColumns.contains("created_by")) {
             row.put("created_by", actor);
         }
-        if (validColumns.contains("updated_by")) {
-            row.put("updated_by", null);
+        if (validColumns.contains("created_by_email")) {
+            row.put("created_by_email", actorEmail);
         }
         if (validColumns.contains("created_at")) {
             row.put("created_at", now);
+        }
+
+        if (validColumns.contains("updated_by")) {
+            row.put("updated_by", null);
+        }
+        if (validColumns.contains("updated_by_email")) {
+            row.put("updated_by_email", null);
+        }
+        if (validColumns.contains("updated_at")) {
+            row.put("updated_at", null);
+        }
+        if (validColumns.contains("deleted_by")) {
+            row.put("deleted_by", null);
+        }
+        if (validColumns.contains("deleted_at")) {
+            row.put("deleted_at", null);
+        }
+
+        if ("gl_maintenance".equals(logicalTable)) {
+            if (validColumns.contains("requested_by")) row.put("requested_by", null);
+            if (validColumns.contains("verified_by")) row.put("verified_by", null);
+            if (validColumns.contains("reason")) row.put("reason", null);
+            if (validColumns.contains("approval_status")) row.put("approval_status", "PENDING");
+        }
+
+        if ("recon_statuses".equals(logicalTable)) {
+            if (validColumns.contains("reviewed_by")) row.put("reviewed_by", null);
+            if (validColumns.contains("reviewed_at")) row.put("reviewed_at", null);
+            if (validColumns.contains("review_reason")) row.put("review_reason", null);
+            if (validColumns.contains("requested_by")) row.put("requested_by", null);
+            if (validColumns.contains("restored_by")) row.put("restored_by", null);
+            if (validColumns.contains("restored_at")) row.put("restored_at", null);
+            if (validColumns.contains("marked_for_deletion_by")) row.put("marked_for_deletion_by", null);
+            if (validColumns.contains("marked_for_deletion_at")) row.put("marked_for_deletion_at", null);
+            if (validColumns.contains("marked_for_restoration_by")) row.put("marked_for_restoration_by", null);
+            if (validColumns.contains("marked_for_restoration_at")) row.put("marked_for_restoration_at", null);
+            if (validColumns.contains("prev_status")) row.put("prev_status", null);
+            if (validColumns.contains("status")) row.put("status", "PENDING_ACTIVATION");
         }
     }
 
@@ -1316,7 +1356,6 @@ public class ModuleFullExportService {
             return trimmed;
         }
         if (value instanceof Map<?, ?> map) {
-            // Handle serialized PGobject wrapper: {"type":"json","value":"...","null":false}
             if (map.containsKey("type") && map.containsKey("value")) {
                 Object inner = map.get("value");
                 if (inner == null) {
@@ -1386,8 +1425,7 @@ public class ModuleFullExportService {
             if ("gfr_trantype_filters".equals(logicalTable)
                     || "reference_pipelines".equals(logicalTable)
                     || "balance_config".equals(logicalTable)) {
-                // Shared-primary-key tables: id == gfr_filetypes_config.id.
-                // Export explicit synthetic ref so import can remap and bind id.
+
                 row.put("__ref_filetype_config_id", "gfr_filetypes_config:" + id);
             }
         }
@@ -1395,8 +1433,6 @@ public class ModuleFullExportService {
         row.remove("id");
 
         if ("matching_config".equals(logicalTable)) {
-            // Matching config uses shared identity with module type.
-            // Do not export module_type_id as a payload column for this table.
             row.remove("module_type_id");
         }
 
@@ -1415,15 +1451,9 @@ public class ModuleFullExportService {
 
             String fkTarget = fkTargetTableForColumn(key);
             if (fkTarget == null) {
-                // Keep non-FK *_id business columns (e.g. column_id) as-is.
                 continue;
             }
 
-            // =========================================================================
-            // Special case:
-            // source_location.recon_file_config_id actually references file_config.id
-            // despite the misleading column name.
-            // =========================================================================
             if ("source_location".equals(logicalTable)
                     && "recon_file_config_id".equals(key)) {
                 fkTarget = "file_config";

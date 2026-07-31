@@ -37,13 +37,14 @@ public class PreprocessingConfigurations {
     @Column(precision = 30, scale = 10)
     private BigDecimal operationValue;
 
+    @Builder.Default
     private Boolean active = true;
 
     private String description;
-
+    @Builder.Default
     private Boolean engageValueStreaming = false;
-
+    @Builder.Default
     private Boolean engageMultiPairerResolution = false;
-
+    @Builder.Default
     private Boolean isControlledGl = false;
 }
