@@ -1,14 +1,15 @@
 package co.ke.emtechhousee.emtr.ReconEngine.controller;
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.*;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.PreprocessingConfigs;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.RangeHandler;
 import co.ke.emtechhousee.emtr.ReconEngine.models.OnboardingBatch;
-import co.ke.emtechhousee.emtr.ReconEngine.enums.OnboardingStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ManualExecution.Services.ManualExecutionService;
-import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.*;
+import co.ke.emtechhousee.emtr.ReconEngine.services.outstandingonboarding.ExceptionTemplateService;
+import co.ke.emtechhousee.emtr.ReconEngine.services.outstandingonboarding.OnboardExceptionsService;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconProgressTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
@@ -17,33 +18,23 @@ import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
 import org.springframework.data.domain.Page;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
-import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import jakarta.servlet.http.HttpServletResponse;
-import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.web.multipart.MultipartFile;
@@ -56,13 +47,10 @@ import org.springframework.web.multipart.MultipartFile;
 public class ReconEngineController {
 
     private final ReconciliationEngine reconciliationEngine;
-    private final ManualExecutionService manualExecutionService;
     private final ReconHelperMethods helperMethods;
-    private final AuditTrailProvider audit;
     private final OnboardExceptionsService onboardingExceptionService;
     private final ExceptionTemplateService exceptionTemplateService;
     private final PreprocessingConfigs preprocessingConfigs;
-    private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final RangeHandler rangeHandler;
     private final ReconProgressTracker reconProgressTracker;
     private final ReconMgtService reconMgtService;
