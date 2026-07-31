@@ -91,7 +91,7 @@ public class SettlementService {
         if (moduleType.getReconType().equals(ReconType.UTILITIES)) {
             var glMaintenanceIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet());
             for (Long glMaintenanceId : glMaintenanceIds) {
-                kraService.settlement(glMaintenanceId, fromStringToDate(request.getSettlementDate()));
+                kraService.settlement(glMaintenanceId, fromStringToDate(request.getSettlementDate()), request.getStartDate()==null?null:fromStringToDate(request.getStartDate()));
             }
             return null;
         }

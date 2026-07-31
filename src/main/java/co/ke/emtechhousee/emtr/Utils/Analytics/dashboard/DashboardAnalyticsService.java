@@ -261,11 +261,22 @@ public class DashboardAnalyticsService {
             Long moduleId,
             Long glAccountId
     ) {
-        // Calculate summary statistics
+        // Calculate overall summary statistics
         DashboardAnalyticsDTO.DashboardStatusSummary summary = calculateSummary(glIds, reconDate, startDate, endDate);
 
         // If using date range, don't show reconDate (use startDate/endDate instead)
         boolean useRange = startDate != null && endDate != null;
+
+        // Build per-module summaries
+        List<DashboardAnalyticsDTO.ModuleSummary> moduleSummaries = buildModuleSummaries(
+                accessibleModules, reconDate, startDate, endDate, subsidiaryId, moduleId
+        );
+
+        // Build daily analytics for graph (only when date range is provided)
+        List<DashboardAnalyticsDTO.DailyAnalytics> dailyAnalytics = null;
+        if (useRange) {
+            dailyAnalytics = buildDailyAnalytics(glIds, startDate, endDate);
+        }
 
         return DashboardAnalyticsDTO.builder()
                 .userEmail(userEmail)
@@ -273,6 +284,8 @@ public class DashboardAnalyticsService {
                 .startDate(startDate != null ? DATE_FORMAT.format(startDate) : null)
                 .endDate(endDate != null ? DATE_FORMAT.format(endDate) : null)
                 .summary(summary)
+                .moduleSummaries(moduleSummaries)
+                .dailyAnalytics(dailyAnalytics)
                 .availableSubsidiaries(buildSubsidiaryOptions(accessibleModules))
                 .availableModules(buildModuleOptions(accessibleModules))
                 .availableGlAccounts(buildGlAccountOptions(accessibleModules))
@@ -281,6 +294,108 @@ public class DashboardAnalyticsService {
                 .moduleId(moduleId)
                 .glAccountId(glAccountId)
                 .build();
+    }
+
+    private List<DashboardAnalyticsDTO.ModuleSummary> buildModuleSummaries(
+            List<ModuleType> accessibleModules,
+            Date reconDate,
+            Date startDate,
+            Date endDate,
+            Long subsidiaryId,
+            Long moduleId
+    ) {
+        // Filter modules based on applied filters
+        List<ModuleType> modulesToProcess = accessibleModules;
+        
+        if (subsidiaryId != null) {
+            modulesToProcess = modulesToProcess.stream()
+                    .filter(m -> m.getSubsidiary() != null && subsidiaryId.equals(m.getSubsidiary().getId()))
+                    .collect(Collectors.toList());
+        }
+        
+        if (moduleId != null) {
+            modulesToProcess = modulesToProcess.stream()
+                    .filter(m -> moduleId.equals(m.getId()))
+                    .collect(Collectors.toList());
+        }
+
+        return modulesToProcess.stream()
+                .map(module -> {
+                    // Get GLs for this module
+                    List<Long> moduleGlIds = glMaintenanceRepository.findActiveGlIdsByModuleTypeIds(List.of(module.getId()));
+                    
+                    if (moduleGlIds.isEmpty()) {
+                        return null;
+                    }
+
+                    // Calculate summary for this module
+                    DashboardAnalyticsDTO.DashboardStatusSummary moduleSummary = 
+                            calculateSummary(moduleGlIds, reconDate, startDate, endDate);
+
+                    return DashboardAnalyticsDTO.ModuleSummary.builder()
+                            .moduleId(module.getId())
+                            .moduleName(module.getModuleName())
+                            .moduleCode(module.getReconType() != null ? module.getReconType().name() : null)
+                            .subsidiaryId(module.getSubsidiary() != null ? module.getSubsidiary().getId() : null)
+                            .summary(moduleSummary)
+                            .build();
+                })
+                .filter(Objects::nonNull)
+                .filter(ms -> ms.getSummary().getTotalCount() > 0) // Only include modules with data
+                .collect(Collectors.toList());
+    }
+
+    private List<DashboardAnalyticsDTO.DailyAnalytics> buildDailyAnalytics(
+            List<Long> glIds,
+            Date startDate,
+            Date endDate
+    ) {
+        List<DashboardAnalyticsDTO.DailyAnalytics> dailyList = new ArrayList<>();
+        
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(startDate);
+        
+        Calendar endCal = Calendar.getInstance();
+        endCal.setTime(endDate);
+
+        while (!cal.after(endCal)) {
+            Date currentDate = cal.getTime();
+            
+            // Get counts for this specific day
+            long matchedCount = analyticsRepository.countMatchedByDateAndGlIdsDirect(currentDate, glIds, null);
+            BigDecimal matchedAmount = analyticsRepository.sumMatchedAmountByDateAndGlIdsDirect(currentDate, glIds, null);
+            if (matchedAmount == null) matchedAmount = BigDecimal.ZERO;
+
+            long autoReversalCount = analyticsRepository.countByStatusAndDateAndGlIdsDirect(currentDate, "Auto Reversal", glIds, null);
+            BigDecimal autoReversalAmount = analyticsRepository.sumAmountByStatusAndDateAndGlIdsDirect(currentDate, "Auto Reversal", glIds, null);
+            if (autoReversalAmount == null) autoReversalAmount = BigDecimal.ZERO;
+
+            long totalNonMatchedCount = analyticsRepository.countAllTrackersByDateAndGlIds(currentDate, glIds, null);
+            BigDecimal totalNonMatchedAmount = analyticsRepository.sumAllTrackerAmountByDateAndGlIds(currentDate, glIds, null);
+            if (totalNonMatchedAmount == null) totalNonMatchedAmount = BigDecimal.ZERO;
+
+            long exceptionCount = totalNonMatchedCount - autoReversalCount;
+            BigDecimal exceptionAmount = totalNonMatchedAmount.subtract(autoReversalAmount);
+
+            long totalCount = matchedCount + totalNonMatchedCount;
+            BigDecimal totalAmount = matchedAmount.add(totalNonMatchedAmount);
+
+            dailyList.add(DashboardAnalyticsDTO.DailyAnalytics.builder()
+                    .date(DATE_FORMAT.format(currentDate))
+                    .matchedCount(matchedCount)
+                    .matchedAmount(matchedAmount)
+                    .exceptionCount(exceptionCount)
+                    .exceptionAmount(exceptionAmount)
+                    .autoReversalCount(autoReversalCount)
+                    .autoReversalAmount(autoReversalAmount)
+                    .totalCount(totalCount)
+                    .totalAmount(totalAmount)
+                    .build());
+
+            cal.add(Calendar.DATE, 1);
+        }
+
+        return dailyList;
     }
 
     private DashboardAnalyticsDTO.DashboardStatusSummary calculateSummary(

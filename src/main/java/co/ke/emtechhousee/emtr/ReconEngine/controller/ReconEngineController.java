@@ -75,11 +75,8 @@ public class ReconEngineController {
             boolean hasSingleDate = reconRequest.getReconDate() != null && !reconRequest.getReconDate().isBlank();
             boolean hasRangeDate  = reconRequest.getStartDate() != null && !reconRequest.getStartDate().isBlank() && reconRequest.getEndDate()   != null && !reconRequest.getEndDate().isBlank();
 
-            if (hasSingleDate && hasRangeDate) {
+            if (hasSingleDate == hasRangeDate) {
                 return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or startDate/endDate range — not both.").statusCode(HttpStatus.BAD_REQUEST.value()).reconStatus(false).build());
-            }
-            if (!hasSingleDate && !hasRangeDate) {
-                return ResponseEntity.badRequest().body(EntityResponse.builder().message("Provide either reconDate or a startDate/endDate range.").statusCode(400).reconStatus(false).build());
             }
 
             if (hasSingleDate) {

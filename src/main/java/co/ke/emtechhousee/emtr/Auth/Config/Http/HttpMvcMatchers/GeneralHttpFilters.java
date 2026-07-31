@@ -98,7 +98,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 //ROLL BACK
                                 .requestMatchers("/api/v1/rollbacks/request").access(p.modulePolicy("CREATE_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/verify-rollbacks").access(p.modulePolicy("APPROVE_ROLLBACK"))
-                                .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.configPolicy("EDIT_ROLLBACK"))
+                                .requestMatchers("/api/v1/rollbacks/update-rollback").access(p.modulePolicy("EDIT_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/get-roll-backs-by-id").access(p.configPolicy("VIEW_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/process-rollback").access(p.configPolicy("APPROVE_ROLLBACK"))
                                 .requestMatchers("/api/v1/rollbacks/get-all-roolbacks").access(p.configPolicy("VIEW_ROLLBACK"))

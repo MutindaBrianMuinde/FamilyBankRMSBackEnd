@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 public class RangeHandler {
 
     private final ReconciliationEngine reconciliationEngine;
+    private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE,ReconType.UTILITIES);
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconProgressTracker reconProgressTracker;
 

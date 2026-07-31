@@ -28,7 +28,7 @@ public class KraController {
 
     @PostMapping("/settlement")
     public ResponseEntity<ApiResponse> kraSettlement(@RequestBody KraRequest kraRequest) {
-     var kraSettlement=   kraService.settlement(kraRequest.glMaintenanceId(),kraRequest.reconDate());
+     var kraSettlement=   kraService.settlement(kraRequest.glMaintenanceId(),kraRequest.reconDate(),kraRequest.startDate());
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
     }
 
