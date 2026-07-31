@@ -524,12 +524,15 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     // "No Movement" pseudo-status for the Summary status-section builder: still-outstanding
     // debits (not Resolved, not Movement — the latter never applies to a debit but excluded
-    // defensively) that have never had a single credit applied — i.e. no Movement-status
-    // transaction anywhere points its correspondingRef at this debit's uniqueRef. This is a
-    // stronger check than originalAmount IS NULL, which only tells you amortization was never
-    // *triggered*, not that zero credits were ever actually linked to it (see CreditService's
-    // debits.size() != 1 fallback, which can set originalAmount on a debit even without a
-    // matching credit ever being recorded).
+    // defensively) that have never had a single credit applied — i.e. no ledger row in
+    // CreditAmortizationMovement points its debitRef at this debit's uniqueRef. Checked against
+    // the ledger (not correspondingRef) because a credit that cascades across several debits in
+    // CreditService's FIFO queue only carries correspondingRef for the first debit it touched;
+    // every debit it actually funded — first or later — gets its own ledger row regardless. This
+    // is a stronger check than originalAmount IS NULL, which only tells you amortization was
+    // never *triggered*, not that zero credits were ever actually linked to it (see
+    // CreditService, which can set originalAmount on a debit even without a matching credit ever
+    // being recorded).
     @Query("""
                 SELECT t FROM Transactions t
                 WHERE t.glMaintenance = :glMaintenance
@@ -538,9 +541,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.status <> :resolvedStatus
                   AND t.status <> :movementStatus
                   AND NOT EXISTS (
-                        SELECT 1 FROM Transactions m
-                        WHERE m.status = :movementStatus
-                          AND m.correspondingRef = t.uniqueRef
+                        SELECT 1 FROM CreditAmortizationMovement m
+                        WHERE m.debitRef = t.uniqueRef
                       )
                 ORDER BY t.reconDate
             """)
@@ -561,9 +563,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.status <> :movementStatus
                   AND t.session.id = :sessionId
                   AND NOT EXISTS (
-                        SELECT 1 FROM Transactions m
-                        WHERE m.status = :movementStatus
-                          AND m.correspondingRef = t.uniqueRef
+                        SELECT 1 FROM CreditAmortizationMovement m
+                        WHERE m.debitRef = t.uniqueRef
                       )
                 ORDER BY t.reconDate
             """)
@@ -575,6 +576,12 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("movementStatus") String movementStatus,
             @Param("sessionId") Long sessionId
     );
+
+    // Credit rows referenced by CreditAmortizationMovement ledger entries, for the movement
+    // sheet's display columns (date/ref/narration) — the ledger only stores uniqueRef strings,
+    // not object relations (see CreditAmortizationMovement's Javadoc), so the actual Transactions
+    // rows are fetched separately by uniqueRef.
+    List<Transactions> findByUniqueRefInAndGlMaintenance(List<String> uniqueRefs, GlMaintenance glMaintenance);
 
     @Query("""
                 SELECT t

@@ -40,10 +40,11 @@ public class GlobalRollbackRequest {
     private String reason;
 
     private String requestedBy;
-
+    @Builder.Default
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private RequestStatus requestStatus = RequestStatus.PENDING_APPROVAL;
@@ -55,6 +56,7 @@ public class GlobalRollbackRequest {
     @Column(columnDefinition = "TEXT")
     private String verifierRemarks;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ProcessingStatus processingStatus = ProcessingStatus.PENDING;

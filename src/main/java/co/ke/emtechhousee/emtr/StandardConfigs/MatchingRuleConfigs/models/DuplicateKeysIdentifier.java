@@ -44,7 +44,7 @@ public class DuplicateKeysIdentifier {
             joinColumns = @JoinColumn(name = "duplicate_key_id")
     )
     private List<String> destinationColumns = new ArrayList<>();
-
+    @Builder.Default
     private Boolean status = true;
 
     @CreationTimestamp

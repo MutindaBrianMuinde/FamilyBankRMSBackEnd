@@ -7,7 +7,9 @@ import co.ke.emtechhousee.emtr.ChargeIdentifier.Models.ChargeIdentifier;
 import co.ke.emtechhousee.emtr.ChargeIdentifier.Repositories.ChargeIdentifierRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationMovement;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationMovementRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -26,6 +28,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
@@ -59,7 +62,7 @@ public class SummaryService {
     private static final int SUMMARY_AMOUNT_COLUMN = 3;
     private static final double SUMMARY_EPSILON = 1e-9;
     private static final int SUMMARY_STREAMING_ROW_WINDOW = 1000;
-    private static final int SUMMARY_DATE_COLUMN_WIDTH = 14 * 256;
+    private static final int SUMMARY_DATE_COLUMN_WIDTH = 7 * 256;
     private static final int SUMMARY_AMOUNT_COLUMN_WIDTH = 18 * 256;
     private static final int SUMMARY_TEXT_COLUMN_WIDTH = 24 * 256;
     private static final int SUMMARY_LONG_TEXT_COLUMN_WIDTH = 42 * 256;
@@ -82,6 +85,7 @@ public class SummaryService {
     private final GLBalanceRepository glBalanceRepository;
     private final FileConfigRepository fileConfigRepository;
     private final TransactionsRepository transactionsRepository;
+    private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepository;
     private final ReconBranchesRepository reconBranchesRepository;
     private final AuditTrailProvider audit;
@@ -153,8 +157,6 @@ public class SummaryService {
 
 
         workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
-        // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
-        // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
         workbook.setZip64Mode(Zip64Mode.AsNeeded);
         workbook.setForceFormulaRecalculation(true);
         SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
@@ -325,8 +327,6 @@ public class SummaryService {
             }
 
             workbook = new SXSSFWorkbook(SUMMARY_STREAMING_ROW_WINDOW);
-            // POI defaults SXSSF to Zip64Mode.Always, which writes ZIP64 data descriptors that
-            // LibreOffice refuses to open ("file is corrupt"). AsNeeded emits the standard form.
             workbook.setZip64Mode(Zip64Mode.AsNeeded);
             workbook.setForceFormulaRecalculation(true);
             SummaryExcelStyles styles = new SummaryExcelStyles(workbook);
@@ -737,8 +737,6 @@ public class SummaryService {
             String tempSheetName = "__tmp_summary_" + gl.getId() + "_" + System.nanoTime();
             Sheet tempSheet = workbook.createSheet(tempSheetName);
             if (tempSheet instanceof org.apache.poi.xssf.streaming.SXSSFSheet streamingSheet) {
-                // This sheet's rows are read back below before it is discarded — keep them
-                // all in memory so streaming can never flush them out from under the read.
                 streamingSheet.setRandomAccessWindowSize(-1);
             }
             int tempRowIdx = 4;
@@ -4345,14 +4343,6 @@ public class SummaryService {
         int rowIdx = 0;
 
         for (GlMaintenance gl : gls) {
-            List<Transactions> movements = sessionId != null
-                    ? transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDateBetweenAndSession(CONSTANTS.MOVEMENT, gl, startDate, endDate, sessionId)
-                    : transactionsRepository.findByStatusIgnoreCaseAndGlAndMatchDateBetween(CONSTANTS.MOVEMENT, gl, startDate, endDate);
-
-            Map<String, List<Transactions>> movementsByDebitRef = movements.stream()
-                    .filter(tx -> tx.getCorrespondingRef() != null && !tx.getCorrespondingRef().isBlank())
-                    .collect(Collectors.groupingBy(Transactions::getCorrespondingRef, LinkedHashMap::new, Collectors.toList()));
-
             List<Transactions> debits = sessionId != null
                     ? transactionsRepository.findAmortizedDebitsRelevantToRangeAndSession(gl, CONSTANTS.Debit, CONSTANTS.RESOLVED, startDate, endDate, sessionId)
                     : transactionsRepository.findAmortizedDebitsRelevantToRange(gl, CONSTANTS.Debit, CONSTANTS.RESOLVED, startDate, endDate);
@@ -4361,8 +4351,49 @@ public class SummaryService {
                 continue;
             }
 
+            List<String> debitRefs = debits.stream()
+                    .map(Transactions::getUniqueRef)
+                    .filter(ref -> ref != null && !ref.isBlank())
+                    .collect(Collectors.toList());
+
+            List<CreditAmortizationMovement> ledgerRows = debitRefs.isEmpty()
+                    ? Collections.emptyList()
+                    : (sessionId != null
+                        ? creditAmortizationMovementRepository.findByGlMaintenanceAndDebitRefInAndMovementDateBetweenAndSessionId(gl, debitRefs, startDate, endDate, sessionId)
+                        : creditAmortizationMovementRepository.findByGlMaintenanceAndDebitRefInAndMovementDateBetween(gl, debitRefs, startDate, endDate));
+
+            Map<String, List<CreditAmortizationMovement>> ledgerByDebitRef = ledgerRows.stream()
+                    .collect(Collectors.groupingBy(CreditAmortizationMovement::getDebitRef, LinkedHashMap::new, Collectors.toList()));
+
+            List<String> creditRefs = ledgerRows.stream()
+                    .map(CreditAmortizationMovement::getCreditRef)
+                    .distinct()
+                    .collect(Collectors.toList());
+            Map<String, Transactions> creditsByRef = creditRefs.isEmpty()
+                    ? Collections.emptyMap()
+                    : transactionsRepository.findByUniqueRefInAndGlMaintenance(creditRefs, gl).stream()
+                            .collect(Collectors.toMap(Transactions::getUniqueRef, tx -> tx, (a, b) -> a));
+
             for (Transactions debit : debits) {
-                List<Transactions> debitMovements = movementsByDebitRef.getOrDefault(debit.getUniqueRef(), Collections.emptyList());
+                List<CreditAmortizationMovement> debitLedgerRows = ledgerByDebitRef.getOrDefault(debit.getUniqueRef(), Collections.emptyList());
+                List<Transactions> debitMovements = debitLedgerRows.stream()
+                        .map(ledgerRow -> {
+                            Transactions creditTxn = creditsByRef.get(ledgerRow.getCreditRef());
+                            if (creditTxn == null) {
+                                return null;
+                            }
+                            // Display-only clone: same narration/date/ref as the credit, but the
+                            // amount shown is the portion actually applied to THIS debit — a
+                            // credit that cascaded across several debits (see CreditService) has
+                            // one ledger row, and one of these display rows, per debit it funded.
+                            Transactions displayRow = new Transactions();
+                            BeanUtils.copyProperties(creditTxn, displayRow);
+                            displayRow.setTranAmount(ledgerRow.getAppliedAmount());
+                            displayRow.setTotalAmount(ledgerRow.getAppliedAmount());
+                            return displayRow;
+                        })
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList());
 
                 Row columnHeaderRow = sheet.createRow(rowIdx++);
                 createCell(columnHeaderRow, 0, "Type", styles.tableHeader);
