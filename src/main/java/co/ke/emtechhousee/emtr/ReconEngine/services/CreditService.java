@@ -48,8 +48,7 @@ public class CreditService {
             }
         });
 
-        // FIFO queue: oldest debit first, so credits amortize one debit fully before spilling
-        // into the next.
+        // FIFO queue: oldest debit first, so credits amortize one debit fully before spilling over to the next
         debits.sort(Comparator
                 .comparing(Transactions::getReconDate, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(Transactions::getId, Comparator.nullsLast(Comparator.naturalOrder())));
@@ -57,11 +56,7 @@ public class CreditService {
                 .comparing(Transactions::getReconDate, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(Transactions::getId, Comparator.nullsLast(Comparator.naturalOrder())));
 
-        // Transactions.equals/hashCode is field-value-based, and a freshly-ingested transaction
-        // in the same batch can have id == null — so two genuinely different but data-identical
-        // debits could collide as "equal" in a content-based Map/Set. Identity-based collections
-        // sidestep that entirely (mirrors the single-object `==` check the original single-debit
-        // version of this method used).
+        // Transactions.equals/hashCode is field-value-based, but we want to track the remaining balance of each debit by object identity, so use an IdentityHashMap
         Map<Transactions, BigDecimal> remainingByDebit = new IdentityHashMap<>();
         for (Transactions debit : debits) {
             if (debit.getOriginalAmount() == null) {

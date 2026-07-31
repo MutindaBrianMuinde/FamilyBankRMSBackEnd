@@ -28,6 +28,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.springframework.beans.BeanUtils;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -586,11 +587,7 @@ public class SummaryService {
     }
 
     /**
-     * Lightweight preview of just the configured calculation rows — label + resolved value per
-     * GL — skipping section sub-tables (status breakdowns) entirely and never touching POI/the
-     * workbook, so it's cheap enough to call before committing to a full download. Only
-     * supported for summary configs using the newer worksheet-ordered layout; configs still on
-     * the legacy matrix layout throw, since that renderer has no equivalent flat item list.
+     * Lightweight preview of just the configured calculation rows
      */
     public List<SummaryPreviewRow> getSummaryPreviewValues(Date reconDate, Long moduleId, Long glMaintenanceId, Long sessionId, String branchCode) throws Exception {
         try {
@@ -736,7 +733,7 @@ public class SummaryService {
         for (GlMaintenance gl : activeGls) {
             String tempSheetName = "__tmp_summary_" + gl.getId() + "_" + System.nanoTime();
             Sheet tempSheet = workbook.createSheet(tempSheetName);
-            if (tempSheet instanceof org.apache.poi.xssf.streaming.SXSSFSheet streamingSheet) {
+            if (tempSheet instanceof SXSSFSheet streamingSheet) {
                 streamingSheet.setRandomAccessWindowSize(-1);
             }
             int tempRowIdx = 4;
