@@ -5,12 +5,12 @@ import co.ke.emtechhousee.emtr.ManualExecution.DTO.*;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchAction;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchReviewDTO;
 import co.ke.emtechhousee.emtr.ManualExecution.Enums.ManualMatchStatus;
+import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.ManualExecutionRequestRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.MatchVarianceTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
-import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
@@ -518,40 +518,40 @@ public class ManualExecutionService {
         }
     }
 
-    /**
-     * A manually matched transaction is no longer outstanding, but its NewOutstandingTracker
-     * row(s) from the last automated run wouldn't otherwise get cleaned up until the next
-     * reconciliation pass. Remove the row for the most recent completed run (by reconDate,
-     * and by session too for session-based modules) so it doesn't linger as a false positive.
-     */
     private void clearStaleOutstandingTracker(Transactions tx) {
-        if (tx == null || tx.getId() == null) {
+        if (tx == null || tx.getId() == null || tx.getManualMatchReconDate() == null) {
             return;
         }
-        Long moduleTypeId = tx.getModuleTypeId();
-        if (moduleTypeId == null) {
-            return;
-        }
-        Long sessionId = tx.getSession() != null ? tx.getSession().getId() : null;
+
+        java.sql.Date matchReconDate = java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate());
 
         try {
-            ReconMgt latest = reconMgtService.fetchLatestSuccessRmgtByModule(moduleTypeId, sessionId);
-            if (latest.getSession() != null) {
-                outstandingTrackerRepository.deleteByTransactionAndLastSeenDateAndLastSeenSessionId(
-                        tx, latest.getReconDate(), latest.getSession().getId());
-            } else {
-                outstandingTrackerRepository.deleteByTransactionAndLastSeenDate(tx, latest.getReconDate());
+            List<NewOutstandingTracker> trackers = outstandingTrackerRepository.findByTransaction(tx);
+            for (NewOutstandingTracker tracker : trackers) {
+                if (matchReconDate.equals(tracker.getFirstSeenDate())) {
+                    outstandingTrackerRepository.delete(tracker);
+                } else {
+                    java.sql.Date dayBeforeMatch = java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate().minusDays(1));
+                    tracker.setLastSeenDate(dayBeforeMatch);
+                    if (tracker.getCounter() != null) {
+                        tracker.setCounter(tracker.getCounter() - 1);
+                    }
+                    outstandingTrackerRepository.save(tracker);
+                }
             }
         } catch (Exception e) {
-            log.warn("Could not clear outstanding tracker for manually matched transaction {}: {}", tx.getId(), e.getMessage());
+            log.warn("Could not update outstanding tracker for manually matched transaction {}: {}", tx.getId(), e.getMessage());
         }
     }
 
     private GlAnalyticsScope scopeOf(Transactions tx) {
+        Date analyticsReconDate = tx.getManualMatchReconDate() != null
+                ? java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate())
+                : tx.getReconDate();
         return new GlAnalyticsScope(
                 tx.getModuleTypeId(),
                 tx.getGlMaintenance() != null ? tx.getGlMaintenance().getId() : null,
-                tx.getReconDate(),
+                analyticsReconDate,
                 tx.getSession() != null ? tx.getSession().getId() : null
         );
     }

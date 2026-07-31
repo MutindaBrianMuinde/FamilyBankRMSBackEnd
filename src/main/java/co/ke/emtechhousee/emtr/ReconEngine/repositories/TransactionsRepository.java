@@ -414,7 +414,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
       AND (
-            (:startDate IS NULL AND t.reconDate = :reconDate)
+            (CAST(:startDate AS date) IS NULL AND t.reconDate = :reconDate)
             OR
             (t.reconDate BETWEEN :startDate AND :reconDate)
           )
@@ -493,15 +493,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
-    // Every debit relevant to the credit-amortization movement sheet for this GL/range: still
-    // outstanding (any status other than Resolved — a still-outstanding debit's own status can
-    // be renamed by configured ReconStatus rules, so it's not filtered on directly) regardless
-    // of when it originated, plus anything that got fully Resolved within this exact range.
-    // Deliberately NOT filtered on originalAmount IS NOT NULL: that field is only ever set once
-    // a debit is actually grouped with something in CreditService, so a debit that's never been
-    // matched with anything at all (zero movements, ever — not just none in this range) would
-    // otherwise be silently excluded, which is exactly the "no movement yet" case this sheet
-    // needs to show.
     @Query("""
                 SELECT t FROM Transactions t
                 WHERE t.glMaintenance = :glMaintenance
@@ -540,14 +531,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
-    // "No Movement" pseudo-status for the Summary status-section builder: still-outstanding
-    // debits (not Resolved, not Movement — the latter never applies to a debit but excluded
-    // defensively) that have never had a single credit applied — i.e. no Movement-status
-    // transaction anywhere points its correspondingRef at this debit's uniqueRef. This is a
-    // stronger check than originalAmount IS NULL, which only tells you amortization was never
-    // *triggered*, not that zero credits were ever actually linked to it (see CreditService's
-    // debits.size() != 1 fallback, which can set originalAmount on a debit even without a
-    // matching credit ever being recorded).
     @Query("""
                 SELECT t FROM Transactions t
                 WHERE t.glMaintenance = :glMaintenance
@@ -556,9 +539,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.status <> :resolvedStatus
                   AND t.status <> :movementStatus
                   AND NOT EXISTS (
-                        SELECT 1 FROM Transactions m
-                        WHERE m.status = :movementStatus
-                          AND m.correspondingRef = t.uniqueRef
+                        SELECT 1 FROM CreditAmortizationMovement m
+                        WHERE m.debitRef = t.uniqueRef
                       )
                 ORDER BY t.reconDate
             """)
@@ -579,9 +561,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
                   AND t.status <> :movementStatus
                   AND t.session.id = :sessionId
                   AND NOT EXISTS (
-                        SELECT 1 FROM Transactions m
-                        WHERE m.status = :movementStatus
-                          AND m.correspondingRef = t.uniqueRef
+                        SELECT 1 FROM CreditAmortizationMovement m
+                        WHERE m.debitRef = t.uniqueRef
                       )
                 ORDER BY t.reconDate
             """)
@@ -593,6 +574,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("movementStatus") String movementStatus,
             @Param("sessionId") Long sessionId
     );
+
+    List<Transactions> findByUniqueRefInAndGlMaintenance(List<String> uniqueRefs, GlMaintenance glMaintenance);
 
     @Query("""
                 SELECT t
@@ -1011,20 +994,6 @@ WHERE t.glMaintenance = :glMaintenance
 
     Page<Transactions> findByGlMaintenanceAndSessionIdAndLastCheckedDate(GlMaintenance glMaintenance, Long sessionId, Date lastCheckedDate,Pageable pageable);
 
-    @Modifying
-    @Transactional
-    @Query(value = """
-    DELETE FROM transaction_outstanding_tracker
-    WHERE transaction_id IN (
-        SELECT id FROM transactions
-        WHERE gl_maintenance_id = :glMaintenanceId
-        AND recon_date BETWEEN :startDate AND :endDate
-    )
-    """, nativeQuery = true)
-    void deleteTrackerByGlMaintenanceIdAndReconDate(
-            @Param("glMaintenanceId") Long glMaintenanceId,
-            @Param("startDate") Date startDate,
-            @Param("endDate") Date endDate);
 
     @Query("SELECT t.rrn FROM Transactions t WHERE t.rrn IN :rrns")
     List<String> findExistingRrns(@Param("rrns") List<String> rrns);

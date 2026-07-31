@@ -77,6 +77,9 @@ public class ModuleType {
     @Column(name = "has_bridge_file", nullable = false)
     private Boolean hasBridgeFile = false;
 
+    @Column(name = "open_manual_matching")
+    private Boolean openManualMatching = false;
+
     private LocalDate lastRollBackDate;
     private Integer lastRollBackSessionId;
 
