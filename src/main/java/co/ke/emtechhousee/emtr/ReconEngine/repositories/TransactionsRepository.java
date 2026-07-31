@@ -414,7 +414,7 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     WHERE LOWER(t.status) = LOWER(:status)
       AND t.glMaintenance = :glMaintenance
       AND (
-            (:startDate IS NULL AND t.reconDate = :reconDate)
+            (CAST(:startDate AS date) IS NULL AND t.reconDate = :reconDate)
             OR
             (t.reconDate BETWEEN :startDate AND :reconDate)
           )
@@ -1011,20 +1011,6 @@ WHERE t.glMaintenance = :glMaintenance
 
     Page<Transactions> findByGlMaintenanceAndSessionIdAndLastCheckedDate(GlMaintenance glMaintenance, Long sessionId, Date lastCheckedDate,Pageable pageable);
 
-    @Modifying
-    @Transactional
-    @Query(value = """
-    DELETE FROM transaction_outstanding_tracker
-    WHERE transaction_id IN (
-        SELECT id FROM transactions
-        WHERE gl_maintenance_id = :glMaintenanceId
-        AND recon_date BETWEEN :startDate AND :endDate
-    )
-    """, nativeQuery = true)
-    void deleteTrackerByGlMaintenanceIdAndReconDate(
-            @Param("glMaintenanceId") Long glMaintenanceId,
-            @Param("startDate") Date startDate,
-            @Param("endDate") Date endDate);
 
     @Query("SELECT t.rrn FROM Transactions t WHERE t.rrn IN :rrns")
     List<String> findExistingRrns(@Param("rrns") List<String> rrns);
