@@ -1,4 +1,4 @@
-package co.ke.emtechhousee.emtr.ReconEngine.services;
+package co.ke.emtechhousee.emtr.ReconEngine.services.recon;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;

@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.FileProgressTracker;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileProgressTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
