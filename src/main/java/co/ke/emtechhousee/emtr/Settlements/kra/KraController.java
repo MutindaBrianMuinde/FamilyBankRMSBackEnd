@@ -34,7 +34,7 @@ public class KraController {
 
     @PostMapping("/settlement/test")
     public ResponseEntity<ApiResponse> kraSettlementTest(@RequestBody KraRequest kraRequest) {
-        var kraSettlement=   kraService.preprocessKraFiles(kraRequest.glMaintenanceId(),kraRequest.reconDate());
+        var kraSettlement=   kraService.preprocessKraFiles(kraRequest.glMaintenanceId(),kraRequest.reconDate(),kraRequest.startDate());
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,kraSettlement,201,"Success", LocalDateTime.now().toString()));
     }
 
