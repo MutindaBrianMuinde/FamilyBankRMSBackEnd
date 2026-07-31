@@ -94,9 +94,7 @@ public class SummaryService {
     private final ThreadLocal<BranchRenderContext> requestedBranchFilter = new ThreadLocal<>();
     
 
-    /** Export-scoped cache for status transaction fetches — branch-split rendering re-requests
-     * the identical (status, GL, source) result set once per branch and filters it in memory,
-     * so only the first request should hit the database. Cleared in the export finally blocks. */
+    /** Export-scoped cache for status transaction fetches — branch-split rendering */
     private final ThreadLocal<Map<StatusTransactionsCacheKey, List<Transactions>>> statusTransactionsCache = ThreadLocal.withInitial(HashMap::new);
 
     private record StatusTransactionsCacheKey(
@@ -110,22 +108,14 @@ public class SummaryService {
             boolean outstandingOnly
     ) {}
 
-    /** One configured calculation row for the lightweight summary preview — label plus its
-     * resolved value per GL (keyed by GL number), skipping section sub-tables entirely. */
+    /** One configured calculation row for the lightweight summary preview */
     public record SummaryPreviewRow(String label, Map<String, Double> valuesByGl) {}
 
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         return generateSummaryExcel(reconDate, moduleId, moduleName, sessionId, branchCode, null);
     }
 
-    /**
-     * @param startDate optional — when supplied alongside a module's configured, enabled
-     *                   movement section, an extra "movement breakdown" sheet is appended
-     *                   covering [startDate, reconDate]. Every other section on the report
-     *                   still resolves purely off reconDate (used as the range's end), exactly
-     *                   as when startDate is omitted — the range only ever feeds the movement
-     *                   sheet.
-     */
+
     public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, Date startDate) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
@@ -357,11 +347,7 @@ public class SummaryService {
         }
     }
 
-    /**
-     * Module-level "per GL" summary: one workbook, one sheet per active GL, each sheet rendered
-     * exactly like generateSummaryExcelForGl would for that GL alone — as opposed to
-     * generateSummaryExcel's "accumulated" layout (every GL as a column in one shared sheet).
-     */
+    /** Module-level "per GL" summary: one workbook, one sheet per active GL).*/
     public byte[] generateSummaryExcelPerGlSheets(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
@@ -409,11 +395,7 @@ public class SummaryService {
     }
 
     /**
-     * Renders one GL's summary (config resolution + full worksheet rendering) into a new sheet
-     * on the given shared workbook. Shared by generateSummaryExcelForGl (usedSheetNames=null —
-     * single sheet, plain name, behavior unchanged from before this method was extracted) and
-     * generateSummaryExcelPerGlSheets (usedSheetNames non-null — sheet names get GL-qualified
-     * and deduped since every GL's sheet lands in the same workbook). Returns records rendered.
+     * Renders one GL's summary into a new sheet on the given shared workbook. Shared by generateSummaryExcelForGl and deduped since every GL's sheet lands in the same workbook). Returns records rendered.
      */
     private long renderGlSummarySheet(
             SXSSFWorkbook workbook,
@@ -1687,10 +1669,6 @@ public class SummaryService {
         ConfiguredStatusSection section = findConfiguredStatusByWorksheetKey(statusKey, configuredStatusSections);
         if (section == null) {
             if (statusKey != null && statusKey.startsWith("status_charge")) {
-                // Most likely cause: this summary's saved config predates chargeBasisStatusId/
-                // chargeBasisStatusName being sent by the frontend, so the re-derived key can
-                // never match what's stored on the worksheet cell — re-saving the Charge status
-                // (Statuses step) and the canvas cell picks up the new fields and fixes this.
                 log.warn("No configured section matched worksheet key '{}' — falling back to literal status lookup. " +
                                 "Available section keys: {}", statusKey,
                         configuredStatusSections == null ? "[]" : configuredStatusSections.stream()
@@ -1790,9 +1768,6 @@ public class SummaryService {
     private String buildConfiguredStatusSourceKey(ConfiguredStatusSection section) {
         if (section == null) return "";
         String statusName = (section.statusName() == null ? "" : section.statusName()).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", "_");
-        // Source Filter is hidden/silently defaulted for Charge, so "from" carries no real
-        // distinguishing value there — key on the selected Charge Basis instead, mirroring
-        // the frontend's identical slugification so worksheet cell keys still match.
         String from = "charge".equals(statusName)
                 ? slugifyForSourceKey(section.chargeBasisStatusId())
                 : (section.sourceType() == null ? "" : section.sourceType().name().toLowerCase(Locale.ROOT));
@@ -1804,8 +1779,7 @@ public class SummaryService {
         return "status_" + statusName + pendingSegment + outstandingOnlySegment + chargesSegment + splitSegment + creditDebitSegment + "_" + from;
     }
 
-    /** Normalizes a raw value (e.g. a Charge Basis id) into a stable worksheet-key segment.
-     * Must stay in lockstep with the frontend's identical slugification in AddSummaryComponent. */
+    /** Normalizes a raw value */
     private String slugifyForSourceKey(String value) {
         String normalized = (value == null ? "" : value).trim().toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "_")
@@ -1854,11 +1828,7 @@ public class SummaryService {
     }
 
 
-    /**
-     * Fixed column widths derived from the Transactions entity: TEXT-backed columns render
-     * wide, numeric and temporal fields get their natural sizes, plain strings a compact
-     * default. Replaces content measurement entirely — no sheet scan, no formula evaluation.
-     */
+
     private static final Map<String, Integer> COLUMN_WIDTH_BY_TRANSACTION_FIELD = buildColumnWidthsFromTransactionsEntity();
 
     private static Map<String, Integer> buildColumnWidthsFromTransactionsEntity() {
@@ -2084,7 +2054,7 @@ public class SummaryService {
                 return null;
             }
 
-            if (expression.length() == 0) {
+            if (expression.isEmpty()) {
                 expression.append(operand);
                 continue;
             }
@@ -2097,7 +2067,7 @@ public class SummaryService {
             pendingOperator = null;
         }
 
-        if (expression.length() == 0) {
+        if (expression.isEmpty()) {
             return null;
         }
         return "(" + expression + ")";
@@ -2207,20 +2177,12 @@ public class SummaryService {
         return "formula".equalsIgnoreCase(kind) || "derived".equalsIgnoreCase(kind);
     }
 
-    /**
-     * Governs the variance/calculation cell highlight only. "derived" items are computed the same way
-     * as "formula" items but must render like a plain value — only true "formula" items get the
-     * calculation background.
-     */
+    /** Governs the variance/calculation cell highlight only. */
     private boolean isCalculationHighlightWorksheetKind(String kind) {
         return "formula".equalsIgnoreCase(kind);
     }
 
-    /**
-     * Branch-split calculations flip to a red alert style once their magnitude reaches 1 (>= 1 or <= -1) —
-     * signalling a variance worth investigating for that branch. Non-branch calculations and
-     * "derived" items keep their existing look.
-     */
+    /** Branch-split calculations flip to a red alert style once their magnitude reaches 1 (>= 1 or <= -1) */
     private CellStyle resolveCalculationCellStyle(String kind, double value, BranchRenderContext branchContext, SummaryExcelStyles styles) {
         if (!isCalculationHighlightWorksheetKind(kind)) {
             return styles.amount;
@@ -2288,7 +2250,7 @@ public class SummaryService {
             }
         }
 
-        return expression.length() == 0 ? null : expression.toString();
+        return expression.isEmpty() ? null : expression.toString();
     }
 
     private double resolveDerivedTokenValue(
@@ -2420,9 +2382,7 @@ public class SummaryService {
             }
         }
 
-        items.sort(Comparator
-                .comparingInt((WorksheetOrderedItem item) -> item.row)
-                .thenComparingInt(item -> item.col));
+        items.sort(Comparator.comparingInt((WorksheetOrderedItem item) -> item.row).thenComparingInt(item -> item.col));
         return items;
     }
 
@@ -4379,10 +4339,6 @@ public class SummaryService {
                             if (creditTxn == null) {
                                 return null;
                             }
-                            // Display-only clone: same narration/date/ref as the credit, but the
-                            // amount shown is the portion actually applied to THIS debit — a
-                            // credit that cascaded across several debits (see CreditService) has
-                            // one ledger row, and one of these display rows, per debit it funded.
                             Transactions displayRow = new Transactions();
                             BeanUtils.copyProperties(creditTxn, displayRow);
                             displayRow.setTranAmount(ledgerRow.getAppliedAmount());
@@ -4390,7 +4346,7 @@ public class SummaryService {
                             return displayRow;
                         })
                         .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
+                        .toList();
 
                 Row columnHeaderRow = sheet.createRow(rowIdx++);
                 createCell(columnHeaderRow, 0, "Type", styles.tableHeader);
