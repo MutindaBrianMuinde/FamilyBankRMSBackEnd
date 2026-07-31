@@ -493,15 +493,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
-    // Every debit relevant to the credit-amortization movement sheet for this GL/range: still
-    // outstanding (any status other than Resolved — a still-outstanding debit's own status can
-    // be renamed by configured ReconStatus rules, so it's not filtered on directly) regardless
-    // of when it originated, plus anything that got fully Resolved within this exact range.
-    // Deliberately NOT filtered on originalAmount IS NOT NULL: that field is only ever set once
-    // a debit is actually grouped with something in CreditService, so a debit that's never been
-    // matched with anything at all (zero movements, ever — not just none in this range) would
-    // otherwise be silently excluded, which is exactly the "no movement yet" case this sheet
-    // needs to show.
     @Query("""
                 SELECT t FROM Transactions t
                 WHERE t.glMaintenance = :glMaintenance
@@ -540,17 +531,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
-    // "No Movement" pseudo-status for the Summary status-section builder: still-outstanding
-    // debits (not Resolved, not Movement — the latter never applies to a debit but excluded
-    // defensively) that have never had a single credit applied — i.e. no ledger row in
-    // CreditAmortizationMovement points its debitRef at this debit's uniqueRef. Checked against
-    // the ledger (not correspondingRef) because a credit that cascades across several debits in
-    // CreditService's FIFO queue only carries correspondingRef for the first debit it touched;
-    // every debit it actually funded — first or later — gets its own ledger row regardless. This
-    // is a stronger check than originalAmount IS NULL, which only tells you amortization was
-    // never *triggered*, not that zero credits were ever actually linked to it (see
-    // CreditService, which can set originalAmount on a debit even without a matching credit ever
-    // being recorded).
     @Query("""
                 SELECT t FROM Transactions t
                 WHERE t.glMaintenance = :glMaintenance
@@ -595,10 +575,6 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("sessionId") Long sessionId
     );
 
-    // Credit rows referenced by CreditAmortizationMovement ledger entries, for the movement
-    // sheet's display columns (date/ref/narration) — the ledger only stores uniqueRef strings,
-    // not object relations (see CreditAmortizationMovement's Javadoc), so the actual Transactions
-    // rows are fetched separately by uniqueRef.
     List<Transactions> findByUniqueRefInAndGlMaintenance(List<String> uniqueRefs, GlMaintenance glMaintenance);
 
     @Query("""
