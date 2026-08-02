@@ -173,7 +173,7 @@ public class UserService extends BaseConfig {
         var tokenRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
         String token = tokenRes.token();
         String otp = otpService.generateOTP(userData.getEmail(), token);
-        log.info("OTP generated for: {} OTP IS ::::   {}", email, otp);
+//        log.info("OTP generated for: {} OTP IS ::::   {}", email, otp);
         setCookies(httpServletResponse, "otp_acces", token, otpExpiryTime);
 
         CompletableFuture.runAsync(() -> {
