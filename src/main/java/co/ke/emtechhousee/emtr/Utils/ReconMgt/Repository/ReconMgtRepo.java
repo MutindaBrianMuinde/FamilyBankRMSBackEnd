@@ -138,4 +138,20 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     List<ReconMgt> findTop2ByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(Long moduleTypeId, ReconMgtStatus status);
 
     List<ReconMgt> findAllByStatus(ReconMgtStatus status);
+
+    // Dashboard analytics queries
+    @Query("""
+        SELECT MAX(r.reconDate) FROM ReconMgt r
+        WHERE r.moduleType.id IN :moduleIds
+        AND r.status = 'COMPLETED'
+    """)
+    Optional<Date> findLatestReconDateByModuleIds(@Param("moduleIds") List<Long> moduleIds);
+
+    @Query("""
+        SELECT DISTINCT r.reconDate FROM ReconMgt r
+        WHERE r.moduleType.id IN :moduleIds
+        AND r.status = 'COMPLETED'
+        ORDER BY r.reconDate DESC
+    """)
+    List<Date> findDistinctReconDatesByModuleIds(@Param("moduleIds") List<Long> moduleIds);
 }
