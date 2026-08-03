@@ -10,7 +10,6 @@ import lombok.Data;
 import java.util.List;
 import java.util.Map;
 
-
 @Data
 public class LogAuditEventRequest {
 
@@ -30,16 +29,14 @@ public class LogAuditEventRequest {
     private String activity;
 
     private String userEmail;
+
     private String actorRole;
 
-    // What
     private String resource;
     private String resourceId;
     private String resourceName;
 
-    // Change diff
     private List<AuditFieldChangeDTO> changes;
 
-    // Extra context
     private Map<String, Object> metadata;
 }
