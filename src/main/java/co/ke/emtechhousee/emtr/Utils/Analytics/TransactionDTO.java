@@ -56,6 +56,8 @@ public class TransactionDTO {
     private String description;
     private String exceptionReason;
 
+    private Long moduleTypeId;
+
     // GL Maintenance info (instead of the full entity)
     private Long glMaintenanceId;
     private BigDecimal glTolerance;

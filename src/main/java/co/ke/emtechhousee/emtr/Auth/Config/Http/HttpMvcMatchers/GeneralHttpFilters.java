@@ -24,6 +24,10 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 //Reconcialition
                                 .requestMatchers("api/v1/recon/init").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
                                 .requestMatchers("api/v1/recon/view").access(p.modulePolicy("VIEW_TRANSACTION", "id"))
+
+                                // Manual Matching
+                                .requestMatchers(HttpMethod.POST, "/api/v1/manual-execution/manual-match").access(p.modulePolicy("TRIGGER_MANUAL_MATCHING", "moduleTypeId"))
+                                .requestMatchers(HttpMethod.POST, "/api/v1/manual-execution/manual-match/review").access(p.modulePolicy("APPROVE_MANUAL_MATCHING", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("CHECK_VARIANCE", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VALIDATE_HTTUM", "moduleTypeId"))
 //                                .requestMatchers("api/v1/recon/").access(p.modulePolicy("VERIFY_HTTUM", "moduleTypeId"))
