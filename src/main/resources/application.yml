@@ -62,9 +62,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: postgres
+    password: postgres
 
 
     driverClassName: org.postgresql.Driver
@@ -202,7 +202,6 @@ mail:
   filenames:
     -
   intervals: 86400
-  download-intervals: "0 0 * * * *"
 
   secret-file-location:  src/main/resources
 
@@ -214,14 +213,6 @@ mail:
   imap-password:  N8r!X9v#Q2z@L5m
   use-imap: false
 
-#management:
-#  endpoint:
-#    health:
-#      show-details: always
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,metrics
 management:
   endpoint:
     health:
