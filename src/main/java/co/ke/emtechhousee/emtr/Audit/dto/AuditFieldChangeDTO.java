@@ -5,9 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * Mirrors the frontend AuditFieldChange interface exactly.
- */
+
 @Data
 @Builder
 @NoArgsConstructor
