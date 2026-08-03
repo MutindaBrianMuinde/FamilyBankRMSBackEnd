@@ -112,9 +112,6 @@ public class SummaryController {
 
     /**
      * Lightweight JSON preview of the configured calculation values (label + value per GL),
-     * skipping section sub-tables — lets the frontend show a "does this look right" preview
-     * before generating/downloading the full report. Only supported for summary configs on the
-     * newer worksheet-ordered layout; returns 422 for configs still on the legacy matrix layout.
      */
     @GetMapping("/preview-values")
     public ResponseEntity<?> getSummaryPreviewValues(
