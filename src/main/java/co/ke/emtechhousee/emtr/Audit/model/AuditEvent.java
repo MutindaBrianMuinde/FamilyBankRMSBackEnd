@@ -15,14 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Core audit event entity.
- *
- * Column layout mirrors the frontend AuditData interface field-for-field so
- * the API response maps cleanly without extra transformation.
- *
- * Table: audit_events  (separate from the legacy audit_trail table)
- */
 @Data
 @Entity
 @Builder
@@ -96,7 +88,6 @@ public class AuditEvent {
     @Column(length = 64)
     private String ipAddress;
 
-    /** User-Agent string of the client device. */
     @Column(columnDefinition = "TEXT")
     private String deviceId;
 
@@ -104,18 +95,13 @@ public class AuditEvent {
     @Column(columnDefinition = "TEXT")
     private String changes;   // stored as JSON; use getChangesAsList() helper
 
-    // context
     @Convert(converter = MapToJsonConverter.class)
     @Column(columnDefinition = "TEXT")
     private Map<String, Object> metadata;
 
-    // JSON changes deserializer
     @Transient
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /**
-     *  Returns null if no changes recorded.
-     */
     public List<AuditFieldChange> getChangesAsList() {
         if (changes == null || changes.isBlank()) return null;
         try {
@@ -125,9 +111,6 @@ public class AuditEvent {
         }
     }
 
-    /**
-     * Convenience setter, accepts the typed list and serialises to JSON.
-     */
     public void setChangesList(List<AuditFieldChange> list) {
         if (list == null || list.isEmpty()) {
             this.changes = null;
