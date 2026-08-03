@@ -1042,6 +1042,7 @@ public class DynamicAnalyticsService {
     public TransactionDTO convertToDTO(Transactions t) {
         return TransactionDTO.builder()
                 .id(t.getId())
+                .moduleTypeId(t.getModuleTypeId())
                 .rrn(t.getRrn())
                 .solId(t.getSolId())
                 .customerAccount(t.getCustomerAccount())

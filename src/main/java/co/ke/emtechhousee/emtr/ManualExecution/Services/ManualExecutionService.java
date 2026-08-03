@@ -221,7 +221,6 @@ public class ManualExecutionService {
             Transactions left = transactionsRepository.findById(pair.getLeftTransactionId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + pair.getLeftTransactionId()));
-
             boolean manualManyToManyEnabled = isManualManyToManyEnabled(left);
             Long rightTransactionId = pair.getRightTransactionId();
 
@@ -244,7 +243,6 @@ public class ManualExecutionService {
             Transactions right = transactionsRepository.findById(rightTransactionId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + rightTransactionId));
-
             validateSameGlMaintenance(left, right);
             validateWithinGlTolerance(left, right);
             validateNotAlreadyInManualMatch(left);
@@ -422,7 +420,6 @@ public class ManualExecutionService {
             }
 
             Transactions tx = transactionsRepository.findById(transactionId).orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + transactionId));
-
             if (tx.getManualMatchStatus() != ManualMatchStatus.PENDING) {
                 throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
@@ -458,8 +455,6 @@ public class ManualExecutionService {
 
             Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
                             "Counterpart transaction not found: " + counterpartId));
-
-
             processed.add(counterpartId);
 
             if (!transactionId.equals(counterpart.getCorrespondingManualMatchTransactionId())) {

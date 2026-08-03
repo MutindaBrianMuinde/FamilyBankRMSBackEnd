@@ -13,6 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ManualMatchRequestDTO {
+    private Long moduleTypeId;
     private List<TransactionPairDTO> transactionPairs;
     private List<Long> transactionIds;
     private String reason;
