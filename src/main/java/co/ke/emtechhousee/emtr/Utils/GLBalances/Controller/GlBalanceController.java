@@ -96,6 +96,8 @@ public class GlBalanceController {
     @GetMapping("/approval-status/{approvalStatus}")
     public ResponseEntity<ApiResponse<PagedResponse<ManualBalanceResponseDTO>>> getManualBalancesByApprovalStatus(
             @PathVariable String approvalStatus,
+            @RequestParam(required = false) Long moduleTypeId,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -113,7 +115,7 @@ public class GlBalanceController {
                 : Sort.by(sortBy).descending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        Page<ManualBalanceResponseDTO> balancePage = glBalanceService.getManualBalancesByApprovalStatus(status, pageable);
+        Page<ManualBalanceResponseDTO> balancePage = glBalanceService.getManualBalancesByApprovalStatus(status, moduleTypeId, search, pageable);
 
         return ResponseEntity.ok(ResponseBuilder.paged(balancePage));
     }
