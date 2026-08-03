@@ -14,12 +14,14 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReconStatus
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewAction;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.ReviewRequestDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.DTO.StatusConditionDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ActivationStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.StatusCondition;
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.api.ApiException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -188,9 +190,9 @@ public class ReconStatusService {
 
         ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
-//            throw new MakerCheckerFailException();
-//        }
+        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+            throw new MakerCheckerFailException();
+        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();

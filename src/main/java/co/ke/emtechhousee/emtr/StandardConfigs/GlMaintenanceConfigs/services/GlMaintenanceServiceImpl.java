@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.services;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.DuplicateResourceException;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.GlMaintenanceDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.*;
@@ -181,9 +182,9 @@ public class GlMaintenanceServiceImpl implements GlMaintenanceService {
 
         String checker = getFullNameOrEmail();
 
-//       if (checker.equals(gl.getRequestedBy())) {
-//           throw new ResourceNotFoundException("Maker cannot approve own request");
-//       }
+       if (checker.equals(gl.getRequestedBy())) {
+           throw new MakerCheckerFailException();
+       }
 
         gl.setApprovalStatus(ApprovalStatus.APPROVED);
         gl.setStatus(true);

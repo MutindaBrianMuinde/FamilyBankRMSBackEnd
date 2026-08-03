@@ -21,6 +21,7 @@ import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -184,7 +185,6 @@ public class ManualExecutionService {
             return dynamicAnalyticsService.resolveGlIds(moduleId, null);
         }
 
-        // Keep existing "no filter" behavior when neither module nor GL is provided.
         return null;
     }
 
@@ -425,8 +425,7 @@ public class ManualExecutionService {
             }
 
             if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
-                throw new IllegalStateException(
-                        "Maker-checker violation: you cannot review a manual match you created");
+                throw new MakerCheckerFailException();
             }
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
