@@ -5,7 +5,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -190,9 +190,9 @@ public class ReconStatusService {
 
         ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
-//            throw new MakerCheckerFailException();
-//        }
+        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+            throw new MakerCheckerFailException();
+        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();

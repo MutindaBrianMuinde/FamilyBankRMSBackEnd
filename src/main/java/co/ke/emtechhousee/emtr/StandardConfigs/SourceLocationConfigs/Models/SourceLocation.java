@@ -32,6 +32,7 @@ public class SourceLocation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private SourceType sourceType = SourceType.LOCAL;
 
@@ -70,10 +71,11 @@ public class SourceLocation {
 
     @Column(name = "query", columnDefinition = "TEXT")
     private String query;
-
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private TargetType targetType = TargetType.FILE;
 
+    @Builder.Default
     @Column(name = "status", nullable = false)
     private Boolean status = true;
 
@@ -160,7 +162,7 @@ public class SourceLocation {
 
     @Column(name = "collection_name", length = 255)
     private String collectionName; // Required only for MongoDB
-
+    @Builder.Default
     @Column(name = "auth_database", length = 255)
     private String authDatabase = "admin"; // MongoDB authentication database, usually "admin"
 

@@ -24,6 +24,25 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Page<GLBalance> findByManuallyInsertedTrue(Pageable pageable);
     Page<GLBalance> findByManuallyInsertedTrueAndApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Pageable pageable);
 
+    @Query("""
+        SELECT g FROM GLBalance g
+        WHERE g.manuallyInserted = true
+          AND g.approvalStatus = :approvalStatus
+          AND (:moduleTypeId IS NULL OR g.moduleType.id = :moduleTypeId)
+          AND (
+                :search IS NULL
+                OR LOWER(g.glAccount) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(g.glMaintenance.glName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(g.moduleType.moduleName) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+        """)
+    Page<GLBalance> findByManuallyInsertedTrueAndApprovalStatusFiltered(
+            @Param("approvalStatus") GLBalance.ApprovalStatus approvalStatus,
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     Optional<GLBalance> findByIdAndManuallyInsertedTrue(Long id);
 
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);

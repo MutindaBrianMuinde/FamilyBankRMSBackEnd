@@ -10,6 +10,7 @@ public enum ReconType {
     ATM,
     PESALINK,
     CONTROLLED,
+    MPESA_FLOAT,
     FLOAT,
     VISASETTLEMENTS,
     UTILITIES,

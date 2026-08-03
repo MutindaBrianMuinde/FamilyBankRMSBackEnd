@@ -21,6 +21,7 @@ import co.ke.emtechhousee.emtr.Utils.Analytics.TransactionDTO;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
+import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -184,7 +185,6 @@ public class ManualExecutionService {
             return dynamicAnalyticsService.resolveGlIds(moduleId, null);
         }
 
-        // Keep existing "no filter" behavior when neither module nor GL is provided.
         return null;
     }
 
@@ -221,7 +221,6 @@ public class ManualExecutionService {
             Transactions left = transactionsRepository.findById(pair.getLeftTransactionId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + pair.getLeftTransactionId()));
-
             boolean manualManyToManyEnabled = isManualManyToManyEnabled(left);
             Long rightTransactionId = pair.getRightTransactionId();
 
@@ -244,7 +243,6 @@ public class ManualExecutionService {
             Transactions right = transactionsRepository.findById(rightTransactionId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Transaction not found: " + rightTransactionId));
-
             validateSameGlMaintenance(left, right);
             validateWithinGlTolerance(left, right);
             validateNotAlreadyInManualMatch(left);
@@ -422,14 +420,12 @@ public class ManualExecutionService {
             }
 
             Transactions tx = transactionsRepository.findById(transactionId).orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + transactionId));
-
             if (tx.getManualMatchStatus() != ManualMatchStatus.PENDING) {
                 throw new IllegalStateException("Transaction not pending manual match: " + transactionId);
             }
 
             if (reviewedBy.equalsIgnoreCase(tx.getManualMatchRequestedBy())) {
-                throw new IllegalStateException(
-                        "Maker-checker violation: you cannot review a manual match you created");
+                throw new MakerCheckerFailException();
             }
 
             Long counterpartId = tx.getCorrespondingManualMatchTransactionId();
@@ -458,8 +454,6 @@ public class ManualExecutionService {
 
             Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
                             "Counterpart transaction not found: " + counterpartId));
-
-
             processed.add(counterpartId);
 
             if (!transactionId.equals(counterpart.getCorrespondingManualMatchTransactionId())) {
@@ -533,6 +527,9 @@ public class ManualExecutionService {
                 } else {
                     java.sql.Date dayBeforeMatch = java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate().minusDays(1));
                     tracker.setLastSeenDate(dayBeforeMatch);
+                    if (tracker.getCounter() != null) {
+                        tracker.setCounter(tracker.getCounter() - 1);
+                    }
                     outstandingTrackerRepository.save(tracker);
                 }
             }

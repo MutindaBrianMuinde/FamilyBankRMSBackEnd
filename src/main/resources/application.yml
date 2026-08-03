@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
 
@@ -62,8 +62,7 @@ spring:
 
   datasource:
 
-    url:  jdbc:postgresql://localhost:5432/fam_recon_db
-   
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
     username: recon_user
     password: StrongPassword123
 
@@ -88,20 +87,16 @@ spring:
             enable: true
             required: true
 
+
 logging:
   level:
-    root: INFO
-    co.ke.emtechhousee.emtr: DEBUG
-
-#logging:
-#  level:
-#    co:
-#      ke:
-#        emtechhousee:
-#          emtr:
-#            Utils:
-#              GlobalFileReader:
-#                XMLFileReader: DEBUG
+    co:
+      ke:
+        emtechhousee:
+          emtr:
+            Utils:
+              GlobalFileReader:
+                XMLFileReader: DEBUG
     org:
       hibernate:
         SQL: error

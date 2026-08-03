@@ -6,7 +6,6 @@ import co.ke.emtechhousee.emtr.Utils.Sftp.components.LocalPathValidator;
 import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
-import co.ke.emtechhousee.emtr.ReconEngine.services.FileProgressTracker;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.jcraft.jsch.*;
 import lombok.AllArgsConstructor;

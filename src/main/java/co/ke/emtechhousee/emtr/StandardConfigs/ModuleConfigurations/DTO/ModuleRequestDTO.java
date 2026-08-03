@@ -36,6 +36,7 @@ public class ModuleRequestDTO {
     private Boolean autoPosting = false;
     private Boolean postingFile = false;
     private Boolean hasBridgeFile = false;
+    private Boolean openManualMatching = false;
 
     private Boolean hasSessions = false;
 

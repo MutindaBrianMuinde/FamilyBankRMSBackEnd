@@ -2,7 +2,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.utils;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconProgressTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconProgressTracker;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
