@@ -10,7 +10,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.VarianceTracking;
+import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
@@ -513,7 +513,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         updateBridgeLastFlagged(getBridgeFlaggedToday(toLocalDate(targetDate)));
 
-        if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
+        if (glInfo.getModuleType().getReconType() == ReconType.MPESA_FLOAT) {
             performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
             performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
         }

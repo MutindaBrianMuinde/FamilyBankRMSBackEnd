@@ -1,7 +1,7 @@
 package co.ke.emtechhousee.emtr.Settlements.pesalink.processors;
 
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.enums.RateType;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.models.RatesConfig;
 import co.ke.emtechhousee.emtr.Settlements.configurations.RatesConfigs.repository.RatesConfigRepository;
