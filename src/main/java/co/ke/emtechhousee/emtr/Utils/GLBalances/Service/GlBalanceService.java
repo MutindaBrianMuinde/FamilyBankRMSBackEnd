@@ -234,8 +234,9 @@ public class GlBalanceService {
     }
 
     @Transactional
-    public Page<ManualBalanceResponseDTO> getManualBalancesByApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Pageable pageable) {
-        return glBalanceRepository.findByManuallyInsertedTrueAndApprovalStatus(approvalStatus, pageable)
+    public Page<ManualBalanceResponseDTO> getManualBalancesByApprovalStatus(GLBalance.ApprovalStatus approvalStatus, Long moduleTypeId, String search, Pageable pageable) {
+        String normalizedSearch = (search == null || search.isBlank()) ? null : search.trim();
+        return glBalanceRepository.findByManuallyInsertedTrueAndApprovalStatusFiltered(approvalStatus, moduleTypeId, normalizedSearch, pageable)
                 .map(this::toManualBalanceResponse);
     }
 

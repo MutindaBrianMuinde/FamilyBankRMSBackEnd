@@ -56,7 +56,7 @@ public class KraService {
     }
 
 
-    public KraResponse preprocessKraFiles(Long glMaintenanceId, Date targetDate) {
+    public KraResponse preprocessKraFiles(Long glMaintenanceId, Date targetDate,Date startDate) {
         try {
             String reconDate = dateToString(targetDate);
 
@@ -135,6 +135,118 @@ public class KraService {
             throw new RuntimeException(e);
         }
     }
+public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate, Date startDate) {
+    try {
+        List<Date> dateRange = buildDateRange(startDate, targetDate);
+
+        List<CbkAccount> cbkAccountsList = new ArrayList<>();
+        List<RevenueCollection> revenueCollectionlist = new ArrayList<>();
+        List<RevenueCollection> customReport = new ArrayList<>();
+        List<PrnBreakDown> prnBreakDown = new ArrayList<>();
+
+        for (Date date : dateRange) {
+            String reconDate = dateToString(date);
+
+            cbkAccountsList.addAll(
+                    transactionFilePreview.processReconciliationFile(SourceType.TAX_CODES,
+                                    glMaintenanceId, reconDate, null)
+                            .stream().map(kraMapper::toCbkAccount).toList()
+            );
+
+            revenueCollectionlist.addAll(
+                    transactionFilePreview.processReconciliationFile(SourceType.REVENUE_COLLECTION,
+                                    glMaintenanceId, reconDate, null)
+                            .stream().map(kraMapper::revenueCollection).toList()
+            );
+
+            customReport.addAll(
+                    transactionFilePreview.processReconciliationFile(SourceType.CUSTOM_REPORT,
+                                    glMaintenanceId, reconDate, null)
+                            .stream().map(kraMapper::revenueCollection).toList()
+            );
+
+            prnBreakDown.addAll(
+                    transactionFilePreview.processReconciliationFile(SourceType.PRN_BREAKDOWN,
+                                    glMaintenanceId, reconDate, null)
+                            .stream().map(kraMapper::toPrnBreakDown).toList()
+            );
+        }
+
+        // Combine multi-day records by taxCode: first record's non-amount fields win,
+        // amount is summed across all matching taxCode entries.
+        revenueCollectionlist = combineByTaxCode(revenueCollectionlist);
+        customReport = combineByTaxCode(customReport);
+
+        Set<String> itaxTaxCodes = cbkAccountsList.stream()
+                .filter(cbk -> "ITAX".equals(cbk.getSystem()))
+                .map(CbkAccount::getTaxCode)
+                .collect(Collectors.toSet());
+
+        Set<String> customsTaxCodes = cbkAccountsList.stream()
+                .filter(cbk -> "ICMS".equals(cbk.getSystem()) || "EGMS".equals(cbk.getSystem()))
+                .map(CbkAccount::getTaxCode)
+                .filter(code -> !itaxTaxCodes.contains(code))
+                .collect(Collectors.toSet());
+
+        log.warn("set of customs {}", customsTaxCodes);
+
+        Map<String, String> taxCodeToAccount = new HashMap<>();
+        for (CbkAccount cbk : cbkAccountsList) {
+            if ("ITAX".equals(cbk.getSystem())) {
+                taxCodeToAccount.put(cbk.getTaxCode(), cbk.getCbkAccountNumber());
+            }
+        }
+
+        revenueCollectionlist.forEach(rc -> rc.setCbkAccount(taxCodeToAccount.get(rc.getTaxCode())));
+        customReport.forEach(rc -> rc.setCbkAccount(taxCodeToAccount.get(rc.getTaxCode())));
+
+        BigDecimal totalItax = revenueCollectionlist.stream()
+                .map(RevenueCollection::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        log.warn("total Itax {}", totalItax);
+
+        BigDecimal totalCustoms = customReport.stream()
+                .map(RevenueCollection::getAmount)
+                .map(amount -> amount == null ? BigDecimal.ZERO : amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new KraResponse(revenueCollectionlist, customReport,
+                cbkAccountsList,
+                prnBreakDown,
+                totalCustoms, totalItax, BigDecimal.ZERO);
+
+    } catch (FilerException e) {
+        throw new RuntimeException(e);
+    }
+}
+
+    private List<RevenueCollection> combineByTaxCode(List<RevenueCollection> records) {
+        Map<String, RevenueCollection> combined = new LinkedHashMap<>();
+
+        for (RevenueCollection rc : records) {
+            combined.merge(rc.getTaxCode(), rc, (existing, incoming) -> {
+                BigDecimal existingAmount = existing.getAmount() == null ? BigDecimal.ZERO : existing.getAmount();
+                BigDecimal incomingAmount = incoming.getAmount() == null ? BigDecimal.ZERO : incoming.getAmount();
+                existing.setAmount(existingAmount.add(incomingAmount));
+                return existing;
+            });
+        }
+
+        return new ArrayList<>(combined.values());
+    }
+
+    private List<Date> buildDateRange(Date startDate, Date targetDate) {
+        if (startDate == null) {
+            return List.of(targetDate);
+        }
+        List<Date> dates = new ArrayList<>();
+        LocalDate start = startDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate end = targetDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            dates.add(Date.from(d.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        }
+        return dates;
+    }
 
 
     @Transactional
@@ -143,7 +255,7 @@ public class KraService {
         var glMaintenance = glMaintenanceRepository.findById(glMaintenanceId)
                 .orElseThrow(() -> new RuntimeException("gl not found"));
         deleteKra(reconDate, glMaintenanceId);
-        KraResponse kraResponse = preprocessKraFiles(glMaintenanceId, targetDate);
+        KraResponse kraResponse = preprocessKraFiles(glMaintenanceId, targetDate,startDate);
 
 
 //    glBalanceService

@@ -1,9 +1,9 @@
 package co.ke.emtechhousee.emtr.base;
 
 
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconciliationEngine;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
-import co.ke.emtechhousee.emtr.ReconEngine.services.VarianceTracking;
+import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
@@ -25,7 +25,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Service.ReconSt
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
-import co.ke.emtechhousee.emtr.ReconEngine.services.ReconLockRegistry;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 
 import jakarta.persistence.EntityManager;

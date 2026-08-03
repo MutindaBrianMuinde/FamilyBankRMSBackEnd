@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend/
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
 
@@ -62,10 +62,9 @@ spring:
 
   datasource:
 
-    url:  jdbc:postgresql://localhost:5432/famrecon
-   
-    username: recon_user
-    password: SQLpassword@123
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: postgres
+    password: postgres
 
 
     driverClassName: org.postgresql.Driver
@@ -88,20 +87,16 @@ spring:
             enable: true
             required: true
 
+
 logging:
   level:
-    root: INFO
-    co.ke.emtechhousee.emtr: DEBUG
-
-#logging:
-#  level:
-#    co:
-#      ke:
-#        emtechhousee:
-#          emtr:
-#            Utils:
-#              GlobalFileReader:
-#                XMLFileReader: DEBUG
+    co:
+      ke:
+        emtechhousee:
+          emtr:
+            Utils:
+              GlobalFileReader:
+                XMLFileReader: DEBUG
     org:
       hibernate:
         SQL: error
@@ -207,7 +202,6 @@ mail:
   filenames:
     -
   intervals: 86400
-  download-intervals: "0 0 * * * *"
 
   secret-file-location:  src/main/resources
 
@@ -219,14 +213,6 @@ mail:
   imap-password:  N8r!X9v#Q2z@L5m
   use-imap: false
 
-#management:
-#  endpoint:
-#    health:
-#      show-details: always
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,metrics
 management:
   endpoint:
     health:

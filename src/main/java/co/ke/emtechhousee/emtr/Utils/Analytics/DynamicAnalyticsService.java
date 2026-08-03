@@ -965,7 +965,7 @@ public class DynamicAnalyticsService {
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
-        boolean matchStatus  = "match".equalsIgnoreCase(status);
+        boolean matchStatus  = "match".equalsIgnoreCase(status) || CONSTANTS.RESOLVED.equalsIgnoreCase(status);
         boolean movementStatus  = CONSTANTS.MOVEMENT.equalsIgnoreCase(status);
         String normalizedBranchCode = normalizeBranchCode(branchCode);
 
@@ -1042,6 +1042,7 @@ public class DynamicAnalyticsService {
     public TransactionDTO convertToDTO(Transactions t) {
         return TransactionDTO.builder()
                 .id(t.getId())
+                .moduleTypeId(t.getModuleTypeId())
                 .rrn(t.getRrn())
                 .solId(t.getSolId())
                 .customerAccount(t.getCustomerAccount())

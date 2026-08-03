@@ -24,7 +24,10 @@ public class MatchesVarianceTracker {
     @JoinColumn(name = "gl_maintenance_id", foreignKey = @ForeignKey(name = "fk_glmaintenance"))
     private GlMaintenance glMaintenance;
     private Date reconDate;
+    @Builder.Default
     private BigDecimal totalCredits = BigDecimal.ZERO;
+    @Builder.Default
     private BigDecimal totalDebits = BigDecimal.ZERO;
+    @Builder.Default
     private BigDecimal variance = BigDecimal.ZERO;
 }
