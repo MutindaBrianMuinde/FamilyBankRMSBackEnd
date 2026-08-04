@@ -1037,14 +1037,14 @@ public class ReconStatusService {
 
             String trimmedValueA = valueA.toString().trim();
 
-            final String trim = Objects.requireNonNull(valueB).toString().trim();
+
             return switch (condition.getOperationType()) {
                 case DATE_COMPARISON -> evalDate(valueA, Objects.requireNonNull(valueB), condition.getOperator());
-                case TEXT_PREFIX -> trimmedValueA.startsWith(trim);
-                case TEXT_SUFFIX -> trimmedValueA.endsWith(trim);
-                case TEXT_CONTAINS -> trimmedValueA.contains(trim);
-                case TEXT_EQUALS -> Objects.equals(trimmedValueA, trim);
-                case TEXT_NOT_EQUALS -> !Objects.equals(trimmedValueA, trim);
+                case TEXT_PREFIX -> trimmedValueA.startsWith(Objects.requireNonNull(valueB).toString().trim());
+                case TEXT_SUFFIX -> trimmedValueA.endsWith(Objects.requireNonNull(valueB).toString().trim());
+                case TEXT_CONTAINS -> trimmedValueA.contains(Objects.requireNonNull(valueB).toString().trim());
+                case TEXT_EQUALS -> Objects.equals(trimmedValueA, Objects.requireNonNull(valueB).toString().trim());
+                case TEXT_NOT_EQUALS -> !Objects.equals(trimmedValueA, Objects.requireNonNull(valueB).toString().trim());
                 case REGEX_PATTERN_MATCH -> evalRegex(valueA, condition);
                 case NUMERIC_COMPARISON -> evalNumeric(valueA, Objects.requireNonNull(valueB), condition.getOperator());
                 default -> false;
