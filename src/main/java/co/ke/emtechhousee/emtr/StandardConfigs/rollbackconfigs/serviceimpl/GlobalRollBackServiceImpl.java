@@ -484,7 +484,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate, LocalDate lastRollBackDate,StringBuilder logBuilder){
     Date targetDate = Date.from(reconDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
-    for (Long glMaintenanceId : request.getModuleType().getGlMaintenances().stream().map(GlMaintenance::getId).toList()) {
+    for (Long glMaintenanceId : request.getModuleType().getGlMaintenances().stream().filter(GlMaintenance::getStatus).map(GlMaintenance::getId).toList()) {
         GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance Record not found."));
 
 
