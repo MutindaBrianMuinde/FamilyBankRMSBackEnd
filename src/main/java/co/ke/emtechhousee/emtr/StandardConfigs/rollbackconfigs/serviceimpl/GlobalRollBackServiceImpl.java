@@ -513,7 +513,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         updateBridgeLastFlagged(getBridgeFlaggedToday(toLocalDate(targetDate)));
 
-        if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
+        if (glInfo.getModuleType().getReconType() == ReconType.MPESA_FLOAT) {
             performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
             performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
         }

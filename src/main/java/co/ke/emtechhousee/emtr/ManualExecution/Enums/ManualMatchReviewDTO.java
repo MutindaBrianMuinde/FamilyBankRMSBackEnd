@@ -10,6 +10,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ManualMatchReviewDTO {
+    private Long moduleTypeId;
     private List<Long> transactionIds;
     private ManualMatchStatus decision;
     private String comments;

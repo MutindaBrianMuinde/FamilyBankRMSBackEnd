@@ -95,5 +95,19 @@ public interface GlMaintenanceRepository extends JpaRepository<GlMaintenance, Lo
             Pageable pageable
     );
 
+    // Dashboard analytics queries
+    @Query("""
+        SELECT g.id FROM GlMaintenance g
+        WHERE g.moduleType.id IN :moduleTypeIds
+        AND g.status = true
+    """)
+    List<Long> findActiveGlIdsByModuleTypeIds(@Param("moduleTypeIds") List<Long> moduleTypeIds);
 
+    @Query("""
+        SELECT g FROM GlMaintenance g
+        LEFT JOIN FETCH g.moduleType
+        WHERE g.moduleType.id IN :moduleTypeIds
+        AND g.status = true
+    """)
+    List<GlMaintenance> findActiveGlsByModuleTypeIds(@Param("moduleTypeIds") List<Long> moduleTypeIds);
 }

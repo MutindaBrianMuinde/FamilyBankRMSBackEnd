@@ -1663,4 +1663,214 @@ WHERE t.glMaintenance.id IN :glIds
             @Param("branchCode") String branchCode
     );
 
+    // ─── Dashboard Analytics: Count ALL non-matched transactions ───
+
+    /**
+     * Count of ALL non-matched transactions for the given GL IDs on :date.
+     * This includes all statuses except 'Match' (Pending, Exception, Auto Reversal, etc.)
+     * Uses the transactions table directly based on reconDate and status.
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) <> 'MATCH'
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countAllTrackersByDateAndGlIds(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Sum of tranAmount for ALL non-matched transactions for the given GL IDs on :date.
+     * This includes all statuses except 'Match' (Pending, Exception, Auto Reversal, etc.)
+     * Uses the transactions table directly based on reconDate and status.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) <> 'MATCH'
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    BigDecimal sumAllTrackerAmountByDateAndGlIds(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Count transactions by specific status using the transactions table directly.
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) = UPPER(:status)
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countByStatusAndDateAndGlIdsDirect(
+            @Param("date") Date date,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Sum tranAmount by specific status using the transactions table directly.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) = UPPER(:status)
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    BigDecimal sumAmountByStatusAndDateAndGlIdsDirect(
+            @Param("date") Date date,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Count matched transactions using the transactions table directly (status = 'Match').
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) = 'MATCH'
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    long countMatchedByDateAndGlIdsDirect(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    /**
+     * Sum matched transaction amounts using the transactions table directly.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate = :date
+      AND UPPER(t.status) = 'MATCH'
+      AND (:sessionId IS NULL OR t.session.id = :sessionId)
+    """)
+    BigDecimal sumMatchedAmountByDateAndGlIdsDirect(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("sessionId") Long sessionId
+    );
+
+    // ─── Dashboard Analytics: Date Range Queries ───
+
+    /**
+     * Count matched transactions within a date range.
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) = 'MATCH'
+    """)
+    long countMatchedByDateRangeAndGlIdsDirect(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("glIds") List<Long> glIds
+    );
+
+    /**
+     * Sum matched transaction amounts within a date range.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) = 'MATCH'
+    """)
+    BigDecimal sumMatchedAmountByDateRangeAndGlIdsDirect(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("glIds") List<Long> glIds
+    );
+
+    /**
+     * Count transactions by specific status within a date range.
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) = UPPER(:status)
+    """)
+    long countByStatusAndDateRangeAndGlIdsDirect(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds
+    );
+
+    /**
+     * Sum transaction amounts by specific status within a date range.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) = UPPER(:status)
+    """)
+    BigDecimal sumAmountByStatusAndDateRangeAndGlIdsDirect(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("status") String status,
+            @Param("glIds") List<Long> glIds
+    );
+
+    /**
+     * Count all non-matched transactions within a date range.
+     */
+    @Query("""
+    SELECT COUNT(t)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) <> 'MATCH'
+    """)
+    long countAllNonMatchedByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("glIds") List<Long> glIds
+    );
+
+    /**
+     * Sum all non-matched transaction amounts within a date range.
+     */
+    @Query("""
+    SELECT COALESCE(SUM(t.tranAmount), 0)
+    FROM Transactions t
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.reconDate BETWEEN :startDate AND :endDate
+      AND UPPER(t.status) <> 'MATCH'
+    """)
+    BigDecimal sumAllNonMatchedAmountByDateRangeAndGlIds(
+            @Param("startDate") Date startDate,
+            @Param("endDate") Date endDate,
+            @Param("glIds") List<Long> glIds
+    );
+
 }

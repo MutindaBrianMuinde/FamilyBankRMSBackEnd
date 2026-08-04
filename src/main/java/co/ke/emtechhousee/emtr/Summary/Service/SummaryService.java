@@ -630,7 +630,10 @@ public class SummaryService {
                     if (item.outputName != null && !item.outputName.isBlank()) {
                         registerOutputValue(computedValues, item.outputName, value);
                     }
-                    valuesByGl.put(gl.getGlNumber(), value);
+                    // Keyed by id, not getGlNumber() — a module can have multiple GL rows sharing
+                    // the same GL number (e.g. one per currency), which would otherwise silently
+                    // collide into a single map entry and drop every GL but the last one processed.
+                    valuesByGl.put(String.valueOf(gl.getId()), value);
                 }
                 rows.add(new SummaryPreviewRow(label, valuesByGl));
             }

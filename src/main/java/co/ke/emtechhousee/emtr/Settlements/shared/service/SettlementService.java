@@ -89,8 +89,11 @@ public class SettlementService {
             return Map.of("status", "SUCCESS", "message", message, "module", moduleType.getModuleName());
         }
         if (moduleType.getReconType().equals(ReconType.UTILITIES)) {
-            var glMaintenanceIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet());
+            var glMaintenanceIds = moduleType.getGlMaintenances().stream()
+                    .filter(GlMaintenance::getStatus).map(GlMaintenance::getId)
+                    .collect(Collectors.toSet());
             for (Long glMaintenanceId : glMaintenanceIds) {
+                log.info("gl maintenance id {} ",glMaintenanceId.toString());
                 kraService.settlement(glMaintenanceId, fromStringToDate(request.getSettlementDate()), request.getStartDate()==null?null:fromStringToDate(request.getStartDate()));
             }
             return null;

@@ -10,6 +10,7 @@ public enum ReconType {
     ATM,
     PESALINK,
     CONTROLLED,
+    MPESA_FLOAT,
     FLOAT,
     VISASETTLEMENTS,
     UTILITIES,
@@ -19,7 +20,7 @@ public enum ReconType {
     HR,
     CREDIT;
 
-    private static final Set<ReconType> RANGE_SUPPORTED = Set.of(HR, FINANCE);
+    private static final Set<ReconType> RANGE_SUPPORTED = Set.of(HR, FINANCE,UTILITIES);
 
     public boolean supportsDateRange() {
         return RANGE_SUPPORTED.contains(this);

@@ -247,6 +247,7 @@ public class ReconMgtService {
 
     @Transactional
     public void recomputeGlAnalytics(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
+        log.info("started recomputed gl analytics for module id {}, gl id {}", moduleTypeId, glId);
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
 
         ReconMgt reconMgt = session != null
@@ -286,6 +287,8 @@ public class ReconMgtService {
         }
 
         updateGlAnalytics(moduleTypeId, List.of(glReconMgt), Map.of(glId, countsForGl));
+        log.info("Stopped recomputed gl analytics for module id {}, gl id {}", moduleTypeId, glId);
+
         glReconMgtRepo.save(glReconMgt);
     }
 
