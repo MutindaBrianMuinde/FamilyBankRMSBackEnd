@@ -44,6 +44,88 @@ public class SftpSourceHandler implements SourceHandler {
     private final FileProgressTracker progressTracker;
 
 
+//    @Override
+//    public void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception {
+//        Session session = null;
+//        ChannelSftp channelSftp = null;
+//        boolean tracking = sessionId != null;
+//        try {
+//            String resolvedRemoteDir = pathResolver.resolve(location.getRemotePath(), date, fileConfig);
+//            resolvedRemoteDir = normalizePath(resolvedRemoteDir);
+//            String localPathTemplate = location.getLocalPath();
+//            String resolvedLocalDir = pathResolver.resolve(localPathTemplate, date, fileConfig);
+//            resolvedLocalDir = normalizePath(resolvedLocalDir);
+//            localPathValidator.ensurePath(localPathTemplate, resolvedLocalDir);
+//            String fileName = buildFileName(fileConfig, date);
+//
+//            log.info("SFTP single-file download | remote=[{}{}] | local=[{}{}]",
+//                    resolvedRemoteDir, fileName, resolvedLocalDir, fileName);
+//
+//            JSch jsch = new JSch();
+//            String password = location.getPassword();
+//            if (password == null || password.isBlank()) {
+//                String validKeyPath = findValidSshKeyPath();
+//                jsch.addIdentity(validKeyPath);
+//            }
+//            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
+//            if (password != null && !password.isBlank()) {
+//                session.setPassword(safeDecrypt(password));
+//            }
+//            session.setConfig("StrictHostKeyChecking", "no");
+//            session.connect();
+//
+//            channelSftp = (ChannelSftp) session.openChannel("sftp");
+//            channelSftp.connect();
+//
+//            String localFilePath = resolvedLocalDir + File.separator + fileName;
+//            File localFile = new File(localFilePath);
+//            if (localFile.exists()) {
+//                throw new DuplicateKeyException("File already exists: " + localFilePath);
+//            }
+//
+//            String remoteFilePath = resolvedRemoteDir + File.separator + fileName;
+//            String tempFilePath = localFilePath + ".part";
+//
+//            long expected = channelSftp.stat(remoteFilePath).getSize();
+//            if (tracking) {
+//                progressTracker.start(sessionId, remoteFilePath, localFilePath, expected);
+//            }
+//
+//            try {
+//                Files.deleteIfExists(Paths.get(tempFilePath));
+//                channelSftp.get(remoteFilePath, tempFilePath);
+//
+//                long actual = Files.size(Paths.get(tempFilePath));
+//                if (actual != expected) {
+//                    throw new IOException("File size mismatch for " + fileName +
+//                            ": expected=" + expected + ", got=" + actual);
+//                }
+//
+//                Files.move(Paths.get(tempFilePath), Paths.get(localFilePath),
+//                        StandardCopyOption.REPLACE_EXISTING,
+//                        StandardCopyOption.ATOMIC_MOVE);
+//
+//                if (tracking) {
+//                    progressTracker.addBytes(sessionId, actual, fileName);
+//                    progressTracker.complete(sessionId);
+//                }
+//
+//                log.info("Downloaded successfully: {} → {}", remoteFilePath, localFilePath);
+//
+//            } catch (Exception e) {
+//                silentDelete(tempFilePath);
+//                silentDeleteIfEmpty(localFilePath);
+//                if (tracking) progressTracker.fail(sessionId, e.getMessage());
+//                throw e;
+//            }
+//
+//        } finally {
+//            if (channelSftp != null) channelSftp.disconnect();
+//            if (session != null) session.disconnect();
+//        }
+//    }
+///
+/// Brian incase you want to revert to your method just comment this and uncomment above
     @Override
     public void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception {
         Session session = null;
@@ -56,10 +138,10 @@ public class SftpSourceHandler implements SourceHandler {
             String resolvedLocalDir = pathResolver.resolve(localPathTemplate, date, fileConfig);
             resolvedLocalDir = normalizePath(resolvedLocalDir);
             localPathValidator.ensurePath(localPathTemplate, resolvedLocalDir);
-            String fileName = buildFileName(fileConfig, date);
+            String localFileName = buildFileName(fileConfig, date);
 
-            log.info("SFTP single-file download | remote=[{}{}] | local=[{}{}]",
-                    resolvedRemoteDir, fileName, resolvedLocalDir, fileName);
+            log.info("SFTP single-file download | attempting remote dir=[{}] expected filename=[{}] | local dir=[{}]",
+                    resolvedRemoteDir, localFileName, resolvedLocalDir);
 
             JSch jsch = new JSch();
             String password = location.getPassword();
@@ -77,16 +159,22 @@ public class SftpSourceHandler implements SourceHandler {
             channelSftp = (ChannelSftp) session.openChannel("sftp");
             channelSftp.connect();
 
-            String localFilePath = resolvedLocalDir + File.separator + fileName;
+            ChannelSftp.LsEntry matched = findMatchingRemoteFile(channelSftp, resolvedRemoteDir, fileConfig, date);
+            String fileName = matched.getFilename();
+
+            log.info("SFTP single-file download | matched remote file=[{}/{}] | local target=[{}/{}]",
+                    resolvedRemoteDir, fileName, resolvedLocalDir, localFileName);
+
+            String localFilePath = resolvedLocalDir + File.separator + localFileName;
             File localFile = new File(localFilePath);
             if (localFile.exists()) {
                 throw new DuplicateKeyException("File already exists: " + localFilePath);
             }
 
-            String remoteFilePath = resolvedRemoteDir + File.separator + fileName;
+            String remoteFilePath = resolvedRemoteDir + "/" + fileName;
             String tempFilePath = localFilePath + ".part";
 
-            long expected = channelSftp.stat(remoteFilePath).getSize();
+            long expected = matched.getAttrs().getSize();
             if (tracking) {
                 progressTracker.start(sessionId, remoteFilePath, localFilePath, expected);
             }
@@ -106,7 +194,7 @@ public class SftpSourceHandler implements SourceHandler {
                         StandardCopyOption.ATOMIC_MOVE);
 
                 if (tracking) {
-                    progressTracker.addBytes(sessionId, actual, fileName);
+                    progressTracker.addBytes(sessionId, actual, localFileName);
                     progressTracker.complete(sessionId);
                 }
 
@@ -124,8 +212,6 @@ public class SftpSourceHandler implements SourceHandler {
             if (session != null) session.disconnect();
         }
     }
-
-
     private String buildFileName(FileConfig fileConfig, Date date) {
         String base = fileConfig.getFileName();
         String ext = fileConfig.getFileExtension();
@@ -488,6 +574,64 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
+
+    private ChannelSftp.LsEntry findMatchingRemoteFile(ChannelSftp channelSftp, String remoteDir,
+                                                       FileConfig fileConfig, Date date) throws SftpException {
+        String base = fileConfig.getFileName();
+        String ext = fileConfig.getFileExtension();
+        if (!ext.startsWith(".")) ext = "." + ext;
+
+        Boolean hasDate = fileConfig.getFileHasDate();
+        String dateFormat = fileConfig.getFileDateFormat();
+
+        String expectedPrefix;
+        if (Boolean.TRUE.equals(hasDate) && dateFormat != null && !dateFormat.isBlank()) {
+            String dateSuffix = new SimpleDateFormat(dateFormat).format(date).toUpperCase(Locale.ENGLISH);
+            expectedPrefix = base + dateSuffix;
+        } else {
+            expectedPrefix = base;
+        }
+
+        String normalizedPrefix = normalize(expectedPrefix);
+        String normalizedExt = ext.toLowerCase(Locale.ENGLISH);
+
+        Vector<ChannelSftp.LsEntry> entries;
+        try {
+            entries = channelSftp.ls(remoteDir);
+        } catch (SftpException e) {
+            throw new ResourceNotFoundException(
+                    "Remote directory not accessible: [" + remoteDir + "] — " + e.getMessage());
+        }
+
+        List<ChannelSftp.LsEntry> matches = new ArrayList<>();
+        for (ChannelSftp.LsEntry entry : entries) {
+            if (entry.getAttrs().isDir()) continue;
+            String name = entry.getFilename();
+            if (name.equals(".") || name.equals("..")) continue;
+
+            if (!name.toLowerCase(Locale.ENGLISH).endsWith(normalizedExt)) continue;
+            if (!normalize(name).startsWith(normalizedPrefix)) continue;
+
+            matches.add(entry);
+        }
+        if (matches.isEmpty()) {
+            throw new ResourceNotFoundException(
+                    "No remote file found in [" + remoteDir + "] matching config id=" + fileConfig.getId()
+                            + " (expected prefix '" + expectedPrefix + "', extension '" + ext + "')");
+        }
+        if (matches.size() > 1) {
+            matches.sort((a, b) -> b.getAttrs().getMTime() - a.getAttrs().getMTime());
+            log.warn("Multiple files matched config id={} in [{}] — picking most recently modified: {} (others: {})",
+                    fileConfig.getId(), remoteDir, matches.get(0).getFilename(),
+                    matches.stream().skip(1).map(ChannelSftp.LsEntry::getFilename).collect(java.util.stream.Collectors.joining(", ")));
+        }
+        return matches.get(0);
+    }
+
+    private String normalize(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ENGLISH).replaceAll("[^a-z0-9]", "");
+    }
+
     @Data
     @AllArgsConstructor
     private static class FileInfo {
@@ -500,4 +644,5 @@ public class SftpSourceHandler implements SourceHandler {
             return baseLocalPath + File.separator + relativePath;
         }
     }
+
 }
