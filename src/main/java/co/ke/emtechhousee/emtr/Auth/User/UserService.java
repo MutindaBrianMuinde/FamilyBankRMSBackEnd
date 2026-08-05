@@ -128,16 +128,21 @@ public class UserService extends BaseConfig {
         // Check account status
 
         if (!Objects.equals(user.getStatus(), "Active") &&!Objects.equals(user.getStatus(), "PASWORD_RESET")) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
-                    "Login attempt on inactive account for user: ", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Login attempt on an inactive account", email), "Authentication", "auth_failed_401",
+                    "", null);
             throw new IllegalArgumentException("Account is inactive. Please contact your system admin.");
         }
 
         // Check login retries
         if (!otpService.validateLoginRetries(email)) {
             updateUserStatus(email, "Locked");
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
-                    "Exceeded maximum login retries; account locked for user: ", email);
+
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("reason", "MAX_RETRIES_EXCEEDED");
+            meta.put("retryCount", otpService.getRetryCount(email).getRetries());
+            meta.put("lockedAt", otpService.getRetryCount(email).getTimestamp().toString());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.CRITICAL, AuditStatus.BLOCKED, "USER_LOGIN", String.format("Failed to authenticate user %s. Exceeded maximum login retries; account locked", email), "Authentication", "auth_failed_401",
+                    "", meta);
             throw new IllegalArgumentException("Maximum login retries have been reached. Your account has been locked. Contact your system admin.");
         }
 

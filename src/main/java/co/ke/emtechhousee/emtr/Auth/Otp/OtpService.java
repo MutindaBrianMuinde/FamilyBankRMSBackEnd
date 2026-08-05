@@ -123,6 +123,20 @@ public class OtpService {
         }
     }
 
+    public Otp getRetryCount(String email){
+        List<Otp> lastSignin = otpRepository.findTopByEmailOrderByIdDesc(email);
+        Otp otp;
+        if (lastSignin.isEmpty() || !Objects.isNull(lastSignin.get(0).getJwt())) {
+            otp = new Otp();
+            otp.setRetries(1);
+            return otp;
+        } else {
+            otp = lastSignin.get(0);
+            otp.setRetries(otp.getRetries() + 1);
+            return otp;
+        }
+    }
+
     public void resetAllRetries(String email) {
         otpRepository.updateRetries(email);
     }
