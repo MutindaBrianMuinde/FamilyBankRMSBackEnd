@@ -277,7 +277,7 @@ public class SettlementService {
         }
         if(ReconType.UTILITIES.equals(moduleType.getReconType())) {
 
-           for ( Long glId:moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).collect(Collectors.toSet())){
+           for ( Long glId:moduleType.getGlMaintenances().stream().filter(GlMaintenance::getStatus).map(GlMaintenance::getId).collect(Collectors.toSet())){
                KraPostingFile postingFile = kraService.generateKRApostingFile(glId, fromStringToDate(request.getSettlementDate()),null);
 
                PostingFileResult   pdfBytes = null ;

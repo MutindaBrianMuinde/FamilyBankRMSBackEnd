@@ -6,6 +6,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Slf4j
@@ -63,5 +64,27 @@ log.warn("Has permission? {}", hasPermission);
                     "Access denied: missing permission [" + requiredPermission + "] on module [" + moduleKey + "]"
             );
         }
+    }
+
+
+    public List<Long> getModuleIdsWithPermission(CustomAuthenticationToken token, String requiredPermission) {
+        Map<String, List<String>> modulePermissionsMap = token.getModulePermissionsMap();
+        if (modulePermissionsMap == null || modulePermissionsMap.isEmpty()) {
+            return List.of();
+        }
+
+        return modulePermissionsMap.entrySet().stream()
+                .filter(entry -> entry.getValue() != null && entry.getValue().stream()
+                        .anyMatch(permission -> permission.equalsIgnoreCase(requiredPermission)))
+                .map(entry -> {
+                    try {
+                        return Long.valueOf(entry.getKey());
+                    } catch (NumberFormatException e) {
+                        log.warn("Non-numeric module key in modulePermissionsMap: {}", entry.getKey());
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .toList();
     }
 }

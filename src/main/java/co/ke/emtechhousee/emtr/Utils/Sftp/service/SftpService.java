@@ -207,7 +207,7 @@ public class SftpService {
             validateSourceType(location);
             validateSftpConfig(location);
 
-            log.info("Testing SFTP connection to {}:{} :{}", location.getHostname(), location.getPort(),location.getPassword());
+            log.info("Testing SFTP connection to {}:{} :{}", location.getHostname(), location.getPort(),"***");
 
             JSch jsch = new JSch();
             String host       = location.getHostname();
@@ -219,7 +219,7 @@ public class SftpService {
                     host,
                     port,
                     username,
-                    password);
+                    "***");
             if (password == null || password.isBlank()) {
                 // If no password specified, try finding a valid SSH key
                 String validKeyPath = findValidSshKeyPath();
