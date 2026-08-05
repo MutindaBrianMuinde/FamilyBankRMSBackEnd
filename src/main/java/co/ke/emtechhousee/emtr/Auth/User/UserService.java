@@ -228,13 +228,29 @@ public class UserService extends BaseConfig {
     public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
 
         if (userRepository.findByEmail(email.toLowerCase()).isPresent()) {
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("failureReason", "DUPLICATE_RESOURCE");
+            Map<String, Object> userdetails = new HashMap<>();
+            userdetails.put("email", email);
+            userdetails.put("firstName", firstName);
+            userdetails.put("lastName", lastName);
+            userdetails.put("roleId", role);
+            meta.put("user", userdetails);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_CREATED", String.format("Failed to create user with email %s. User with that account already exists", email), "User Creation", "user_creation_403",
+                    "", meta);
             throw new DuplicateKeyException("User already exists");
         }
 
         RoleConfig roleConfig = roleConfigRepository.findById(role)
-                .orElseThrow(() -> new IllegalArgumentException("Role not found"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_CREATED", String.format("Failed to create user with email %s. provided role with id %s does not exist.", email, role), "User Creation", "user_creation_404",
+                            "USER CREATION 404", null);
+                    return new IllegalArgumentException("Role not found");
+                });
 
         if (roleConfig.getStatus() != 1) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_CREATED", String.format("Failed to create user with email %s. provided role with id %s is inactive.", email, role), "User Creation", "user_creation_403",
+                    "USER CREATION 403", null);
             return AuthEntityResponse.builder()
                     .statusCode(HttpStatus.BAD_REQUEST.value())
                     .message("Provided role is not active")
@@ -253,6 +269,18 @@ public class UserService extends BaseConfig {
 
         userRepository.save(user);
 
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("email", user.getEmail());
+        meta.put("fullName", user.getFirstName() + " " + user.getLastName());
+        meta.put("status", user.getStatus());
+        meta.put("approvalStatus", user.getApprovalStatus().name());
+        meta.put("role", roleConfig.getName());
+        meta.put("firstLogin", user.getFirstLogin() == 1);
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_CREATED",
+                String.format("User account '%s' created successfully and submitted for onboarding approval.", user.getEmail()), "User Management",
+                "user_created_201", "", meta
+        );
 
         CheckerRequest req = new CheckerRequest();
         req.setChannel(NotificationChannel.BOTH);
