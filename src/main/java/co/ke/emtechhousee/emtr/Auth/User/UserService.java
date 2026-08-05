@@ -160,8 +160,13 @@ public class UserService extends BaseConfig {
         }
 
         if (!passwordUtil.matches(password.trim(), storedPass.getLast().getPassword())) {
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("failureReason", "INVALID_PASSWORD");
+            meta.put("retryCount", otpService.getRetryCount(email).getRetries());
+            meta.put("maxRetries", "5");
+            meta.put("lastRetryAt", otpService.getRetryCount(email).getTimestamp());
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Invalid credentials provided", email), "Authentication", "auth_failed_401",
-                    "", null);
+                    "", meta);
             throw new ResourceNotFoundException("Incorrect username or password");
         }
 
