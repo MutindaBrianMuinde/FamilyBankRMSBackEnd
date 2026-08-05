@@ -25,4 +25,6 @@ public interface ModuleConfigService {
     List<ModuleType> findAllByIds(@NotNull(message = "Module Id cannot be null") Set<Long> longs);
 
     List<ModuleSessionResponseDTO> getSessionsByGlMaintenance(Long glMaintenanceId);
+
+    List<ModuleNameIdDTO> findAllWithPermission(String permission);
 }
