@@ -303,12 +303,6 @@ public class UserService extends BaseConfig {
                 .build();
     }
 
-    public boolean assignRole(@NonNull User user, @NonNull RoleConfig role, boolean activate) {
-        AtomicBoolean res = new AtomicBoolean();
-
-        return res.get();
-    }
-
     public String updateUserMaker(@NonNull Long id,
                                   @NonNull String firstName,
                                   @NonNull String lastName,
@@ -316,10 +310,18 @@ public class UserService extends BaseConfig {
                                   Long roleId) {
 
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_MODIFIED", String.format("Failed to update user account details. User with email %s does not exist.", email), "Update User", "user_update_404",
+                            "USER UPDATE 404", null);
+                    return new ResourceNotFoundException("User not found");
+                });
 
         RoleConfig roleConfig = roleConfigRepository.findById(roleId)
-                .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_MODIFIED", String.format("Failed to update user account details for %s. Role with email %f does not exist.", email, roleId), "Update User", "user_update_404",
+                            "USER UPDATE 404", null);
+                    return new ResourceNotFoundException("Role not found");
+                });
 
         // deep copy via Jackson — retains ALL fields automatically
         User draftSnapshot = objectMapper.convertValue(user, User.class);
