@@ -61,6 +61,16 @@ public class ModuleTypeController {
     }
 
 
+    // Reusable across any feature needing "which modules can the current user act on for
+    // permission X" (e.g. initiate reconciliation, manual matching) — filtered server-side from
+    // the caller's own token, not a client-supplied policyIds list like /getAll accepts.
+    @GetMapping("/with-permission")
+    public ResponseEntity<ApiResponse<?>> getModulesWithPermission(@RequestParam String permission) {
+        List<ModuleNameIdDTO> modules = moduleConfigService.findAllWithPermission(permission);
+        String message = modules.isEmpty() ? "No modules found." : "Modules found successfully.";
+        return ResponseEntity.ok(ResponseBuilder.success(modules, message));
+    }
+
     @GetMapping("/search")
     public ResponseEntity<?> getBySearch(
             @RequestParam("keyword") String keyword,

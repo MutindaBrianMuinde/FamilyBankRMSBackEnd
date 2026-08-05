@@ -3,6 +3,8 @@ package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.annotation.CustomAuthenticationToken;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.contextbasedauthorization.matcher.PolicyEnforcer;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -14,6 +16,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
@@ -24,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -37,6 +41,8 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final ModuleSessionRepository moduleSessionRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final AuditTrailProvider audit;
+    private final PolicyEnforcer policyEnforcer;
+    private final ReconMgtService reconMgtService;
 
     public void create(ModuleRequestDTO moduleRequestDTO) {
         log.info("Creating module type: {}", moduleRequestDTO.getModuleName());
@@ -221,6 +227,47 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         }
 
         return pagedData.map(this::mapToDto);
+    }
+
+    @Override
+    public List<ModuleNameIdDTO> findAllWithPermission(String permission) {
+        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof CustomAuthenticationToken token)) {
+            return List.of();
+        }
+
+        List<Long> moduleIds = policyEnforcer.getModuleIdsWithPermission(token, permission);
+        if (moduleIds.isEmpty()) {
+            return List.of();
+        }
+
+        return moduleTypeRepo.findAllById(moduleIds).stream()
+                .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
+                .map(moduleType -> new ModuleNameIdDTO(
+                        moduleType.getId(),
+                        moduleType.getModuleName(),
+                        moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getId() : null,
+                        moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getSubsidiaryName() : null,
+                        moduleType.getReconType(),
+                        latestSuccessfulReconDate(moduleType.getId()),
+                        moduleType.getGlMaintenances() == null ? List.of() : moduleType.getGlMaintenances().stream()
+                                .map(gl -> new GlNameIdDTO(gl.getId(), gl.getGlName(), gl.getGlNumber()))
+                                .toList()
+                ))
+                // Latest recon date first; modules never successfully reconciled (null) sort last.
+                .sorted(Comparator.comparing(ModuleNameIdDTO::latestSuccessfulReconDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
+
+    // Module-wide (sessionId=null), not tied to any particular session — fetchLatestSuccessRmgtByModule
+    // throws ResourceNotFoundException for a module that's never had a completed reconciliation run,
+    // which is a normal, expected case here (a newly configured module), not an error worth failing
+    // the whole list response over.
+    private Date latestSuccessfulReconDate(Long moduleTypeId) {
+        try {
+            return reconMgtService.fetchLatestSuccessRmgtByModule(moduleTypeId, null).getReconDate();
+        } catch (ResourceNotFoundException e) {
+            return null;
+        }
     }
 
     @Override
