@@ -203,7 +203,7 @@ public class BalancerExtractor {
 
     private FileConfig resolveFileConfig(GlMaintenance gl, SourceType sourceType, ModuleSession session) {
         List<FileConfig> configs = session != null
-                ? fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(gl.getId(), sourceType, session.getId(), true)
+                ? fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderBySession_SessionOrderAsc(gl.getId(), sourceType, session.getId(), true)
                 : fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(gl.getId(), sourceType, true);
 
         if (configs == null || configs.isEmpty()) {

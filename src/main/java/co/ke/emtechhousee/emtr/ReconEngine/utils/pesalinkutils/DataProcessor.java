@@ -258,13 +258,13 @@ public class DataProcessor {
         try {
             newCoreRecords = coreRecords;
             if (coreRecords.size() >= 2) {
-                sorter.sort(newCoreRecords);
+//                sorter.sort(newCoreRecords);
             }
         } catch (UnsupportedOperationException e) {
             log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
             newCoreRecords = new ArrayList<>(coreRecords);
             if (newCoreRecords.size() >= 2) {
-                sorter.sort(newCoreRecords);
+//                sorter.sort(newCoreRecords);
             }
         }
         return newCoreRecords;
