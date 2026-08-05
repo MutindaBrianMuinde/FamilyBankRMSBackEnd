@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.Auth.User;
 
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
@@ -76,6 +80,7 @@ public class UserService extends BaseConfig {
     private final PasswordGenerator passwordGenerator = new PasswordGenerator();
     private final OtpService otpService;
     private final AuditTrailProvider audit;
+    private final AuditEventService auditEvent;
     private final MailService mailService;
     private final RoleConfigService roleConfigService;
     private final DraftsRepository draftsRepository;
@@ -115,7 +120,11 @@ public class UserService extends BaseConfig {
     public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
 
         User user = userRepository.findByEmail(email.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. User with the email doesnt exist", email), "Authentication", "auth_failed_401",
+                            "", null);
+                    return new ResourceNotFoundException("Incorrect username or password");
+                });
         // Check account status
 
         if (!Objects.equals(user.getStatus(), "Active") &&!Objects.equals(user.getStatus(), "PASWORD_RESET")) {
