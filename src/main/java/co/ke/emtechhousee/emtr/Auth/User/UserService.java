@@ -154,12 +154,14 @@ public class UserService extends BaseConfig {
 
         List<UserPassword> storedPass = user.getPasswords();
         if (storedPass == null || storedPass.isEmpty()) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Login password not found", email), "Authentication", "auth_failed_404",
+                    "", null);
             throw new ResourceNotFoundException("No password found. Please reset your password first.");
         }
 
         if (!passwordUtil.matches(password.trim(), storedPass.getLast().getPassword())) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
-                    "Invalid credentials provided for user: ", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Invalid credentials provided", email), "Authentication", "auth_failed_401",
+                    "", null);
             throw new ResourceNotFoundException("Incorrect username or password");
         }
 
@@ -170,8 +172,8 @@ public class UserService extends BaseConfig {
 
                 && userDeviceIdsList.stream().noneMatch(id -> id.equals(jwtUtils.getValueFromCookie(httpServletRequest, "deviceId")))
         ) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null,
-                    "Attempted multiple session login for user: ", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Cannot authenticate multiple login sessions", email), "Authentication", "auth_session_401",
+                    "", null);
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
         }
 
@@ -198,12 +200,14 @@ public class UserService extends BaseConfig {
                                 "expiry", String.valueOf(otpExpiryTime / 60)
                         )), Boolean.TRUE);
             } catch (MessagingException e) {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to send otp email to  %s. Error message %s", email, e.getMessage()), "Authentication", "auth_otpmail_500",
+                        "", null);
                 log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
             }
         });
 
-        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null,
-                "User logged in successfully: ", email);
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_LOGIN", String.format("User %s authenticated successfully.", email), "Authentication", "auth_session_200",
+                "", null);
 
         return InitialLoginResponse.builder()
                 .status(HttpStatus.OK.value())
@@ -991,10 +995,14 @@ public class UserService extends BaseConfig {
         }
     }
     public void logoutOtherDevices(String userEmail) {
-        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new UserNotFoundException("User not found"));
+                User user = userRepository.findByEmail(userEmail).orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGOUT", String.format("Failed to logout user %s on all devices. user account with provided email not found", userEmail), "Authentication", "auth_failed_404",
+                            "", null);
+                    return new UserNotFoundException("User not found");});
         user.setTokenRevokedAt(LocalDateTime.now());
         user.setIsLoggedIn(0);
         userRepository.save(user);
-
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_LOGOUT", String.format("Logged out user %s on all the active devices.", userEmail), "Authentication", "auth_success_200",
+                "", null);
     }
 }
