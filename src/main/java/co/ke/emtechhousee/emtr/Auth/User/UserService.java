@@ -279,7 +279,7 @@ public class UserService extends BaseConfig {
 
         auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_CREATED",
                 String.format("User account '%s' created successfully and submitted for onboarding approval.", user.getEmail()), "User Management",
-                "user_created_201", "", meta
+                "user_created_201", "USER CREATED 201", meta
         );
 
         CheckerRequest req = new CheckerRequest();
