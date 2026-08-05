@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessRequest;
 import co.ke.emtechhousee.emtr.Settlements.shared.dto.SettlementProcessResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
+import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components.TransactionFilePreview;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -299,12 +300,23 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
                 .filter(kra -> kra.getKraType() == KraType.CUSTOMS)
                 .map(kra -> kra.getAmount() == null ? BigDecimal.ZERO : kra.getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        glBalanceService.saveGlBalances(List.of(
-                kraMapper.toGlBalance(recomputedCustoms==null?0:recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
-                kraMapper.toGlBalance(recomputedItax==null?0:recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
+//        glBalanceService.saveGlBalances(List.of(
+//                kraMapper.toGlBalance(recomputedCustoms==null?0:recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
+//                kraMapper.toGlBalance(recomputedItax==null?0:recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
 
+        List<GLBalance> balancesToSave = new ArrayList<>(List.of(
+                kraMapper.toGlBalance(recomputedCustoms == null ? 0 : recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
+                kraMapper.toGlBalance(recomputedItax == null ? 0 : recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)
+        ));
+        if (startDate != null) {
+            BigDecimal totalSourceBalance = sumSourceBalance(glMaintenanceId, startDate, reconDate);
+            log.warn("Total SOURCE balance from {} to {} = {}", startDate, reconDate, totalSourceBalance);
+            balancesToSave.add(
+                    kraMapper.toGlBalance(totalSourceBalance.doubleValue(), SourceType.SOURCE, glMaintenance, reconDate)
+            );
+        }
 
-
+        glBalanceService.saveGlBalances(balancesToSave);
 //        kraBalanceRepository.save(
 //                kraMapper.toKraBalances(recomputedCustoms,
 //                        recomputedItax, BigDecimal.valueOf(glBalance.getClosingBalance()), targetDate));
@@ -370,8 +382,8 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
             })
             .toList();
 
-    validKraList.forEach(kra ->
-            log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
+//    validKraList.forEach(kra ->
+//            log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
 
     return validKraList;
 }
@@ -387,14 +399,14 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 
         for (var exception : exceptionsDestination) {
             if (exception.getManualMatchAction() != ManualMatchAction.MATCH) continue;
-            log.warn("exceptions is {}", exception);
+//            log.warn("exceptions is {}", exception);
 
             var matchingPrns = kraResponse.prnBreakDowns().stream()
                     .filter(pb -> pb.prn() != null)
                     .filter(pb -> exception.getRrn().equals(pb.prn()))
                     .collect(Collectors.toList());
 
-            log.warn("matchiing prns ... {}", matchingPrns);
+//            log.warn("matchiing prns ... {}", matchingPrns);
 
             for (var prn : matchingPrns) {
                 Optional<Kra> existing = kraList.stream()
@@ -417,9 +429,9 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
                             }
 
 
-                            log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
-                                    prn.taxCode(), prn.prn(), exception.getRrn(),
-                                    before, prn.amount(), kra.getAmount());
+//                            log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
+//                                    prn.taxCode(), prn.prn(), exception.getRrn(),
+//                                    before, prn.amount(), kra.getAmount());
                         },
                         () -> {
                             CbkAccount cbk = cbkByTaxCode.get(prn.taxCode());
@@ -444,9 +456,9 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 //                            }
 
                             kraList.add(newKra);
-                            log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
-                                    prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
-                                    newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
+//                            log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
+//                                    prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
+//                                    newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
                         }}
                 );
             }
@@ -470,7 +482,7 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
                     .filter(pb -> exception.getRrn().equals(pb.prn()))
                     .collect(Collectors.toList());
 
-            log.warn("matchiing prns ... {}", matchingPrns);
+//            log.warn("matchiing prns ... {}", matchingPrns);
 
             for (var prn : matchingPrns) {
                 Optional<Kra> existing = kraList.stream()
@@ -493,9 +505,9 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
                             }
 
 
-                            log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
-                                    prn.taxCode(), prn.prn(), exception.getRrn(),
-                                    before, prn.amount(), kra.getAmount());
+//                            log.info("[KRA MANUAL MATCH] taxCode={} | prn={} | rrn={} | before={} | added={} | after={}",
+//                                    prn.taxCode(), prn.prn(), exception.getRrn(),
+//                                    before, prn.amount(), kra.getAmount());
                         },
                         () -> {
                             CbkAccount cbk = cbkByTaxCode.get(prn.taxCode());
@@ -520,9 +532,9 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 //                            }
 
                                 kraList.add(newKra);
-                                log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
-                                        prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
-                                        newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
+//                                log.info("[KRA MANUAL MATCH] NEW record | taxCode={} | prn={} | rrn={} | amount={} | type={} | cbkAccount={} | obligation={}",
+//                                        prn.taxCode(), prn.prn(), exception.getRrn(), prn.amount(),
+//                                        newKra.getKraType(), newKra.getCbkAccount(), newKra.getTaxObligation());
                             }}
                 );
             }
@@ -546,19 +558,19 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 
             }
 
-            log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
-                    matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
+//            log.warn("Processing transaction prn... {} | reconDate: {} | matchDate: {}",
+//                    matchedSource.getRrn(), matchedSource.getReconDate(), matchedSource.getMatchDate());
 
             var matchingPrns = kraResponse.prnBreakDowns().stream()
                     .filter(pb -> pb.prn() != null)
                     .filter(pb -> pb.prn().equals(matchedSource.getRrn()))
                     .toList();
 
-            log.warn(
-                    "RRN {} matched {} PRN records",
-                    matchedSource.getRrn(),
-                    matchingPrns.size()
-            );
+//            log.warn(
+//                    "RRN {} matched {} PRN records",
+//                    matchedSource.getRrn(),
+//                    matchingPrns.size()
+//            );
 
             for (var prn : matchingPrns) {
 
@@ -572,15 +584,15 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 
                             if (deduction == null ||
                                     deduction.compareTo(BigDecimal.ZERO) <= 0) {
-                                log.warn("deduction is {}", deduction);
+//                                log.warn("deduction is {}", deduction);
                                 return;
                             }
 
                             if (current.compareTo(deduction) < 0) {
-                                log.warn(
-                                        "Would go negative: taxCode={}",
-                                        prn.taxCode()
-                                );
+//                                log.warn(
+//                                        "Would go negative: taxCode={}",
+//                                        prn.taxCode()
+//                                );
                                 return;
                             }
 
@@ -589,13 +601,13 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
                             kra.setAmount(current.subtract(deduction));
                             kra.setDescription("Matched Transaction from KRA Deducted, Amount "+prn.amount());
 
-                            log.info(
-                                    "[KRA MATCH DEDUCT] taxCode={} before={} deducted={} after={}",
-                                    prn.taxCode(),
-                                    before,
-                                    deduction,
-                                    kra.getAmount()
-                            );
+//                            log.info(
+//                                    "[KRA MATCH DEDUCT] taxCode={} before={} deducted={} after={}",
+//                                    prn.taxCode(),
+//                                    before,
+//                                    deduction,
+//                                    kra.getAmount()
+//                            );
                         });
             }
 
@@ -621,9 +633,9 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
             kraPosting = kraRepository.findAllByPostingDateAndKraType(reconDate, kraType);
         }
 
-
-        log.warn("exception source___>{}", exceptionsSource);
-        log.warn("exception Destination___>{}", exceptionsDestination);
+//
+//        log.warn("exception source___>{}", exceptionsSource);
+//        log.warn("exception Destination___>{}", exceptionsDestination);
 
 
         var totalFblBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(glMaintenanceId, reconDate, SourceType.SOURCE).getClosingBalance();
@@ -650,5 +662,14 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
         return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
     }
 
-
+    private BigDecimal sumSourceBalance(Long glMaintenanceId, Date startDate, Date targetDate) {
+        List<Date> dateRange = buildDateRange(startDate, targetDate);
+        return dateRange.stream()
+                .map(date -> glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceTypeOptionl(
+                        glMaintenanceId, date, SourceType.SOURCE))
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .map(gb -> BigDecimal.valueOf(gb.getClosingBalance()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 }

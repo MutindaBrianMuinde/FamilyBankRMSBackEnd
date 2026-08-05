@@ -243,7 +243,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         try {
 
             var moduleType = moduleConfigService.findModuleTypeById(dto.getModuleTypeId());
-            var glIds = moduleType.getGlMaintenances().stream().map(GlMaintenance::getId).toList();
+            var glIds = moduleType.getGlMaintenances().stream().filter(GlMaintenance::getStatus).map(GlMaintenance::getId).toList();
 
             var rmgtLastSuccessful = reconMgtService.fetchLatestSuccessRmgtByModule(moduleType.getId(), dto.getSessionId());
 
