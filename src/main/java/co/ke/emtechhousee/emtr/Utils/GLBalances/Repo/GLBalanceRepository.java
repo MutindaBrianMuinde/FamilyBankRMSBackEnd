@@ -31,9 +31,9 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
           AND (:moduleTypeId IS NULL OR g.moduleType.id = :moduleTypeId)
           AND (
                 :search IS NULL
-                OR LOWER(g.glAccount) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(g.glMaintenance.glName) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(g.moduleType.moduleName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(g.glAccount) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                OR LOWER(g.glMaintenance.glName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                OR LOWER(g.moduleType.moduleName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
               )
         """)
     Page<GLBalance> findByManuallyInsertedTrueAndApprovalStatusFiltered(
