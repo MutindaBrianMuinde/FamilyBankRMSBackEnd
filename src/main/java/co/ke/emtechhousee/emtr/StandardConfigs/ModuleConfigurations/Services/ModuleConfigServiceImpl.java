@@ -253,15 +253,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                                 .map(gl -> new GlNameIdDTO(gl.getId(), gl.getGlName(), gl.getGlNumber()))
                                 .toList()
                 ))
-                // Latest recon date first; modules never successfully reconciled (null) sort last.
+                // Latest recon date first
                 .sorted(Comparator.comparing(ModuleNameIdDTO::latestSuccessfulReconDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
-    // Module-wide (sessionId=null), not tied to any particular session — fetchLatestSuccessRmgtByModule
-    // throws ResourceNotFoundException for a module that's never had a completed reconciliation run,
-    // which is a normal, expected case here (a newly configured module), not an error worth failing
-    // the whole list response over.
     private Date latestSuccessfulReconDate(Long moduleTypeId) {
         try {
             return reconMgtService.fetchLatestSuccessRmgtByModule(moduleTypeId, null).getReconDate();
