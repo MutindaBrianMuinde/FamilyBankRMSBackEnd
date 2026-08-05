@@ -1,7 +1,6 @@
 package co.ke.emtechhousee.emtr.Audit.service;
 
 import co.ke.emtechhousee.emtr.Audit.dto.AuditEventFilterRequest;
-import co.ke.emtechhousee.emtr.Audit.dto.LogAuditEventRequest;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
@@ -32,7 +31,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -59,73 +57,34 @@ public class AuditEventService {
                 .map(AuditEventMapper::toDTO));
     }
 
-    public void log(LogAuditEventRequest req) {
-        ActorContext actor = resolveActor();
-
-        AuditEvent event = AuditEvent.builder()
-                .category(req.getCategory())
-                .severity(req.getSeverity())
-                .status(req.getStatus())
-                .eventType(req.getEventType())
-                .activity(req.getActivity())
-                .userEmail(req.getUserEmail() != null ? req.getUserEmail() : actor.getEmail())
-                .actorRole(req.getActorRole()  != null ? req.getActorRole()  : actor.getRole())
-                .resource(req.getResource())
-                .resourceId(req.getResourceId())
-                .resourceName(req.getResourceName())
-                .ipAddress(resolveIpAddress())
-                .deviceId(resolveDeviceId())
-                .metadata(req.getMetadata())
-                .build();
-
-        if (req.getChanges() != null && !req.getChanges().isEmpty()) {
-            List<AuditFieldChange> changes = req.getChanges().stream()
-                    .map(c -> AuditFieldChange.builder()
-                            .field(c.getField())
-                            .before(c.getBefore())
-                            .after(c.getAfter())
-                            .build())
-                    .collect(Collectors.toList());
-            event.setChangesList(changes);
-        }
-
-        repository.save(event);
-    }
-
-    public void log(AuditEvent event) {
-        ActorContext actor = resolveActor();
-        if (event.getUserEmail() == null) event.setUserEmail(actor.getEmail());
-        if (event.getActorRole()  == null) event.setActorRole(actor.getRole());
-        if (event.getIpAddress()  == null) event.setIpAddress(resolveIpAddress());
-        if (event.getDeviceId()   == null) event.setDeviceId(resolveDeviceId());
-        repository.save(event);
-    }
     /**
-     * Logs a change event by automatically diffing {@code before} and {@code after}.
+     * Single unified method to log any audit event.
      *
-     * The service calls {@link AuditDiffUtil#diff} to produce the change list —
-     * callers just hand over the two object states and set the descriptive fields.
-     *
-     * @param before         the object state before the operation
-     * @param after          the object state after the operation
-     * @param ignoreFields   field names to exclude from the diff (e.g. "updatedAt")
-     * @param category       audit category
-     * @param severity       event severity
-     * @param status         operation outcome
-     * @param eventType      machine-readable action code (e.g. "MATCHING_RULE_UPDATED")
-     * @param activity       human-readable description
-     * @param resource       resource type label
-     * @param resourceId     resource identifier
-     * @param resourceName   resource display name
-     * @param metadata       any additional context key/values
+     * @param category      audit category (required)
+     * @param severity      event severity (required)
+     * @param status        operation outcome (required)
+     * @param eventType     machine-readable action code, e.g. "MATCHING_RULE_UPDATED" (required)
+     * @param activity      human-readable description (required)
+     * @param resource      resource type label, e.g. "MatchingRule" (optional)
+     * @param resourceId    resource identifier (optional)
+     * @param resourceName  resource display name (optional)
+     * @param before        object state before the operation — if provided with after, auto-diffs (optional)
+     * @param after         object state after the operation — if provided with before, auto-diffs (optional)
+     * @param ignoreFields  field names to exclude from the diff, e.g. "updatedAt", "version" (optional)
+     * @param metadata      any additional context key/values (optional)
      */
-    public void logDiff(Object before, Object after, String[] ignoreFields,
-                        AuditCategory category, AuditSeverity severity, AuditStatus status,
-                        String eventType, String activity,
-                        String resource, String resourceId, String resourceName,
-                        Map<String, Object> metadata) {
-
-        List<AuditFieldChange> changes = AuditDiffUtil.diff(before, after, ignoreFields);
+    public void log(AuditCategory category,
+                    AuditSeverity severity,
+                    AuditStatus status,
+                    String eventType,
+                    String activity,
+                    String resource,
+                    String resourceId,
+                    String resourceName,
+                    Object before,
+                    Object after,
+                    String[] ignoreFields,
+                    Map<String, Object> metadata) {
 
         ActorContext actor = resolveActor();
 
@@ -145,24 +104,63 @@ public class AuditEventService {
                 .metadata(metadata)
                 .build();
 
-        if (!changes.isEmpty()) {
-            event.setChangesList(changes);
+        if (before != null && after != null) {
+            List<AuditFieldChange> changes = AuditDiffUtil.diff(before, after, ignoreFields);
+            if (!changes.isEmpty()) {
+                event.setChangesList(changes);
+            }
         }
 
         repository.save(event);
     }
 
-    public void logDiff(Object before, Object after,
-                        AuditCategory category, AuditSeverity severity, AuditStatus status,
-                        String eventType, String activity,
-                        String resource, String resourceId, String resourceName,
-                        Map<String, Object> metadata) {
-        logDiff(before, after, null,
-                category, severity, status,
-                eventType, activity,
-                resource, resourceId, resourceName,
-                metadata);
+    public void log(AuditCategory category,
+                    AuditSeverity severity,
+                    AuditStatus status,
+                    String eventType,
+                    String activity,
+                    String resource,
+                    String resourceId,
+                    String resourceName,
+                    Object before,
+                    Object after,
+                    Map<String, Object> metadata) {
+        log(category, severity, status, eventType, activity,
+            resource, resourceId, resourceName,
+            before, after, null, metadata);
     }
+
+    /**
+     * Convenience overload without before/after (no diff).
+     */
+    public void log(AuditCategory category,
+                    AuditSeverity severity,
+                    AuditStatus status,
+                    String eventType,
+                    String activity,
+                    String resource,
+                    String resourceId,
+                    String resourceName,
+                    Map<String, Object> metadata) {
+        log(category, severity, status, eventType, activity,
+            resource, resourceId, resourceName,
+            null, null, null, metadata);
+    }
+
+    /**
+     * Minimal overload — just the essentials.
+     */
+    public void log(AuditCategory category,
+                    AuditSeverity severity,
+                    AuditStatus status,
+                    String eventType,
+                    String activity) {
+        log(category, severity, status, eventType, activity,
+            null, null, null,
+            null, null, null, null);
+    }
+
+    // ==================== ACTOR RESOLUTION ====================
 
     ActorContext resolveActor() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -172,10 +170,8 @@ public class AuditEventService {
             return ActorContext.SYSTEM;
         }
 
-        // Our custom token, principal is the full User entity
         if (auth instanceof CustomAuthenticationToken token
                 && token.getPrincipal() instanceof User user) {
-
             String email = user.getEmail();
             String role  = (user.getRoleConfig() != null)
                     ? user.getRoleConfig().getName()
