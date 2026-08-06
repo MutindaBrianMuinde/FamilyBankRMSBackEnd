@@ -16,10 +16,16 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.Module
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.SubsidiaryConfigImpl;
 import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Models.Subsidiary;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.GLReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.GlReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -30,7 +36,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -42,7 +51,9 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final AuditTrailProvider audit;
     private final PolicyEnforcer policyEnforcer;
+    private final ObjectMapper objectMapper;
     private final ReconMgtService reconMgtService;
+    private final GlReconMgtRepo glReconMgtRepo;
 
     public void create(ModuleRequestDTO moduleRequestDTO) {
         log.info("Creating module type: {}", moduleRequestDTO.getModuleName());
@@ -240,30 +251,117 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
             return List.of();
         }
 
-        return moduleTypeRepo.findAllById(moduleIds).stream()
+        List<ModuleType> moduleTypes = moduleTypeRepo.findAllById(moduleIds).stream()
                 .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
-                .map(moduleType -> new ModuleNameIdDTO(
-                        moduleType.getId(),
-                        moduleType.getModuleName(),
-                        moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getId() : null,
-                        moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getSubsidiaryName() : null,
-                        moduleType.getReconType(),
-                        latestSuccessfulReconDate(moduleType.getId()),
-                        moduleType.getGlMaintenances() == null ? List.of() : moduleType.getGlMaintenances().stream()
-                                .map(gl -> new GlNameIdDTO(gl.getId(), gl.getGlName(), gl.getGlNumber()))
-                                .toList()
-                ))
+                .toList();
+
+        // Batch these instead of one DB round-trip per module (previously findAllWithPermission
+        // did a fetchLatestSuccessRmgtByModule + lazy glReconMgts load per module in the loop below).
+        List<Long> activeModuleIds = moduleTypes.stream().map(ModuleType::getId).toList();
+        Map<Long, ReconMgt> latestReconMgtByModuleId = reconMgtService.fetchLatestSuccessRmgtByModules(activeModuleIds);
+
+        List<Long> reconMgtIds = latestReconMgtByModuleId.values().stream().map(ReconMgt::getId).toList();
+        Map<Long, List<GLReconMgt>> glReconMgtsByReconMgtId = reconMgtIds.isEmpty() ? Map.of()
+                : glReconMgtRepo.findAllByReconMgtIdIn(reconMgtIds).stream()
+                        .collect(Collectors.groupingBy(g -> g.getReconMgt().getId()));
+
+        return moduleTypes.stream()
+                .map(moduleType -> {
+                    ReconMgt latestReconMgt = latestReconMgtByModuleId.get(moduleType.getId());
+                    List<GLReconMgt> glReconMgts = latestReconMgt != null
+                            ? glReconMgtsByReconMgtId.getOrDefault(latestReconMgt.getId(), List.of())
+                            : List.of();
+                    Map<Long, String> analyticsByGlId = glAnalyticsByGlId(glReconMgts);
+
+                    List<GlNameIdDTO> gls = moduleType.getGlMaintenances() == null ? List.of() : moduleType.getGlMaintenances().stream()
+                            .map(gl -> new GlNameIdDTO(gl.getId(), gl.getGlName(), gl.getGlNumber(),
+                                    parseGlAnalytics(analyticsByGlId.get(gl.getId()), gl.getId())))
+                            .toList();
+
+                    return new ModuleNameIdDTO(
+                            moduleType.getId(),
+                            moduleType.getModuleName(),
+                            moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getId() : null,
+                            moduleType.getSubsidiary() != null ? moduleType.getSubsidiary().getSubsidiaryName() : null,
+                            moduleType.getReconType(),
+                            latestReconMgt != null ? latestReconMgt.getReconDate() : null,
+                            gls,
+                            summarizeGlAnalytics(gls)
+                    );
+                })
                 // Latest recon date first
                 .sorted(Comparator.comparing(ModuleNameIdDTO::latestSuccessfulReconDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
-    private Date latestSuccessfulReconDate(Long moduleTypeId) {
-        try {
-            return reconMgtService.fetchLatestSuccessRmgtByModule(moduleTypeId, null).getReconDate();
-        } catch (ResourceNotFoundException e) {
-            return null;
+    private Map<Long, String> glAnalyticsByGlId(List<GLReconMgt> glReconMgts) {
+        Map<Long, String> analyticsByGlId = new HashMap<>();
+        for (GLReconMgt glReconMgt : glReconMgts) {
+            if (glReconMgt.getGlMaintenance() == null) {
+                continue;
+            }
+            analyticsByGlId.putIfAbsent(glReconMgt.getGlMaintenance().getId(), glReconMgt.getAnalytics());
         }
+        return analyticsByGlId;
+    }
+
+    private Map<String, GlAnalyticsValueDTO> parseGlAnalytics(String rawAnalyticsJson, Long glId) {
+        if (rawAnalyticsJson == null) {
+            return Map.of();
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(rawAnalyticsJson);
+        } catch (JsonProcessingException e) {
+            log.warn("Failed to parse GL analytics for glId={}: {}", glId, e.getMessage());
+            return Map.of();
+        }
+
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByStatus = new LinkedHashMap<>();
+        root.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            countByStatus.put(entry.getKey(), value.path("count").asLong(0));
+            amountByStatus.put(entry.getKey(), value.path("amount").isMissingNode() ? BigDecimal.ZERO : value.path("amount").decimalValue());
+        });
+
+        return buildAnalyticsValues(countByStatus, amountByStatus);
+    }
+
+    private Map<String, GlAnalyticsValueDTO> summarizeGlAnalytics(List<GlNameIdDTO> gls) {
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByStatus = new LinkedHashMap<>();
+
+        for (GlNameIdDTO gl : gls) {
+            if (gl.analytics() == null) {
+                continue;
+            }
+            gl.analytics().forEach((status, value) -> {
+                countByStatus.merge(status, value.count(), Long::sum);
+                amountByStatus.merge(status, value.amount(), BigDecimal::add);
+            });
+        }
+
+        return buildAnalyticsValues(countByStatus, amountByStatus);
+    }
+
+    private Map<String, GlAnalyticsValueDTO> buildAnalyticsValues(Map<String, Long> countByStatus, Map<String, BigDecimal> amountByStatus) {
+        long totalCount = countByStatus.getOrDefault("All", 0L);
+
+        Map<String, GlAnalyticsValueDTO> result = new LinkedHashMap<>();
+        countByStatus.forEach((status, count) -> {
+            BigDecimal amount = amountByStatus.getOrDefault(status, BigDecimal.ZERO);
+            result.put(status, new GlAnalyticsValueDTO(count, amount, percentage(count, totalCount)));
+        });
+        return result;
+    }
+
+    private static BigDecimal percentage(long part, long total) {
+        if (total == 0) {
+            return BigDecimal.ZERO;
+        }
+        return BigDecimal.valueOf(part).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
     }
 
     @Override
@@ -290,6 +388,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setHasDestBalance(moduleType.getHasDestBalance());
         dto.setHasBridgeFile(moduleType.getHasBridgeFile());
         dto.setOpenManualMatching(moduleType.getOpenManualMatching());
+        dto.setSkipBalanceCarryForward(moduleType.getSkipBalanceCarryForward());
         dto.setAutoPosting(moduleType.getAutoPosting());
         dto.setPostingFile(moduleType.getPostingFile());
         dto.setByPassNormalMatching(moduleType.getByPassNormalMatching());

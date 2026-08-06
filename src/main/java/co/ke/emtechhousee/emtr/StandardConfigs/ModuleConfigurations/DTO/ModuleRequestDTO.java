@@ -53,5 +53,6 @@ public class ModuleRequestDTO {
     private Long subsidiaryId;
     private Boolean postVarianceCheck;
     private Boolean creditAmortizationEnabled = false;
+    private Boolean skipBalanceCarryForward = false;
 
 }

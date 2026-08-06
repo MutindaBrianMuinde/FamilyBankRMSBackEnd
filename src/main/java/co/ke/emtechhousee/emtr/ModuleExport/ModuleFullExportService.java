@@ -76,7 +76,7 @@ public class ModuleFullExportService {
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
         List<Long> fileConfigIds =  extractIds(tables.get("file_config"));
         tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
-        tables.put("gfr_products_config", selectByModuleType("gfr_products_config", moduleTypeId));
+        tables.put("gfr_products_config", selectByForeignKeyIn("gfr_products_config", "file_config_id", fileConfigIds));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
         List<Long> gfrReconTypeConfigIds = extractIds(tables.get("gfr_recontypes_config"));

@@ -468,6 +468,28 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(()->new ResourceNotFoundException("Unable to find latest success recon management record"));
    }
 }
+
+    /** Latest COMPLETED ReconMgt per module, in one query instead of one round-trip per module. */
+    public Map<Long, ReconMgt> fetchLatestSuccessRmgtByModules(List<Long> moduleTypeIds) {
+        if (moduleTypeIds == null || moduleTypeIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, ReconMgt> latestByModuleId = new HashMap<>();
+        for (ReconMgt reconMgt : reconMgtRepo.findLatestByModuleTypeIdInAndStatus(moduleTypeIds, ReconMgtStatus.COMPLETED)) {
+            if (reconMgt.getModuleType() == null) {
+                continue;
+            }
+            Long moduleId = reconMgt.getModuleType().getId();
+            ReconMgt existing = latestByModuleId.get(moduleId);
+            // Same-date ties (rare, but possible): keep the most recently created run.
+            if (existing == null || reconMgt.getId() > existing.getId()) {
+                latestByModuleId.put(moduleId, reconMgt);
+            }
+        }
+        return latestByModuleId;
+    }
+
     public ReconMgt fetchSecondLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
 
         List<ReconMgt> results;
