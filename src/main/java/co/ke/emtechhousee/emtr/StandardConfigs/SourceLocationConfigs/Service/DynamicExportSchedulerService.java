@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Service;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.models.SchedulerConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SchedulerConfigs.repository.SchedulerConfigRepository;
@@ -132,7 +133,17 @@ public class DynamicExportSchedulerService {
 
                     case SFTP -> {
                         String jobId = UUID.randomUUID().toString();
-                        if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
+
+//
+//                        if (freshSource.getTargetType() == SourceLocation.TargetType.FOLDER) {
+//                            sftpService.processSftpFolderAsync(freshSource, targetDateStr, jobId, true);
+//                        } else {
+//                            sftpService.processSftpFiles(freshSource, targetDate, true, jobId);
+//                        }
+
+                        log.warn("remote path {}",freshSource.getRemotePath());
+                        if (isFolderDownload(freshSource)) {
+
                             sftpService.processSftpFolderAsync(freshSource, targetDateStr, jobId, true);
                         } else {
                             sftpService.processSftpFiles(freshSource, targetDate, true, jobId);
@@ -202,5 +213,14 @@ public class DynamicExportSchedulerService {
         throw new UnsupportedOperationException(
                 "Cron expression cannot be converted to fixed seconds: " + cron
         );
+    }
+
+    private boolean isFolderDownload(SourceLocation sourceLocation) {
+        if (sourceLocation == null || sourceLocation.getRemotePath() == null) return false;
+        String path = sourceLocation.getRemotePath().trim();
+        while (path.endsWith("/") || path.endsWith("\\")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return path.endsWith("}");
     }
 }

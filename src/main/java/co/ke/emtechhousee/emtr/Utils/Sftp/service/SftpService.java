@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +43,7 @@ public class SftpService {
     private final PathResolver pathResolver;
     private final SftpAlertService alertService;
     private final UserRepository userRepository;
+    private static final Pattern TOKEN_PATTERN = Pattern.compile("\\{([^}]+)}");
 
     @Value("${secret.key}")
     private String secretHashKey;
