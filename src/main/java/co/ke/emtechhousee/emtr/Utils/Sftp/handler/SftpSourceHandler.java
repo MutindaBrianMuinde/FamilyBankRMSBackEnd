@@ -124,7 +124,7 @@ public class SftpSourceHandler implements SourceHandler {
 //            if (session != null) session.disconnect();
 //        }
 //    }
-///
+
 /// Brian incase you want to revert to your method just comment this and uncomment above
     @Override
     public void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception {
@@ -217,6 +217,10 @@ public class SftpSourceHandler implements SourceHandler {
         String ext = fileConfig.getFileExtension();
         if (!ext.startsWith(".")) ext = "." + ext;
 
+        if (pathResolver.hasPlaceholders(base)) {
+            String resolvedBase = pathResolver.resolve(base, date, fileConfig);
+            return resolvedBase + ext;
+        }
         Boolean hasDate = fileConfig.getFileHasDate();
         String dateFormat = fileConfig.getFileDateFormat();
 
@@ -585,7 +589,9 @@ public class SftpSourceHandler implements SourceHandler {
         String dateFormat = fileConfig.getFileDateFormat();
 
         String expectedPrefix;
-        if (Boolean.TRUE.equals(hasDate) && dateFormat != null && !dateFormat.isBlank()) {
+        if (pathResolver.hasPlaceholders(base)) {
+            expectedPrefix = pathResolver.resolve(base, date, fileConfig);
+        } else if (Boolean.TRUE.equals(hasDate) && dateFormat != null && !dateFormat.isBlank()) {
             String dateSuffix = new SimpleDateFormat(dateFormat).format(date).toUpperCase(Locale.ENGLISH);
             expectedPrefix = base + dateSuffix;
         } else {
