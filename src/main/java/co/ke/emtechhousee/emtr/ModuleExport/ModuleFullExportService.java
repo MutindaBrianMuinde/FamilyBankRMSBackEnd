@@ -76,10 +76,6 @@ public class ModuleFullExportService {
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
         List<Long> fileConfigIds =  extractIds(tables.get("file_config"));
         tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
-        // Must be scoped to the file_config rows actually exported above (not the whole module by
-        // module_type_id) - otherwise a gfr_products_config row pointing at a file_config that
-        // belongs to some other/stale gl_maintenance gets pulled in with a __ref_file_config_id
-        // that can never resolve on import, since that file_config row was never exported.
         tables.put("gfr_products_config", selectByForeignKeyIn("gfr_products_config", "file_config_id", fileConfigIds));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
