@@ -99,6 +99,7 @@ public class GlBalanceService {
                         existing.setModuleType(incoming.getModuleType());
                         existing.setFileType(incoming.getFileType());
                         existing.setTag(incoming.getTag());
+                        existing.setSettled(incoming.getSettled());
                         glBalanceRepository.save(existing);
                         log.debug("Updated GLBalance id={} glAccount={} session={}",
                                 existing.getId(), existing.getGlAccount(),

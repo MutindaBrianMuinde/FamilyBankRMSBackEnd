@@ -115,6 +115,7 @@ public class KraMapper {
 //                .fileConfig()
 //                .openingBalance()
                 .closingBalance(totalBalance)
+                .settled(Boolean.TRUE)
                 .build();
 
     }

@@ -309,17 +309,19 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
                 kraMapper.toGlBalance(recomputedItax == null ? 0 : recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)
         ));
         if (startDate != null) {
+          Optional< GLBalance> sourcebalance= glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceTypeOptionl(
+                    glMaintenanceId, reconDate, SourceType.SOURCE);
+           if(sourcebalance==null||sourcebalance.isEmpty()||!sourcebalance.get().getSettled()){
+
             BigDecimal totalSourceBalance = sumSourceBalance(glMaintenanceId, startDate, reconDate);
             log.warn("Total SOURCE balance from {} to {} = {}", startDate, reconDate, totalSourceBalance);
-            balancesToSave.add(
-                    kraMapper.toGlBalance(totalSourceBalance.doubleValue(), SourceType.SOURCE, glMaintenance, reconDate)
-            );
-        }
+            var sourcebalanced=   kraMapper.toGlBalance(totalSourceBalance.doubleValue(), SourceType.SOURCE, glMaintenance, reconDate);
+            sourcebalanced.setSettled(Boolean.TRUE);
+            balancesToSave.add(sourcebalanced);
+        }}
 
         glBalanceService.saveGlBalances(balancesToSave);
-//        kraBalanceRepository.save(
-//                kraMapper.toKraBalances(recomputedCustoms,
-//                        recomputedItax, BigDecimal.valueOf(glBalance.getClosingBalance()), targetDate));
+
 
         return kraList;
     }

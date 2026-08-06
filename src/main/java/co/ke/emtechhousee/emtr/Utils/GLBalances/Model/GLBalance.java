@@ -97,6 +97,9 @@ public class GLBalance implements Serializable {
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 
+    @Builder.Default
+    private Boolean settled=Boolean.FALSE;
+
     private String createdBy;
     private String updatedBy;
     private String deletedBy;
