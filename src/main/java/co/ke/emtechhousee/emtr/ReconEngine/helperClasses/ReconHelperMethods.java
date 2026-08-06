@@ -1187,7 +1187,7 @@ public class ReconHelperMethods {
             boolean balancesAreZeroOrNull = (opening == null || opening == 0.0) && (closing == null || closing == 0.0);
             boolean transactionsEmpty = tr == null || tr.isEmpty();
 
-            if (balancesAreZeroOrNull && transactionsEmpty) {
+            if (balancesAreZeroOrNull && transactionsEmpty && !moduleType.getSkipBalanceCarryForward()) {
                 log.info("CORE file for GL={} sourceType={} has empty transactions and zero balances on {}. " +
                         "Fetching previous day closing balance.", glMaintenance.getGlName(), sourceType, reconDate);
 

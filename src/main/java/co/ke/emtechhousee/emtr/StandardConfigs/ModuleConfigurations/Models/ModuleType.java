@@ -80,6 +80,9 @@ public class ModuleType {
     @Column(name = "open_manual_matching")
     private Boolean openManualMatching = false;
 
+    @Column(name = "skip_balance_carry_forward")
+    private Boolean skipBalanceCarryForward = false;
+
     private LocalDate lastRollBackDate;
     private Integer lastRollBackSessionId;
 

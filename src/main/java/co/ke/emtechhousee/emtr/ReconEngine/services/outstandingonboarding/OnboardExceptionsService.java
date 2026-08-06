@@ -563,8 +563,9 @@ public class OnboardExceptionsService {
                         derivedTranType,                                    // 16 tran_type
                         parsedAmount,                                       // 17 tran_amount
                         parsedAmount,                                       // 18 total_amount
-                        source != null ? source.name() : null,              // 19 source
-                        Boolean.FALSE                                       // 20 is_verified   
+                        parsedAmount,                                       // 19 original_amount
+                        source != null ? source.name() : null,              // 20 source
+                        Boolean.FALSE                                       // 21 is_verified
                 };
 
                 batchArgs.add(args);
@@ -657,11 +658,12 @@ public class OnboardExceptionsService {
                     tran_type,
                     tran_amount,
                     total_amount,
+                    original_amount,
                     source,
                     is_verified
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 
@@ -1051,7 +1053,7 @@ public class OnboardExceptionsService {
             tx.setTranId(getString(row.getCell(2)));
 //            tx.setSolId(getString(row.getCell(3)));
             tx.setTranParticular(getString(row.getCell(3)));
-            tx.setTranAmount(amount.abs());
+            tx.setOriginalAmount(amount.abs());
             tx.setTotalAmount(amount.abs());
             tx.setTranType(tranType);
             tx.setSource(source);
