@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Map;
 
 @CrossOrigin
 @RestController
@@ -110,6 +111,36 @@ public class DynamicAnalyticsController {
             errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
             errorResponse.setMessage("Error retrieving analytics: " + e.getMessage());
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+
+    // get module analytics trend over the last N days, ending on `date` (defaults to the
+    // module's latest successful recon date when omitted)
+    @GetMapping("/module-trend")
+    public ResponseEntity<EntityResponse<Map<String, Object>>> getModuleAnalyticsTrend(
+            @RequestParam Long moduleId,
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date date) {
+
+        try {
+            EntityResponse<Map<String, Object>> response =
+                    analyticsService.getModuleAnalyticsTrend(moduleId, days, date);
+
+            return ResponseEntity
+                    .status(response.getStatusCode())
+                    .body(response);
+
+        } catch (Exception e) {
+            log.error("Error getting module analytics trend: {}", e.getMessage(), e);
+
+            EntityResponse<Map<String, Object>> errorResponse = new EntityResponse<>();
+            errorResponse.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Error retrieving module analytics trend: " + e.getMessage());
+
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(errorResponse);
         }
     }
 

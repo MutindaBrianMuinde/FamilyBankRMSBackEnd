@@ -490,6 +490,18 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
         return latestByModuleId;
     }
 
+    /** All COMPLETED ReconMgt runs for a module within a date window (inclusive), any session. */
+    public List<ReconMgt> fetchSuccessRmgtByModuleAndDateRange(Long moduleTypeId, Date startDate, Date endDate) {
+        return reconMgtRepo.findByModuleType_IdAndStatusAndReconDateBetween(moduleTypeId, ReconMgtStatus.COMPLETED, startDate, endDate);
+    }
+
+    public List<GLReconMgt> fetchGlReconMgtsByReconMgtIds(List<Long> reconMgtIds) {
+        if (reconMgtIds == null || reconMgtIds.isEmpty()) {
+            return List.of();
+        }
+        return glReconMgtRepo.findAllByReconMgtIdIn(reconMgtIds);
+    }
+
     public ReconMgt fetchSecondLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
 
         List<ReconMgt> results;

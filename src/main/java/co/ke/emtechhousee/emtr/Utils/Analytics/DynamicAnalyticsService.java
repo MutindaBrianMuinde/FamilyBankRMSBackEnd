@@ -15,10 +15,14 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconT
 import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Repository.ReconStatusRepo;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.GLReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -189,6 +193,156 @@ public class DynamicAnalyticsService {
         row.put("branchCode", branch.getBranchCode());
         row.put("recordCount", countsByBranch.getOrDefault(branchCode, 0L));
         return row;
+    }
+
+    /**
+     * @param anchorDate when provided, used directly as the end of the trend window (e.g. the
+     *                   date currently selected in the dashboard filter); when null, falls back
+     *                   to the module's latest successful (COMPLETED) recon date.
+     */
+    public EntityResponse<Map<String, Object>> getModuleAnalyticsTrend(Long moduleId, int days, Date anchorDate) {
+        EntityResponse<Map<String, Object>> response = new EntityResponse<>();
+
+        try {
+            if (moduleId == null) {
+                throw new ResourceValidationException("moduleId is required");
+            }
+
+            if (days <= 0) {
+                throw new ResourceValidationException("days must be greater than 0");
+            }
+
+            SimpleDateFormat dateKeyFmt = new SimpleDateFormat("yyyy-MM-dd");
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("moduleId", moduleId);
+            payload.put("days", days);
+
+            Date endDate = anchorDate;
+            if (endDate == null) {
+                try {
+                    endDate = reconMgtService.fetchLatestSuccessRmgtByModule(moduleId, null).getReconDate();
+                } catch (ResourceNotFoundException e) {
+                    payload.put("latestReconDate", null);
+                    payload.put("trend", List.of());
+
+                    response.setStatusCode(HttpStatus.OK.value());
+                    response.setEntity(payload);
+                    response.setMessage("No successful reconciliation found for this module");
+
+                    return response;
+                }
+            }
+
+            Calendar startCal = Calendar.getInstance();
+            startCal.setTime(endDate);
+            startCal.add(Calendar.DATE, -(days - 1));
+            Date startDate = startCal.getTime();
+
+            List<ReconMgt> reconMgtRows = reconMgtService.fetchSuccessRmgtByModuleAndDateRange(
+                    moduleId, startDate, endDate);
+
+            // A module with sessions can have more than one COMPLETED run on the same date.
+            // Group by date so they get merged into a single day's figures.
+            Map<String, List<ReconMgt>> reconMgtsByDateKey = reconMgtRows.stream()
+                    .collect(Collectors.groupingBy(r -> dateKeyFmt.format(r.getReconDate())));
+
+            List<Long> reconMgtIds = reconMgtRows.stream()
+                    .map(ReconMgt::getId)
+                    .toList();
+
+            Map<Long, List<GLReconMgt>> glReconMgtsByReconMgtId = reconMgtService
+                    .fetchGlReconMgtsByReconMgtIds(reconMgtIds)
+                    .stream()
+                    .collect(Collectors.groupingBy(g -> g.getReconMgt().getId()));
+
+            List<Map<String, Object>> trend = new ArrayList<>();
+
+            Calendar iterCal = Calendar.getInstance();
+            iterCal.setTime(startDate);
+
+            for (int i = 0; i < days; i++) {
+                String dateKey = dateKeyFmt.format(iterCal.getTime());
+
+                List<GLReconMgt> dayGlReconMgts = reconMgtsByDateKey
+                        .getOrDefault(dateKey, List.of())
+                        .stream()
+                        .flatMap(r -> glReconMgtsByReconMgtId
+                                .getOrDefault(r.getId(), List.of())
+                                .stream())
+                        .toList();
+
+                Map<String, Object> dayEntry = new LinkedHashMap<>();
+                dayEntry.put("date", dateKey);
+                dayEntry.put("analyticsSummary", summarizeGlAnalyticsForTrend(dayGlReconMgts));
+
+                trend.add(dayEntry);
+
+                iterCal.add(Calendar.DATE, 1);
+            }
+
+            payload.put("latestReconDate", dateKeyFmt.format(endDate));
+            payload.put("trend", trend);
+
+            response.setStatusCode(HttpStatus.OK.value());
+            response.setEntity(payload);
+            response.setMessage("Module analytics trend retrieved successfully");
+
+        } catch (ResourceValidationException e) {
+            response.setStatusCode(HttpStatus.BAD_REQUEST.value());
+            response.setMessage(e.getMessage());
+
+        } catch (Exception e) {
+            log.error("Error getting module analytics trend: {}", e.getMessage(), e);
+
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            response.setMessage("Error: " + e.getMessage());
+        }
+
+        return response;
+    }
+
+    private Map<String, Object> summarizeGlAnalyticsForTrend(List<GLReconMgt> glReconMgts) {
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByStatus = new LinkedHashMap<>();
+
+        for (GLReconMgt glReconMgt : glReconMgts) {
+            String rawAnalytics = glReconMgt.getAnalytics();
+            if (rawAnalytics == null) {
+                continue;
+            }
+            JsonNode root;
+            try {
+                root = objectMapper.readTree(rawAnalytics);
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to parse GL analytics for reconMgtId={}: {}",
+                        glReconMgt.getReconMgt() != null ? glReconMgt.getReconMgt().getId() : null, e.getMessage());
+                continue;
+            }
+            root.fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                long count = value.path("count").asLong(0);
+                BigDecimal amount = value.path("amount").isMissingNode() ? BigDecimal.ZERO : value.path("amount").decimalValue();
+                countByStatus.merge(entry.getKey(), count, Long::sum);
+                amountByStatus.merge(entry.getKey(), amount, BigDecimal::add);
+            });
+        }
+
+        long totalCount = countByStatus.getOrDefault("All", 0L);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        countByStatus.forEach((status, count) -> {
+            BigDecimal amount = amountByStatus.getOrDefault(status, BigDecimal.ZERO);
+            BigDecimal percentage = totalCount == 0 ? BigDecimal.ZERO
+                    : BigDecimal.valueOf(count).multiply(BigDecimal.valueOf(100))
+                            .divide(BigDecimal.valueOf(totalCount), 2, RoundingMode.HALF_UP);
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count", count);
+            info.put("amount", amount);
+            info.put("countPercentage", percentage);
+            result.put(status, info);
+        });
+        return result;
     }
 
     public EntityResponse getAnalyticsSummary(Date date, Long moduleId,
