@@ -44,14 +44,7 @@ public class DynamicAnalyticsController {
                 .orElse(false);
     }
 
-    // ── Summary ───────────────────────────────────────────────────────────
 
-    /**
-     * Summary endpoint.
-     * - moduleId (optional): if omitted → aggregate totals across ALL modules.
-     * - glMaintenanceId (optional): if provided → per-GL breakdown (overrides moduleId aggregation).
-     * - sessionId (optional): if provided → filter by that module session; otherwise all sessions.
-     */
     @GetMapping("/branch/counts")
     public ResponseEntity<?> getBranchRecordCounts(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
@@ -115,8 +108,9 @@ public class DynamicAnalyticsController {
     }
 
 
-    // get module analytics trend over the last N days, ending on `date` (defaults to the
-    // module's latest successful recon date when omitted)
+    /**
+     * get module analytics trend over the last N days
+     * */
     @GetMapping("/module-trend")
     public ResponseEntity<EntityResponse<Map<String, Object>>> getModuleAnalyticsTrend(
             @RequestParam Long moduleId,
@@ -144,16 +138,10 @@ public class DynamicAnalyticsController {
         }
     }
 
-    // ── Transactions by status ────────────────────────────────────────────
-    // For FLOAT modules the "status" maps to reconStatus in float_core_record.
-    // The source param determines CORE vs THIRDPARTY; if absent → core by default.
-
-    /**
-     * Transactions by status.
-     * - moduleId (optional): if omitted → all modules combined.
-     * - glMaintenanceId (optional): if provided → filter to that specific GL only.
-     * - sessionId (optional): if provided → filter by session.
-     */
+    /** ── Transactions by status ────────────────────────────────────────────
+     * For FLOAT modules the "status" maps to reconStatus in float_core_record.
+     * The source param determines CORE vs THIRDPARTY; if absent → core by default.
+     **/
     @GetMapping("/branch/transactions")
     public ResponseEntity<?> getBranchTransactionsByStatus(
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
@@ -203,14 +191,9 @@ public class DynamicAnalyticsController {
         }
     }
 
-    // ── Transactions by source ────────────────────────────────────────────
-    // FLOAT: SOURCE → core records only, DESTINATION → TP records only.
 
     /**
      * Transactions by status and source.
-     * - moduleId (optional): if omitted → all modules.
-     * - glMaintenanceId (optional): if provided → only that GL.
-     * - sessionId (optional): if provided → filter by session.
      */
     @GetMapping("/branch/transactions/by-source")
     public ResponseEntity<?> getBranchTransactionsByStatusAndSource(
@@ -261,14 +244,9 @@ public class DynamicAnalyticsController {
         }
     }
 
-    // ── Excel download ────────────────────────────────────────────────────
-    // For FLOAT: generates a 3-sheet workbook (All summary + CORE + THIRDPARTY).
 
     /**
      * Excel download.
-     * - moduleId (optional): if omitted → all modules.
-     * - glMaintenanceId (optional): if provided → only that GL.
-     * - sessionId (optional): if provided → filter by session.
      */
     @GetMapping("/download/excel")
     public ResponseEntity<?> downloadExcelReport(
@@ -301,15 +279,8 @@ public class DynamicAnalyticsController {
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
-
-    // ── Search transactions ───────────────────────────────────────────────
-    // FLOAT: source drives which table, falls back to both when null.
-
     /**
      * Search transactions.
-     * - moduleId (optional): if omitted → all modules combined.
-     * - glMaintenanceId (optional): if provided → only that GL.
-     * - sessionId (optional): if provided → filter by session.
      */
     @GetMapping("/branch/transactions/search")
     public ResponseEntity<EntityResponse<?>> searchBranchTransactions(

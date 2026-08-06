@@ -196,9 +196,7 @@ public class DynamicAnalyticsService {
     }
 
     /**
-     * @param anchorDate when provided, used directly as the end of the trend window (e.g. the
-     *                   date currently selected in the dashboard filter); when null, falls back
-     *                   to the module's latest successful (COMPLETED) recon date.
+     * @param anchorDate when provided, used directly as the end of the trend window
      */
     public EntityResponse<Map<String, Object>> getModuleAnalyticsTrend(Long moduleId, int days, Date anchorDate) {
         EntityResponse<Map<String, Object>> response = new EntityResponse<>();
@@ -350,17 +348,6 @@ public class DynamicAnalyticsService {
         return getAnalyticsSummary(date, null, moduleId, glMaintenanceId, sessionId);
     }
 
-    /**
-     * @param endDate when non-null and different from date, treats [date, endDate] as a range
-     *                and computes each GL's summary with a single live range query per status
-     *                (gated to ReconType.supportsDateRange() modules — same restriction as range
-     *                reconciliation itself, see RangeHandler). Deliberately does NOT compute this
-     *                by running the single-date summary once per day and summing the results:
-     *                a record that's still outstanding across several days (e.g. Pending) would
-     *                get counted once per day it appeared instead of once overall — the cached
-     *                GLReconMgt.analytics snapshot has exactly this problem, which is also why
-     *                the cache is skipped entirely for a range (see calculateSummary).
-     */
     public EntityResponse getAnalyticsSummary(Date date, Date endDate, Long moduleId,
                                               Long glMaintenanceId, Long sessionId) {
         EntityResponse response = new EntityResponse();
