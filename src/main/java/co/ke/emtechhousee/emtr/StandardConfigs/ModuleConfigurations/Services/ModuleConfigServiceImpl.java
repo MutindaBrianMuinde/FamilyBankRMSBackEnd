@@ -1,8 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.dto.ModuleResponse;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
@@ -36,12 +37,15 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final ModuleSessionRepository moduleSessionRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
-    private final AuditTrailProvider audit;
+    private final AuditEventService auditEvent;
 
     public void create(ModuleRequestDTO moduleRequestDTO) {
         log.info("Creating module type: {}", moduleRequestDTO.getModuleName());
 
         if (moduleTypeRepo.findByModuleName(moduleRequestDTO.getModuleName()).isPresent()) {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "MODULE_CREATION",
+                    String.format("Module creation failed: name '%s' already exists", moduleRequestDTO.getModuleName()),
+                    "Module", null, moduleRequestDTO.getModuleName(), (Map<String,Object>) null);
             throw new DuplicateKeyException(
                     "Module name '" + moduleRequestDTO.getModuleName() + "' already exists");
         }
@@ -69,10 +73,20 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         moduleType.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         ModuleType saved = moduleTypeRepo.save(moduleType);
 
-        audit.log("MODULE_TYPE_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, String.format("Created module '%s' with %d sessions under subsidiary ID %s",
-                saved.getModuleName(),
-                saved.getSessions() != null ? saved.getSessions().size() : 0,
-                moduleRequestDTO.getSubsidiaryId()));
+        // CREATE: full entity snapshot in metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "MODULE_CREATED",
+                String.format("Module '%s' created", saved.getModuleName()),
+                "Module", "module_" + saved.getId(), saved.getModuleName(), Map.of(
+                        "moduleId", saved.getId(),
+                        "moduleName", saved.getModuleName(),
+                        "reconType", saved.getReconType() != null ? saved.getReconType().name() : "",
+                        "processType", saved.getProcessType() != null ? saved.getProcessType().name() : "",
+                        "hasSessions", saved.getHasSessions(),
+                        "sessionCount", saved.getSessions() != null ? saved.getSessions().size() : 0,
+                        "subsidiaryId", moduleRequestDTO.getSubsidiaryId(),
+                        "status", saved.getStatus(),
+                        "createdBy", saved.getCreatedBy() != null ? saved.getCreatedBy() : ""
+                ));
 
         log.info("Module type '{}' created successfully", moduleRequestDTO.getModuleName());
     }
@@ -80,12 +94,21 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     @Override
     public Map<String, String> update(Long id, ModuleRequestDTO moduleRequestDTO) {
 
-        ModuleType existing = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+        ModuleType existing = moduleTypeRepo.findById(id).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "MODULE_UPDATE",
+                    String.format("Module update failed: module with id %s not found", id),
+                    "Module", "module_" + id, null, (Map<String,Object>) null);
+            return new ResourceNotFoundException("Module type not found");
+        });
 
-        String oldName = existing.getModuleName();
-        Boolean oldHasSessions = existing.getHasSessions();
-        ReconType oldReconType = existing.getReconType();
-        ModuleType.ProcessType oldProcessType = existing.getProcessType();
+        // Capture BEFORE state
+        ModuleType before = new ModuleType();
+        before.setId(existing.getId());
+        before.setModuleName(existing.getModuleName());
+        before.setHasSessions(existing.getHasSessions());
+        before.setReconType(existing.getReconType());
+        before.setProcessType(existing.getProcessType());
+        before.setStatus(existing.getStatus());
 
         BeanUtils.copyProperties(moduleRequestDTO, existing, "id", "createdBy", "createdAt", "updatedAt", "sessions");
 
@@ -121,21 +144,20 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
 
         ModuleType saved = moduleTypeRepo.save(existing);
 
-        Map<String, Object> changes = new LinkedHashMap<>();
+        // Capture AFTER state
+        ModuleType after = new ModuleType();
+        after.setId(saved.getId());
+        after.setModuleName(saved.getModuleName());
+        after.setHasSessions(saved.getHasSessions());
+        after.setReconType(saved.getReconType());
+        after.setProcessType(saved.getProcessType());
+        after.setStatus(saved.getStatus());
 
-        if (!Objects.equals(oldName, saved.getModuleName()))
-            changes.put("moduleName", Map.of("from", oldName, "to", saved.getModuleName()));
-
-        if (!Objects.equals(oldHasSessions, saved.getHasSessions()))
-            changes.put("hasSessions", Map.of("from", oldHasSessions, "to", saved.getHasSessions()));
-
-        if (!Objects.equals(oldReconType, saved.getReconType()))
-            changes.put("reconType", Map.of("from", oldReconType, "to", saved.getReconType()));
-
-        if (!Objects.equals(oldProcessType, saved.getProcessType()))
-            changes.put("processType", Map.of("from", oldProcessType, "to", saved.getProcessType()));
-
-        audit.log("MODULE_TYPE_CONFIGURATION", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes, "Updated module configuration", saved.getUpdatedBy());
+        // UPDATE: before/after overload
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "MODULE_MODIFIED",
+                String.format("Module '%s' updated", saved.getModuleName()),
+                "Module", "module_" + saved.getId(), saved.getModuleName(),
+                before, after, (Map<String,Object>) null);
 
         return Map.of("message", "Module type updated successfully");
     }
@@ -185,26 +207,50 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
     @Override
     public Map<String, String> softDelete(Long id) {
 
-        ModuleType m = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+        ModuleType m = moduleTypeRepo.findById(id).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "MODULE_DELETION",
+                    String.format("Module deletion failed: module with id %s not found", id),
+                    "Module", "module_" + id, null, (Map<String,Object>) null);
+            return new ResourceNotFoundException("Module type not found");
+        });
 
-        String oldStatus = String.valueOf(m.getStatus());
+        // DELETE: capture full state before deletion for rollback
+        Map<String, Object> deletedState = new HashMap<>();
+        deletedState.put("moduleId", m.getId());
+        deletedState.put("moduleName", m.getModuleName());
+        deletedState.put("reconType", m.getReconType() != null ? m.getReconType().name() : "");
+        deletedState.put("processType", m.getProcessType() != null ? m.getProcessType().name() : "");
+        deletedState.put("hasSessions", m.getHasSessions());
+        deletedState.put("statusBeforeDelete", m.getStatus());
+
+        String moduleName = m.getModuleName();
         m.setStatus(false);
         m.setUpdatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         m.setDeletedBy(subsidiaryConfigImpl.getFullNameOrEmail());
 
         moduleTypeRepo.save(m);
 
-        Map<String, Object> changes = new LinkedHashMap<>();
-        changes.put("status", Map.of("from", oldStatus, "to", "false"));
-
-        audit.log("MODULE_CONFIGURATION", AuditEventType.DELETE, AuditEventStatus.SUCCESS, changes, "Soft deleted module type: " + m.getModuleName(), m.getDeletedBy());
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "MODULE_DELETED",
+                String.format("Module '%s' deleted (soft)", moduleName),
+                "Module", "module_" + id, moduleName, deletedState);
 
         return Map.of("message", "Module type deactivated successfully");
     }
 
     @Override
     public ModuleTypeResponseDTO findById(Long id) {
-        ModuleType moduleType = moduleTypeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Module type not found"));
+        ModuleType moduleType = moduleTypeRepo.findById(id).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "MODULE_VIEW",
+                    String.format("Module view failed: module with id %s not found", id),
+                    "Module", "module_" + id, null, (Map<String,Object>) null);
+            return new ResourceNotFoundException("Module type not found");
+        });
+        
+        // VIEW (single): null metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "MODULE_VIEWED",
+                String.format("Module '%s' viewed", moduleType.getModuleName()),
+                "Module", "module_" + id, moduleType.getModuleName(), (Map<String,Object>) null);
+        
         return mapToDto(moduleType);
     }
 
@@ -219,6 +265,11 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         if (pagedData.isEmpty()) {
             throw new ResourceNotFoundException("No modules found");
         }
+
+        // VIEW (list): null resourceId and metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "MODULE_VIEWED",
+                String.format("Modules list viewed: %d records", pagedData.getTotalElements()),
+                "Module", null, null, (Map<String,Object>) null);
 
         return pagedData.map(this::mapToDto);
     }
