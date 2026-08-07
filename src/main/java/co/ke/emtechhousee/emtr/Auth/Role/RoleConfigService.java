@@ -1,8 +1,9 @@
 package co.ke.emtechhousee.emtr.Auth.Role;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RoleResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.Role.RolesResponse;
@@ -11,7 +12,6 @@ import co.ke.emtechhousee.emtr.Auth.Data.Role.RoleData;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.CountService;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 import co.ke.emtechhousee.emtr.Auth.Role.enums.AccessRight;
-import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.responses.CountResponse;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
@@ -40,14 +40,12 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RoleConfigService {
     private final RoleConfigRepository roleConfigRepository;
-    private final AuditTrailProvider audit;
+    private final AuditEventService auditEvent;
     private final PolicyRoleRepository policyRoleRepository;
     private final PoliciesRepository policiesRepository;
     private final DraftsService draftsService;
@@ -65,12 +63,14 @@ public class RoleConfigService {
         AuthEntityResponse response;
 
         if (roleConfigRepository.findByName(name).isPresent()) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_CREATED",
+                    String.format("Role creation failed — role with name '%s' already exists", name),
+                    "Role", null, name, (Map<String,Object>) null);
             throw new RuntimeException("Role with name: " + name + " already exists");
         }
 
         RoleConfig roleConfig = new RoleConfig();
         roleConfig.setName(name);
-//        roleConfig.setAccessRights(accessRights);
         roleConfig.setRoleDescription(description);
         roleConfig.setStatus(1);
         roleConfig.setApprovalStatus(ApprovalStatus.APPROVED);
@@ -79,7 +79,16 @@ public class RoleConfigService {
         createPolicyRoles(policyIds, roleConfig);
         response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
         log.info("Role created successfully");
-        audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
+        
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_CREATED",
+                String.format("Role '%s' seeded and auto-approved — %d policies assigned", name, policyIds != null ? policyIds.size() : 0),
+                "Role", "role_" + roleConfig.getId(), roleConfig.getName(), Map.of(
+                        "roleId", roleConfig.getId(),
+                        "name", roleConfig.getName(),
+                        "description", description != null ? description : "",
+                        "status", "Active",
+                        "policyCount", policyIds != null ? policyIds.size() : 0
+                ));
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
         return response;
     }
@@ -88,12 +97,14 @@ public class RoleConfigService {
         AuthEntityResponse response;
 
         if (roleConfigRepository.findByName(name).isPresent()) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_CREATED",
+                    String.format("Role creation failed — role with name '%s' already exists", name),
+                    "Role", null, name, (Map<String,Object>) null);
             throw new RuntimeException("Role with name: " + name + " already exists");
         }
 
         RoleConfig roleConfig = new RoleConfig();
         roleConfig.setName(name);
-//        roleConfig.setAccessRights(accessRights);
         roleConfig.setRoleDescription(description);
         roleConfig.setStatus(0);
         roleConfig.setApprovalStatus(ApprovalStatus.PENDING_ONBOARDING_APPROVAL);
@@ -102,7 +113,17 @@ public class RoleConfigService {
         createPolicyRoles(policyIds, roleConfig);
         response = AuthEntityResponse.builder().statusCode(HttpStatus.CREATED.value()).message("Role created successfully !").build();
         log.info("Role created successfully");
-        audit.log("ROLE", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating role: ", roleConfig.getName());
+        
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_CREATED",
+                String.format("Role '%s' created and submitted for approval", name),
+                "Role", "role_" + roleConfig.getId(), roleConfig.getName(), Map.of(
+                        "roleId", roleConfig.getId(),
+                        "name", roleConfig.getName(),
+                        "description", description != null ? description : "",
+                        "status", roleConfig.getStatus(),
+                        "approvalStatus", roleConfig.getApprovalStatus().name(),
+                        "policyCount", policyIds != null ? policyIds.size() : 0
+                ));
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
 
         CheckerRequest req = new CheckerRequest();
@@ -126,48 +147,64 @@ public class RoleConfigService {
     @Transactional
     public AuthEntityResponse updateRole(@NonNull Long id, @NonNull String name, @NonNull Set<Long> policyIds, @NonNull String description) {
         AtomicReference<AuthEntityResponse> res = new AtomicReference<>();
-        var roleEntity=roleConfigRepository.findById(id);
-       roleEntity.ifPresentOrElse(role -> {
+        var roleEntity = roleConfigRepository.findById(id);
+        roleEntity.ifPresentOrElse(role -> {
             AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(role);
 
             if (roleConfig.get().getStatus().compareTo(1) == 0) {
+                // Capture BEFORE state (original object)
+                RoleConfig before = new RoleConfig();
+                before.setId(roleConfig.get().getId());
+                before.setName(roleConfig.get().getName());
+                before.setRoleDescription(roleConfig.get().getRoleDescription());
+                before.setStatus(roleConfig.get().getStatus());
+                before.setApprovalStatus(roleConfig.get().getApprovalStatus());
+                
+                // Create AFTER state with changes
+                RoleConfig draftSnapshot = new RoleConfig();
+                draftSnapshot.setId(roleConfig.get().getId());
+                draftSnapshot.setName(name);
+                draftSnapshot.setRoleDescription(description);
+                draftSnapshot.setStatus(roleConfig.get().getStatus());
+                draftSnapshot.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
+                
+                // Apply changes to actual entity
                 roleConfig.get().setName(name);
                 roleConfig.get().setRoleDescription(description);
-//                roleConfig.get().setAccessRights(accessRights);
-
-                roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
-                log.info("Role updated successfully");
                 roleConfig.get().setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
-                draftsService.createDraft(id, UpdateRecordsType.ROLE, roleConfig.get());
-//                roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
+                roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
+                
+                var draft = draftsService.createDraft(id, UpdateRecordsType.ROLE, draftSnapshot);
                 log.info("Role updated successfully");
 
-                audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, Map.of("updatedBy", getCurrentUser()), "Updating role: ", roleConfig.get().getName());
+                // Meta is for workflow context only — NOT field changes
+                Map<String, Object> meta = new HashMap<>();
+                meta.put("draftId", draft.getId());
+                meta.put("approvalAction", "UPDATE_SUBMITTED");
+                meta.put("requiresApproval", true);
+
+                // Log with before, after, meta — auto-diff computes field changes
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_MODIFIED",
+                        String.format("Role '%s' updated and submitted for approval", roleConfig.get().getName()),
+                        "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(),
+                        before, draftSnapshot, meta);
+                        
                 updatePolicyRoles(policyIds, role);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role updated successfully").build());
             } else {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_MODIFIED",
+                        String.format("Role '%s' update failed — role is not active", roleConfig.get().getName()),
+                        "Role", "role_" + id, roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s is not active", id)).build());
                 log.warn("Role with the id {} is not active", id);
-                audit.log("USER ACCOUNTS", AuditEventType.UPDATE, AuditEventStatus.FAILED, Map.of("updatingBy", getCurrentUser()), "Attempting to update an inactive role");
             }
         }, () -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_MODIFIED",
+                    String.format("Role update failed — role with id %s not found", id),
+                    "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
-//        CheckerRequest req = new CheckerRequest();
-//        req.setChannel(NotificationChannel.BOTH);
-//        req.setPermissionName("APPROVE_ROLE");
-//        req.setEntityId(roleEntity.getId().toString());
-//        req.setEntityType(EntityType.ROLE);
-//        req.setInitiatedBy(roleConfig.getMaker());
-//
-//        req.setMakerName(roleConfig.getMaker());
-//        req.setActionType(ActionTypes.APPROVE_ROLE.toString());
-//        req.setEntityName(roleConfig.getName());
-//        req.setDescription("Role Onboarding approval for " + roleConfig.getName());
-//        req.setSubmittedAt(LocalDateTime.now().toString());
-//        req.setAppLink("/admin/roles/view/" + roleConfig.getId());
-//        notificationService.notifyChecker(req);
         return res.get();
     }
 
@@ -178,23 +215,39 @@ public class RoleConfigService {
             AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(role);
 
             if (roleConfig.get().getStatus().compareTo(1) != 0) {
-                Integer initialStatus = roleConfig.get().getStatus();
+                // Capture before state
+                RoleConfig before = new RoleConfig();
+                before.setId(roleConfig.get().getId());
+                before.setName(roleConfig.get().getName());
+                before.setStatus(roleConfig.get().getStatus());
+                
+                // Apply change
                 roleConfig.get().setStatus(1);
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
 
-                Map<String, Object> changes = Map.of(
-                        "status", Map.of("from", initialStatus, "to", roleConfig.get().getStatus())
-                );
+                // Capture after state
+                RoleConfig after = new RoleConfig();
+                after.setId(roleConfig.get().getId());
+                after.setName(roleConfig.get().getName());
+                after.setStatus(roleConfig.get().getStatus());
 
-                audit.log("ROLES", AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, changes, "Activating an inactive role: ", roleConfig.get().getName());
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_ACTIVATED",
+                        String.format("Role '%s' activated", roleConfig.get().getName()),
+                        "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(),
+                        before, after, (Map<String,Object>) null);
                 log.info("Role activated successfully");
 
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role activated successfully").build());
             } else {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_ACTIVATED",
+                        String.format("Role '%s' activation failed — role is already active", roleConfig.get().getName()),
+                        "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Selected role is active").build());
-                audit.log("ROLES", AuditEventType.UPDATE, AuditEventStatus.FAILED, Map.of("currentStatus", roleConfig.get().getStatus()), "Attempting to reactivate an active role");
             }
         }, () -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_ACTIVATED",
+                    String.format("Role activation failed — role with id %s not found", id),
+                    "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
 
@@ -208,18 +261,40 @@ public class RoleConfigService {
             AtomicReference<RoleConfig> roleConfig = new AtomicReference<>(role);
 
             if (roleConfig.get().getStatus().compareTo(1) == 0) {
+                // Capture before state
+                RoleConfig before = new RoleConfig();
+                before.setId(roleConfig.get().getId());
+                before.setName(roleConfig.get().getName());
+                before.setStatus(roleConfig.get().getStatus());
+                
+                // Apply change
                 roleConfig.get().setStatus(0);
                 roleConfig.set(this.roleConfigRepository.save(roleConfig.get()));
-                log.info("Role activated successfully");
-                audit.log("ROLES", AuditEventType.DEACTIVATE, AuditEventStatus.SUCCESS, Map.of("currentStatus", roleConfig.get().getStatus()), "Deactivating role: ", roleConfig.get().getName());
+                log.info("Role deactivated successfully");
+                
+                // Capture after state
+                RoleConfig after = new RoleConfig();
+                after.setId(roleConfig.get().getId());
+                after.setName(roleConfig.get().getName());
+                after.setStatus(roleConfig.get().getStatus());
+
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_DEACTIVATED",
+                        String.format("Role '%s' deactivated", roleConfig.get().getName()),
+                        "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(),
+                        before, after, (Map<String,Object>) null);
 
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role deactivated successfully").build());
             } else {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_DEACTIVATED",
+                        String.format("Role '%s' deactivation failed — role is already inactive", roleConfig.get().getName()),
+                        "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Selected role is already inactive").build());
                 log.warn("Selected role is already inactive");
-                audit.log("ROLES", AuditEventType.DEACTIVATE, AuditEventStatus.FAILED, null, "Attempting to deactivate an already inactive role");
             }
         }, () -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_DEACTIVATED",
+                    String.format("Role deactivation failed — role with id %s not found", id),
+                    "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
@@ -245,7 +320,9 @@ public class RoleConfigService {
                     return roleData;
                 });
 
-        audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing roles");
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_VIEWED",
+                String.format("Roles list viewed — %d records", rolesData.getTotalElements()),
+                "Role", null, null, (Map<String,Object>) null);
 
         return RolesResponse.builder()
                 .status(HttpStatus.OK.value())
@@ -269,19 +346,17 @@ public class RoleConfigService {
                     .build();
 
             List<PolicyConfiGRequestDTO> policies = new ArrayList<>();
-
-//            if (roleConfig.() != null && !roleConfig.getAccessRights().isEmpty()) {
-//                roleConfig.getAccessRights().forEach(s -> {
-//                    accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-//                });
             policies = getPolicyRoles(roleConfig);
-//            }
 
             roleData.setPolicyDetails(policies);
-            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing role by id ", String.valueOf(id));
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_VIEWED",
+                    String.format("Role '%s' viewed", roleConfig.getName()),
+                    "Role", "role_" + id, roleConfig.getName(), (Map<String,Object>) null);
             roleResponse.set(RoleResponse.builder().status(HttpStatus.OK.value()).message("Role Found").role(roleData).build());
         }, () -> {
-            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.FAILED, null, "Attempting to view role with invalid id: ", String.valueOf(id));
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_VIEWED",
+                    String.format("Role view failed — role with id %s not found", id),
+                    "Role", "role_" + id, null, (Map<String,Object>) null);
             log.warn("Role with the id {} not found", id);
         });
 
@@ -291,21 +366,18 @@ public class RoleConfigService {
     public RolesResponse getRolesByStatus(@NonNull Integer status, Pageable pageable) {
 
         Page<RoleData> rolesData = this.roleConfigRepository.findByStatus(status, pageable)
-//                .stream()
                 .map(this::roleDataMapper);
-//                .collect(Collectors.toList());
 
         if (rolesData.isEmpty()) {
-            audit.log("ROLES", AuditEventType.READ, AuditEventStatus.FAILED, null,
-                    "Attempting to view roles with status: ", String.valueOf(status));
             return RolesResponse.builder()
                     .status(HttpStatus.NOT_FOUND.value())
                     .message("No Roles Found")
                     .build();
         }
 
-        audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null,
-                "Viewing roles by status ", String.valueOf(status));
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_VIEWED",
+                String.format("Roles by status %s viewed — %d records", status == 1 ? "Active" : "Inactive", rolesData.getTotalElements()),
+                "Role", null, null, (Map<String,Object>) null);
 
         return RolesResponse.builder()
                 .status(HttpStatus.OK.value())
