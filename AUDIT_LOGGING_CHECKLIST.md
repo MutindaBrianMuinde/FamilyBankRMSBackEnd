@@ -162,7 +162,7 @@ auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, 
 2. **Leave commented code untouched** - Don't remove or modify existing comments
 3. **Always compile after changes** - Run `./gradlew compileJava` to verify
 4. **Audit ALL operations** - Creates, updates, deletes, views (single and list), failures
-
+5.  **Replace old auditTrail** implementations with our new audit events 
 ---
 
 ## AuditEventService Method Signatures

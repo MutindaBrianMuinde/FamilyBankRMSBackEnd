@@ -1,8 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Service;
 
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.DTOs.CurrencyRequest;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Models.Currency;
 import co.ke.emtechhousee.emtr.StandardConfigs.CurrencyConfigs.Repository.CurrencyRepository;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Map;
 
 @Service
@@ -26,14 +28,16 @@ public class CurrencyService {
 
     private final CurrencyRepository currencyRepository;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
-    private final AuditTrailProvider audit;
+    private final AuditEventService auditEvent;
 
     @Transactional
     public void createCurrency(CurrencyRequest request) throws DuplicateKeyException {
         log.info("Creating currency: {}", request.getCurrencyName());
 
         if (currencyRepository.existsByCurrencyName(request.getCurrencyName()) || currencyRepository.existsByCurrencyCode(request.getCurrencyCode())) {
-            audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.FAILED, null, String.format("Failed to create currency: Name '%s' already exists", request.getCurrencyName()));
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_CREATION",
+                    String.format("Currency creation failed: name '%s' or code '%s' already exists", request.getCurrencyName(), request.getCurrencyCode()),
+                    "Currency", null, request.getCurrencyName(), (Map<String,Object>) null);
             throw new DuplicateKeyException( "Currency already exists");
         }
         Currency currency = new Currency()
@@ -41,7 +45,17 @@ public class CurrencyService {
         BeanUtils.copyProperties(request, currency);
         currency.setCreatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         Currency saved = currencyRepository.save(currency);
-        audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, String.format("Created currency '%s'", saved.getCurrencyName()));
+        
+        // CREATE: full entity snapshot in metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "CURRENCY_CREATED",
+                String.format("Currency '%s' created", saved.getCurrencyName()),
+                "Currency", "currency_" + saved.getId(), saved.getCurrencyName(), Map.of(
+                        "currencyId", saved.getId(),
+                        "currencyName", saved.getCurrencyName(),
+                        "currencyCode", saved.getCurrencyCode() != null ? saved.getCurrencyCode() : "",
+                        "status", saved.getStatus(),
+                        "createdBy", saved.getCreatedBy() != null ? saved.getCreatedBy() : ""
+                ));
     }
 
     @Transactional
@@ -49,14 +63,25 @@ public class CurrencyService {
         log.info("Updating currency with id: {}", id);
 
         Currency currency = currencyRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_MODIFIED",
+                            String.format("Currency update failed: currency with id %s not found", id),
+                            "Currency", "currency_" + id, null, (Map<String,Object>) null);
+                    return new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND");
+                });
 
-        String oldName = currency.getCurrencyName();
-        String oldCode = currency.getCurrencyCode();
+        // Capture BEFORE state
+        Currency before = new Currency();
+        before.setId(currency.getId());
+        before.setCurrencyName(currency.getCurrencyName());
+        before.setCurrencyCode(currency.getCurrencyCode());
+        before.setStatus(currency.getStatus());
 
         if (!currency.getCurrencyName().equals(request.getCurrencyName()) &&
                 currencyRepository.existsByCurrencyName(request.getCurrencyName())) {
-            audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.FAILED, null, String.format("Failed to update currency '%s': New name '%s' already exists", oldName, request.getCurrencyName()));
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_MODIFICATION",
+                    String.format("Currency update failed: name '%s' already exists", request.getCurrencyName()),
+                    "Currency", "currency_" + id, currency.getCurrencyName(), (Map<String,Object>) null);
             throw new ApiException(HttpStatus.CONFLICT, "Currency name already exists", "CURRENCY_EXISTS");
         }
 
@@ -65,11 +90,18 @@ public class CurrencyService {
         currency.setUpdatedAt(LocalDateTime.now());
         Currency saved = currencyRepository.save(currency);
 
-        Map<String, Object> changes = new java.util.LinkedHashMap<>();
-        if (!java.util.Objects.equals(oldName, saved.getCurrencyName()))
-            changes.put("currencyName", Map.of("from", oldName, "to", saved.getCurrencyName()));
+        // Capture AFTER state
+        Currency after = new Currency();
+        after.setId(saved.getId());
+        after.setCurrencyName(saved.getCurrencyName());
+        after.setCurrencyCode(saved.getCurrencyCode());
+        after.setStatus(saved.getStatus());
 
-        audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes, "Updated currency configuration", saved.getUpdatedBy());
+        // UPDATE: before/after overload, null metadata (no workflow context here)
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "CURRENCY_MODIFIED",
+                String.format("Currency '%s' updated", saved.getCurrencyName()),
+                "Currency", "currency_" + saved.getId(), saved.getCurrencyName(),
+                before, after, (Map<String,Object>) null);
 
         return Map.of("message", "Currency updated successfully");
     }
@@ -81,25 +113,49 @@ public class CurrencyService {
         log.info("Soft deleting currency with id: {}", id);
 
         Currency currency = currencyRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_DELETION",
+                            String.format("Currency deletion failed: currency with id %s not found", id),
+                            "Currency", "currency_" + id, null, (Map<String,Object>) null);
+                    return new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND");
+                });
 
-        String oldStatus = String.valueOf(currency.getStatus());
+        // DELETE: capture full state before deletion for rollback
+        Map<String, Object> deletedState = new HashMap<>();
+        deletedState.put("currencyId", currency.getId());
+        deletedState.put("currencyName", currency.getCurrencyName());
+        deletedState.put("currencyCode", currency.getCurrencyCode() != null ? currency.getCurrencyCode() : "");
+        deletedState.put("statusBeforeDelete", currency.getStatus());
+        
+        String currencyName = currency.getCurrencyName();
         currency.setDeletedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         currency.setUpdatedBy(subsidiaryConfigImpl.getFullNameOrEmail());
         currency.setStatus(false);
         currency.setUpdatedAt(LocalDateTime.now());
         currencyRepository.save(currency);
 
-        Map<String, Object> changes = new java.util.LinkedHashMap<>();
-        changes.put("status", Map.of("from", oldStatus, "to", "false"));
-
-        audit.log("CURRENCY_CONFIGURATIONS", AuditEventType.DELETE, AuditEventStatus.SUCCESS, changes, "Soft deleted currency configuration: " + currency.getCurrencyName(), currency.getDeletedBy());
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "CURRENCY_DELETED",
+                String.format("Currency '%s' deleted (soft)", currencyName),
+                "Currency", "currency_" + id, currencyName, deletedState);
+        
         return Map.of("message", "Currency deactivated");
     }
 
 
     public Currency findById(Long id) {
-        return currencyRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "RESOURCE_NOT_FOUND"));
+        Currency currency = currencyRepository.findById(id)
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_VIEWING",
+                            String.format("Currency view failed: currency with id %s not found", id),
+                            "Currency", "currency_" + id, null, (Map<String,Object>) null);
+                    return new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "RESOURCE_NOT_FOUND");
+                });
+        
+        // VIEW (single): null metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "CURRENCY_VIEWED",
+                String.format("Currency '%s' viewed", currency.getCurrencyName()),
+                "Currency", "currency_" + id, currency.getCurrencyName(), (Map<String,Object>) null);
+        
+        return currency;
     }
 }
