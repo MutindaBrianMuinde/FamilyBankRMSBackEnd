@@ -56,6 +56,23 @@ public class ReconMgtController {
         }
     }
 
+    @GetMapping("/latest-successful-recons")
+    public ResponseEntity<?> fetchLatestSuccessfulRecons(
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(value = "limit", defaultValue = "5") int limit
+    ) {
+        try {
+            return ResponseEntity.ok(reconMgtService.fetchLatestSuccessfulReconMgtData(moduleTypeId, limit));
+        } catch (Exception e) {
+            log.error("Error fetching latest successful recons: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error fetching latest successful recons.")
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build());
+        }
+    }
+
     @GetMapping("/recon-mgt-records/search")
     public ResponseEntity<?> searchReconMgtRecords(
             @RequestParam(value = "query", required = false) String query,

@@ -23,26 +23,31 @@ public class LineFilterRule {
     
     @Column(length = 500)
     private String value;
-    
+
+    @Builder.Default
     @Column(nullable = false)
     private Boolean enabled = true;
-    
+
+    @Builder.Default
     @Column(nullable = false)
     private Integer priority = 0;
     
     @Column(name = "regex_flags", length = 20)
     private String regexFlags; // i, m, s, etc. for regex operations
-    
+
+    @Builder.Default
     @Column(name = "capture_group")
     private Integer captureGroup = 0; // For regex matches - which capture group to extract
-    
+
+    @Builder.Default
     // Advanced filtering fields
     @Column(name = "apply_to", length = 20)
     private String applyTo = "entire_line"; // 'entire_line' | 'column'
     
     @Column(name = "column_index")
     private Integer columnIndex; // Zero-based column position when applyTo='column'
-    
+
+    @Builder.Default
     @Column(name = "negate")
     private Boolean negate = false; // Invert the match result
     

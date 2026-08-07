@@ -25,6 +25,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.GlReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -328,25 +330,9 @@ public class ReconMgtService {
     private ReconMgtRecords buildReconMgtRecordsResponse(Page<ReconMgt> reconPage) {
         Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconPage.getContent());
 
-        List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
-                ReconMgtData.builder()
-                        .id(reconMgt.getId())
-                        .initiatedBy(reconMgt.getInitiatedBy())
-                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
-                        .status(reconMgt.getStatus())
-                        .moduleName(reconMgt.getModuleType().getModuleName())
-                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
-                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
-                        .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
-                        .retryCount(reconMgt.getRetryCount())
-                        .glCount(reconMgt.getGlCount())
-                        .processType(reconMgt.getModuleType().getProcessType().toString())
-                        .reconType(reconMgt.getModuleType().getReconType().toString())
-                        .moduleTypeId(reconMgt.getModuleType().getId())
-                        .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
-                        .glReconMgts(glReconMgtMap.getOrDefault(reconMgt.getId(), Collections.emptyList()))
-                        .build()
-        ).toList();
+        List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream()
+                .map(reconMgt -> toReconMgtData(reconMgt, glReconMgtMap))
+                .toList();
 
         return ReconMgtRecords.builder()
                 .message(reconMgtDataRecords.isEmpty() ? "Recon mgt records not found" : "Recon mgt records found")
@@ -356,6 +342,37 @@ public class ReconMgtService {
                 .totalItems(reconPage.getTotalElements())
                 .totalPages(reconPage.getTotalPages())
                 .build();
+    }
+
+    private ReconMgtData toReconMgtData(ReconMgt reconMgt, Map<Long, List<GLReconMgtData>> glReconMgtMap) {
+        return ReconMgtData.builder()
+                .id(reconMgt.getId())
+                .initiatedBy(reconMgt.getInitiatedBy())
+                .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
+                .status(reconMgt.getStatus())
+                .moduleName(reconMgt.getModuleType().getModuleName())
+                .startTime(FORMATTER.format(reconMgt.getStartTime()))
+                .endTime(FORMATTER.format(reconMgt.getEndTime()))
+                .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
+                .retryCount(reconMgt.getRetryCount())
+                .glCount(reconMgt.getGlCount())
+                .processType(reconMgt.getModuleType().getProcessType().toString())
+                .reconType(reconMgt.getModuleType().getReconType().toString())
+                .moduleTypeId(reconMgt.getModuleType().getId())
+                .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
+                .glReconMgts(glReconMgtMap.getOrDefault(reconMgt.getId(), Collections.emptyList()))
+                .build();
+    }
+
+    public List<ReconMgtData> fetchLatestSuccessfulReconMgtData(Long moduleTypeId, int limit) {
+        Pageable pageable = PageRequest.of(0, limit, Sort.by("reconDate").descending());
+        List<ReconMgt> reconMgts = reconMgtRepo.findByModuleType_IdAndStatusOrderByReconDateDesc(moduleTypeId, ReconMgtStatus.COMPLETED, pageable);
+
+        Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconMgts);
+
+        return reconMgts.stream()
+                .map(reconMgt -> toReconMgtData(reconMgt, glReconMgtMap))
+                .toList();
     }
 
     private Map<Long, List<GLReconMgtData>> buildGlReconMgtMap(List<ReconMgt> reconMgts) {
@@ -385,7 +402,46 @@ public class ReconMgtService {
                 .manualMatched(glReconMgt.getManualMatched())
                 .totalMatches(glReconMgt.getTotalMatches())
                 .totalNonMatched(glReconMgt.getTotalNonMatched())
+                .analyticsSummary(parseGlAnalyticsSummary(glReconMgt.getAnalytics()))
                 .build();
+    }
+
+    /** Per-status {count, amount, countPercentage} breakdown, parsed from a GL's cached analytics JSON. */
+    private Map<String, Object> parseGlAnalyticsSummary(String rawAnalyticsJson) {
+        if (rawAnalyticsJson == null) {
+            return Map.of();
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(rawAnalyticsJson);
+        } catch (JsonProcessingException e) {
+            log.warn("Failed to parse GL analytics: {}", e.getMessage());
+            return Map.of();
+        }
+
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByStatus = new LinkedHashMap<>();
+        root.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            countByStatus.put(entry.getKey(), value.path("count").asLong(0));
+            amountByStatus.put(entry.getKey(), value.path("amount").isMissingNode() ? BigDecimal.ZERO : value.path("amount").decimalValue());
+        });
+
+        long totalCount = countByStatus.getOrDefault("All", 0L);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        countByStatus.forEach((status, count) -> {
+            BigDecimal amount = amountByStatus.getOrDefault(status, BigDecimal.ZERO);
+            BigDecimal percentage = totalCount == 0 ? BigDecimal.ZERO
+                    : BigDecimal.valueOf(count).multiply(BigDecimal.valueOf(100))
+                            .divide(BigDecimal.valueOf(totalCount), 2, RoundingMode.HALF_UP);
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count", count);
+            info.put("amount", amount);
+            info.put("countPercentage", percentage);
+            result.put(status, info);
+        });
+        return result;
     }
 
 
