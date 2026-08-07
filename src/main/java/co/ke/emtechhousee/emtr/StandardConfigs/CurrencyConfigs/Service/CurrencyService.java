@@ -64,7 +64,7 @@ public class CurrencyService {
 
         Currency currency = currencyRepository.findById(id)
                 .orElseThrow(() -> {
-                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_MODIFIED",
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_UPDATE",
                             String.format("Currency update failed: currency with id %s not found", id),
                             "Currency", "currency_" + id, null, (Map<String,Object>) null);
                     return new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "CURRENCY_NOT_FOUND");
@@ -79,7 +79,7 @@ public class CurrencyService {
 
         if (!currency.getCurrencyName().equals(request.getCurrencyName()) &&
                 currencyRepository.existsByCurrencyName(request.getCurrencyName())) {
-            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_MODIFICATION",
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_UPDATE",
                     String.format("Currency update failed: name '%s' already exists", request.getCurrencyName()),
                     "Currency", "currency_" + id, currency.getCurrencyName(), (Map<String,Object>) null);
             throw new ApiException(HttpStatus.CONFLICT, "Currency name already exists", "CURRENCY_EXISTS");
@@ -145,7 +145,7 @@ public class CurrencyService {
     public Currency findById(Long id) {
         Currency currency = currencyRepository.findById(id)
                 .orElseThrow(() -> {
-                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_VIEWING",
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "CURRENCY_VIEW",
                             String.format("Currency view failed: currency with id %s not found", id),
                             "Currency", "currency_" + id, null, (Map<String,Object>) null);
                     return new ApiException(HttpStatus.NOT_FOUND, "Currency not found", "RESOURCE_NOT_FOUND");

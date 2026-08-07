@@ -4,6 +4,26 @@ Reference guide for consistent audit logging across the ReconMaster application.
 
 ---
 
+## eventType Naming Convention
+
+| Status      | eventType suffix                                                         |
+| ----------- | ------------------------------------------------------------------------ |
+| **SUCCESS** | Past tense: `_CREATED`, `_MODIFIED`, `_DELETED`, `_VIEWED`, `_ACTIVATED` |
+| **FAILURE** | Action form: `_CREATION`, `_UPDATE`, `_DELETION`, `_VIEW`, `_ACTIVATION` |
+
+Examples:
+
+- Success create: `CURRENCY_CREATED`
+- Failure create: `CURRENCY_CREATION`
+- Success update: `CURRENCY_MODIFIED`
+- Failure update: `CURRENCY_UPDATE`
+- Success delete: `CURRENCY_DELETED`
+- Failure delete: `CURRENCY_DELETION`
+- Success view: `CURRENCY_VIEWED`
+- Failure view: `CURRENCY_VIEW`
+
+---
+
 ## Operation Rules
 
 | Operation               | resourceId                | metadata                                              | before/after overload |
@@ -162,7 +182,8 @@ auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, 
 2. **Leave commented code untouched** - Don't remove or modify existing comments
 3. **Always compile after changes** - Run `./gradlew compileJava` to verify
 4. **Audit ALL operations** - Creates, updates, deletes, views (single and list), failures
-5.  **Replace old auditTrail** implementations with our new audit events 
+5. **Replace old auditTrail** implementations with our new audit events
+
 ---
 
 ## AuditEventService Method Signatures
