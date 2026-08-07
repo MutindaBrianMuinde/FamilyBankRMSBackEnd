@@ -25,6 +25,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.GlReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import lombok.NonNull;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -292,11 +294,6 @@ public class ReconMgtService {
         glReconMgtRepo.save(glReconMgt);
     }
 
-    /**
-     * Raw GLReconMgt.analytics JSON for a single GL/date/session, or null if no ReconMgt/
-     * GLReconMgt row exists yet for that scope — callers (DynamicAnalyticsService) should fall
-     * back to a live query in that case, e.g. for a historical date recon was never run for.
-     */
     public String getCachedGlAnalyticsJson(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
 
@@ -328,25 +325,9 @@ public class ReconMgtService {
     private ReconMgtRecords buildReconMgtRecordsResponse(Page<ReconMgt> reconPage) {
         Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconPage.getContent());
 
-        List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream().map(reconMgt ->
-                ReconMgtData.builder()
-                        .id(reconMgt.getId())
-                        .initiatedBy(reconMgt.getInitiatedBy())
-                        .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
-                        .status(reconMgt.getStatus())
-                        .moduleName(reconMgt.getModuleType().getModuleName())
-                        .startTime(FORMATTER.format(reconMgt.getStartTime()))
-                        .endTime(FORMATTER.format(reconMgt.getEndTime()))
-                        .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
-                        .retryCount(reconMgt.getRetryCount())
-                        .glCount(reconMgt.getGlCount())
-                        .processType(reconMgt.getModuleType().getProcessType().toString())
-                        .reconType(reconMgt.getModuleType().getReconType().toString())
-                        .moduleTypeId(reconMgt.getModuleType().getId())
-                        .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
-                        .glReconMgts(glReconMgtMap.getOrDefault(reconMgt.getId(), Collections.emptyList()))
-                        .build()
-        ).toList();
+        List<ReconMgtData> reconMgtDataRecords = reconPage.getContent().stream()
+                .map(reconMgt -> toReconMgtData(reconMgt, glReconMgtMap))
+                .toList();
 
         return ReconMgtRecords.builder()
                 .message(reconMgtDataRecords.isEmpty() ? "Recon mgt records not found" : "Recon mgt records found")
@@ -356,6 +337,37 @@ public class ReconMgtService {
                 .totalItems(reconPage.getTotalElements())
                 .totalPages(reconPage.getTotalPages())
                 .build();
+    }
+
+    private ReconMgtData toReconMgtData(ReconMgt reconMgt, Map<Long, List<GLReconMgtData>> glReconMgtMap) {
+        return ReconMgtData.builder()
+                .id(reconMgt.getId())
+                .initiatedBy(reconMgt.getInitiatedBy())
+                .reconDate(helperMethods.formatReconDate(reconMgt.getReconDate()))
+                .status(reconMgt.getStatus())
+                .moduleName(reconMgt.getModuleType().getModuleName())
+                .startTime(FORMATTER.format(reconMgt.getStartTime()))
+                .endTime(FORMATTER.format(reconMgt.getEndTime()))
+                .processingTimeSeconds(reconMgt.getProcessingTimeSeconds())
+                .retryCount(reconMgt.getRetryCount())
+                .glCount(reconMgt.getGlCount())
+                .processType(reconMgt.getModuleType().getProcessType().toString())
+                .reconType(reconMgt.getModuleType().getReconType().toString())
+                .moduleTypeId(reconMgt.getModuleType().getId())
+                .sessionName(reconMgt.getSession() != null ? reconMgt.getSession().getSessionName() : null)
+                .glReconMgts(glReconMgtMap.getOrDefault(reconMgt.getId(), Collections.emptyList()))
+                .build();
+    }
+
+    public List<ReconMgtData> fetchLatestSuccessfulReconMgtData(Long moduleTypeId, int limit) {
+        Pageable pageable = PageRequest.of(0, limit, Sort.by("reconDate").descending());
+        List<ReconMgt> reconMgts = reconMgtRepo.findByModuleType_IdAndStatusOrderByReconDateDesc(moduleTypeId, ReconMgtStatus.COMPLETED, pageable);
+
+        Map<Long, List<GLReconMgtData>> glReconMgtMap = buildGlReconMgtMap(reconMgts);
+
+        return reconMgts.stream()
+                .map(reconMgt -> toReconMgtData(reconMgt, glReconMgtMap))
+                .toList();
     }
 
     private Map<Long, List<GLReconMgtData>> buildGlReconMgtMap(List<ReconMgt> reconMgts) {
@@ -385,7 +397,45 @@ public class ReconMgtService {
                 .manualMatched(glReconMgt.getManualMatched())
                 .totalMatches(glReconMgt.getTotalMatches())
                 .totalNonMatched(glReconMgt.getTotalNonMatched())
+                .analyticsSummary(parseGlAnalyticsSummary(glReconMgt.getAnalytics()))
                 .build();
+    }
+
+    private Map<String, Object> parseGlAnalyticsSummary(String rawAnalyticsJson) {
+        if (rawAnalyticsJson == null) {
+            return Map.of();
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(rawAnalyticsJson);
+        } catch (JsonProcessingException e) {
+            log.warn("Failed to parse GL analytics: {}", e.getMessage());
+            return Map.of();
+        }
+
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByStatus = new LinkedHashMap<>();
+        root.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            countByStatus.put(entry.getKey(), value.path("count").asLong(0));
+            amountByStatus.put(entry.getKey(), value.path("amount").isMissingNode() ? BigDecimal.ZERO : value.path("amount").decimalValue());
+        });
+
+        long totalCount = countByStatus.getOrDefault("All", 0L);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        countByStatus.forEach((status, count) -> {
+            BigDecimal amount = amountByStatus.getOrDefault(status, BigDecimal.ZERO);
+            BigDecimal percentage = totalCount == 0 ? BigDecimal.ZERO
+                    : BigDecimal.valueOf(count).multiply(BigDecimal.valueOf(100))
+                            .divide(BigDecimal.valueOf(totalCount), 2, RoundingMode.HALF_UP);
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("count", count);
+            info.put("amount", amount);
+            info.put("countPercentage", percentage);
+            result.put(status, info);
+        });
+        return result;
     }
 
 
@@ -469,7 +519,6 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
    }
 }
 
-    /** Latest COMPLETED ReconMgt per module, in one query instead of one round-trip per module. */
     public Map<Long, ReconMgt> fetchLatestSuccessRmgtByModules(List<Long> moduleTypeIds) {
         if (moduleTypeIds == null || moduleTypeIds.isEmpty()) {
             return Map.of();
@@ -490,6 +539,17 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
         return latestByModuleId;
     }
 
+    public List<ReconMgt> fetchSuccessRmgtByModuleAndDateRange(Long moduleTypeId, Date startDate, Date endDate) {
+        return reconMgtRepo.findByModuleType_IdAndStatusAndReconDateBetween(moduleTypeId, ReconMgtStatus.COMPLETED, startDate, endDate);
+    }
+
+    public List<GLReconMgt> fetchGlReconMgtsByReconMgtIds(List<Long> reconMgtIds) {
+        if (reconMgtIds == null || reconMgtIds.isEmpty()) {
+            return List.of();
+        }
+        return glReconMgtRepo.findAllByReconMgtIdIn(reconMgtIds);
+    }
+
     public ReconMgt fetchSecondLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId) {
 
         List<ReconMgt> results;
@@ -503,9 +563,8 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
                     moduleTypeId,
                     ReconMgtStatus.COMPLETED);
         }
-log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
+        log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
         if (results.size() < 2) {
-//            throw new ResourceNotFoundException("Second latest successful recon management record not found");
             return results.get(0);
         }
 
@@ -516,10 +575,7 @@ log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getRecon
         return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
                 moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
     }
-//    public ReconMgt fetcharliestSuccessRmgtByModuleAndSessionId(Long moduleTypeId) {
-//        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
-//                moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
-//    }
+
 
     public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(
             @NonNull Long moduleTypeId,

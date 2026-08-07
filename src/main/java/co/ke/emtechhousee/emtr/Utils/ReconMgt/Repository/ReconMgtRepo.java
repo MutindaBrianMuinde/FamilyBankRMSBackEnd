@@ -25,6 +25,9 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
 
     List<ReconMgt> findByModuleType_IdOrderByReconDateDesc(Long moduleTypeId);
 
+    List<ReconMgt> findByModuleType_IdAndStatusAndReconDateBetween(
+            Long moduleTypeId, ReconMgtStatus status, Date startDate, Date endDate);
+
     @Query("""
         SELECT r FROM ReconMgt r
         WHERE r.moduleType.id IN :moduleTypeIds
@@ -148,6 +151,8 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     );
 
     List<ReconMgt> findTop2ByModuleType_IdAndStatusOrderByReconDateDesc(Long moduleTypeId, ReconMgtStatus status);
+
+    List<ReconMgt> findByModuleType_IdAndStatusOrderByReconDateDesc(Long moduleTypeId, ReconMgtStatus status, Pageable pageable);
 
     List<ReconMgt> findTop2ByModuleType_IdAndStatusOrderByReconDateDescSessionIdDesc(Long moduleTypeId, ReconMgtStatus status);
 

@@ -44,9 +44,11 @@ public class BalanceRule implements Serializable {
     @Column(name = "balance_type", nullable = false, length = 20)
     private BalanceType balanceType;
 
+    @Builder.Default
     @Column(nullable = false)
     private Boolean enabled = false;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", length = 50)
     private BalanceSourceType sourceType = BalanceSourceType.FILE_EXTRACTION;
