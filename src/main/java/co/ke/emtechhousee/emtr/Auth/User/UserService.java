@@ -5,8 +5,6 @@ import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
 import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
@@ -32,7 +30,6 @@ import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
 import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
-import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
 import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsRepository;
@@ -78,7 +75,6 @@ public class UserService extends BaseConfig {
     private final JwtUtils jwtUtils;
     private final PasswordGenerator passwordGenerator = new PasswordGenerator();
     private final OtpService otpService;
-    private final AuditTrailProvider audit;
     private final AuditEventService auditEvent;
     private final MailService mailService;
     private final RoleConfigService roleConfigService;
@@ -383,15 +379,20 @@ public class UserService extends BaseConfig {
             }
             user.set(this.userRepository.save(user.get()));
 
-            Map<String, Object> changes = Map.of(
-                    "firstName", Map.of("from", oldFirst, "to", firstName),
-                    "lastName", Map.of("from", oldLast, "to", lastName)
-            );
+            // pass the before/after objects — AuditEventService.diff() will detect the changed fields automatically
+            User before = new User();
+            before.setFirstName(oldFirst);
+            before.setLastName(oldLast);
 
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes, "Updating user details for user", user.get().getEmail());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_MODIFIED",
+                    String.format("User account details updated successfully for %s.", user.get().getEmail()),
+                    "User Management", String.valueOf(user.get().getId()), user.get().getEmail(),
+                    before, user.get(), null);
             res.set(AuthEntityResponse.builder().message("User details updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for user with invalid id:", String.valueOf(id));
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_MODIFIED",
+                    String.format("User details update failed. User with id %s not found.", id),
+                    "User Management", "user_update_404", null, null);
             throw new UserNotFoundException("User not found!");
         });
 
@@ -413,9 +414,7 @@ public class UserService extends BaseConfig {
 
             switch (status) {
                 case "Active" -> {
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, null, "Activating user:", user.get().getEmail());
                     otpService.resetAllRetries(email);
-
                     meta.put("after", status);
                     auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_ACTIVATED", String.format("Activating user account for email %s ", email), "Activate User", "user_activate_200",
                             "USER ACTIVATE 200", meta);
@@ -461,6 +460,9 @@ public class UserService extends BaseConfig {
                             passwords.stream().anyMatch(userPassword -> userPassword.getPassword().equals(encodedPassword));
 
                     if (passwordExists) {
+                        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_PASSWORD_CHANGED",
+                                String.format("Password change failed for user %s. New password matches a previously used password.", email),
+                                "User Management", "user_password_403", null, null);
                         response.set(AuthEntityResponse.builder().message("New password cannot equal old password!").statusCode(HttpStatus.FORBIDDEN.value()).build());
                         return;
                     } else {
@@ -479,21 +481,28 @@ public class UserService extends BaseConfig {
                     userRepository.save(userData);
 
                     response.set(AuthEntityResponse.builder().message("Password updated successfully !").statusCode(HttpStatus.OK.value()).build());
-                    audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_PASSWORD_CHANGED",
+                            String.format("User %s changed their own password successfully.", email),
+                            "User Management", "user_password_200", null, null);
                 } else {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_PASSWORD_CHANGED",
+                            String.format("Failed to change password for user %s. Previous password provided is incorrect.", email),
+                            "User Management", "user_password_401", null, null);
                     response.set(AuthEntityResponse.builder().message("The previous  password you provided is " +
                                                                       "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
                 }
 
             } else {
-
-
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_PASSWORD_CHANGED",
+                        String.format("Password change failed for user %s. Account is not active.", email),
+                        "User Management", "user_password_400", null, null);
                 response.set(AuthEntityResponse.builder().message(String.format("Account with the email %s is not " +
                                                                                 "active ", email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
-
             }
         }, () -> {
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user password attempt failed for invalid user:", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_PASSWORD_CHANGED",
+                    String.format("Failed to change password. User account with email %s not found.", email),
+                    "User Management", "user_password_404", null, null);
             throw new UserNotFoundException(String.format("Account with the email %s not found ", email));
         });
 
@@ -501,24 +510,52 @@ public class UserService extends BaseConfig {
     }
 
     public void makeUpdateUserRole(@NonNull Long id, @NonNull String email, @NonNull Long roleId) {
-        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found!"));
-        RoleConfig roleConfig = roleConfigRepository.findById(roleId).orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+        User user = userRepository.findById(id).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_ROLE_MODIFIED",
+                    String.format("Failed to update user role. User with id %s not found.", id),
+                    "User Management", "user_role_404", null, null);
+            return new UserNotFoundException("User not found!");
+        });
+        RoleConfig roleConfig = roleConfigRepository.findById(roleId).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_ROLE_MODIFIED",
+                    String.format("Failed to update user role for %s. Role with id %s not found.", email, roleId),
+                    "User Management", "user_role_404", null, null);
+            return new ResourceNotFoundException("Role not found");
+        });
+
+        String oldRole = user.getRoleConfig() != null ? user.getRoleConfig().getName() : "None";
         user.setEmail(email);
         user.setRoleConfig(roleConfig);
         user.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
         draftsService.createDraft(id, UpdateRecordsType.USER, user);
 
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("previousRole", oldRole);
+        meta.put("newRole", roleConfig.getName());
+        meta.put("approvalStatus", ApprovalStatus.PENDING_UPDATE_APPROVAL.name());
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_ROLE_MODIFIED",
+                String.format("User role update for %s submitted for approval. Role change: %s -> %s", email, oldRole, roleConfig.getName()),
+                "User Management", String.valueOf(id), email, meta);
     }
 
     public AuthEntityResponse updateUserRole(ApprovalConfigRequest approvalConfigRequest) throws RuntimeException {
         AuthEntityResponse response = new AuthEntityResponse();
-        draftsService.approveRecordsUpdated(approvalConfigRequest, UpdateRecordsType.USER);
+        try {
+            draftsService.approveRecordsUpdated(approvalConfigRequest, UpdateRecordsType.USER);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_ROLE_APPROVED",
+                    String.format("User role update approved for entity id %s. Status: %s", approvalConfigRequest.entityId(), approvalConfigRequest.approvalStatus()),
+                    "User Management", String.valueOf(approvalConfigRequest.entityId()), null, null);
+        } catch (Exception e) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_ROLE_APPROVED",
+                    String.format("User role update approval failed for entity id %s. Error: %s", approvalConfigRequest.entityId(), e.getMessage()),
+                    "User Management", String.valueOf(approvalConfigRequest.entityId()), null, null);
+            throw e;
+        }
         return response;
     }
 
     public UsersResponse getAllUsers(String status, ApprovalStatus approvalStatus, String searchValue, Pageable pageable) {
 
-//        Page<User> usersPage = userRepository.findAll(pageable);
         Page<User> usersPage = userRepository.searchUser(approvalStatus, status, searchValue, pageable);
 
         if (usersPage.isEmpty()) {
@@ -542,13 +579,15 @@ public class UserService extends BaseConfig {
                 .approvalStatus(user.getApprovalStatus())
                 .build());
 
-        audit.log(
-                SYSTEM_MODULES.USER_ACCOUNTS,
-                AuditEventType.READ,
-                AuditEventStatus.SUCCESS,
-                null,
-                "User accounts data retrieved successfully"
-        );
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("totalRecords", usersPage.getTotalElements());
+        meta.put("pageNumber", pageable.getPageNumber());
+        meta.put("pageSize", pageable.getPageSize());
+        meta.put("filterStatus", status);
+        meta.put("filterApprovalStatus", approvalStatus != null ? approvalStatus.name() : null);
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_VIEWED",
+                String.format("User list viewed. Total records: %d", usersPage.getTotalElements()),
+                "User Management", "user_list_view", null, meta);
 
         return UsersResponse.builder()
                 .status(HttpStatus.OK.value())
@@ -594,6 +633,10 @@ public class UserService extends BaseConfig {
 
         data.setRoles(userRoleData);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_VIEWED",
+                String.format("User details viewed for %s.", email),
+                "User Management", String.valueOf(user.getId()), user.getEmail(), null);
+
         return UserResponse.builder()
                 .status(HttpStatus.OK.value())
                 .message("User Details Found")
@@ -624,13 +667,14 @@ public class UserService extends BaseConfig {
                 .roles(userRoleMapper(user.getRoleConfig()))
                 .build());
 
-        audit.log(
-                SYSTEM_MODULES.USER_ACCOUNTS,
-                AuditEventType.READ,
-                AuditEventStatus.SUCCESS,
-                null,
-                "User accounts retrieved successfully (status: " + status + ")"
-        );
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("totalRecords", usersPage.getTotalElements());
+        meta.put("pageNumber", pageable.getPageNumber());
+        meta.put("pageSize", pageable.getPageSize());
+        meta.put("filterStatus", status);
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_VIEWED",
+                String.format("Users by status '%s' viewed. Total records: %d", status, usersPage.getTotalElements()),
+                "User Management", "user_list_by_status", null, meta);
 
         return UsersResponse.builder()
                 .status(HttpStatus.OK.value())
@@ -644,6 +688,9 @@ public class UserService extends BaseConfig {
                 ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getEmail();
 
         if (adminEmail.equalsIgnoreCase(email.trim())) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_PASSWORD_RESET",
+                    String.format("Admin password reset blocked. Admin %s attempted to reset their own password.", adminEmail),
+                    "User Management", "user_password_reset_403", null, null);
             throw new MakerCheckerFailException();
         }
 
@@ -678,16 +725,20 @@ public class UserService extends BaseConfig {
                     }
                 });
             } catch (MailServiceException e) {
-                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_PASSWORD_RESET",
+                        String.format("Admin password reset for %s interrupted. Mail service error: %s", email, e.getMessage()),
+                        "User Management", "user_password_reset_500", null, null);
                 throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
-//            } catch (MessagingException e) {
-//                throw new RuntimeException(e);
             }
             userRepository.save(user);
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_PASSWORD_RESET",
+                    String.format("Admin reset password for user %s successfully. New credentials dispatched via email.", email),
+                    "User Management", "user_password_reset_200", null, null);
             return true;
         } else {
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset failed; invalid user account with email: " + email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_PASSWORD_RESET",
+                    String.format("Admin password reset failed. User account with email %s not found.", email),
+                    "User Management", "user_password_reset_404", null, null);
             return false;
         }
     }
@@ -695,11 +746,10 @@ public class UserService extends BaseConfig {
     public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
         String token = jwtUtils.getValueFromCookie(httpServletRequest, "otp_acces");
 
-//        var token = httpServletRequest.getHeader("Authorization");
-//        if (!jwtUtils.validateJwtAccessToken(token.substring(7), "OTP_access")) {
-//            throw new IllegalArgumentException("Invalid session");
-//        }
         if (!jwtUtils.validateJwtAccessToken(token, "OTP_access")) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_OTP_VERIFICATION",
+                    String.format("OTP verification failed for user %s. Invalid or expired session token.", otp.getEmail()),
+                    "Authentication", "auth_otp_401", null, null);
             throw new IllegalArgumentException("Invalid session");
         }
 
@@ -708,9 +758,9 @@ public class UserService extends BaseConfig {
 
 
         if (!this.otpService.validateOtp(otpEmail, otp.getOtp())) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
-                    AuditEventStatus.FAILED, null,
-                    "Login attempt failed for user: ", otpEmail, " invalid OTP");
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_OTP_VERIFICATION",
+                    String.format("OTP verification failed for user %s. Invalid OTP provided.", otpEmail),
+                    "Authentication", "auth_otp_401", null, null);
             throw new ResourceValidationException("Invalid OTP please resend or try to login again");
         }
 
@@ -721,16 +771,16 @@ public class UserService extends BaseConfig {
 //    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
         User user = userRepository.findByEmail(otpEmail).orElseThrow(() -> {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
-                    AuditEventStatus.FAILED, null,
-                    "Login attempt failed; account not found for user: ", otpEmail);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_OTP_VERIFICATION",
+                    String.format("OTP verification failed. User account not found for email %s.", otpEmail),
+                    "Authentication", "auth_otp_404", null, null);
             return new UserNotFoundException("Something went wrong. Please wait and try again.");
         });
 
         if (!user.getHasAcceptedTerms()) {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
-                    AuditEventStatus.FAILED, null,
-                    "Login attempt failed; user has not accepted terms: ", otpEmail);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_OTP_VERIFICATION",
+                    String.format("OTP verification blocked for user %s. Terms and conditions not accepted.", otpEmail),
+                    "Authentication", "auth_otp_403", null, null);
             throw new TermsNotAcceptedException();
         }
 
@@ -768,8 +818,9 @@ public class UserService extends BaseConfig {
                 .roles(userData.getRoles())
                 .build();
 
-        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
-                AuditEventStatus.SUCCESS, null, "User logged in successfully");
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_LOGIN",
+                String.format("User %s completed OTP verification and logged in successfully.", otpEmail),
+                "Authentication", "auth_login_200", null, null);
         if (user.getStatus().equals("PASWORD_RESET")) {
             generateAndSendPassword(user);
             return LoginResponse.builder()
@@ -796,6 +847,9 @@ public class UserService extends BaseConfig {
 
 
         if (!jwtUtils.validateJwtAccessToken(refreshToken, "Refresh")) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_TOKEN_REFRESH",
+                    "Token refresh failed. Invalid or expired refresh token.",
+                    "Authentication", "auth_refresh_401", null, null);
             throw new TokenValidationException("Session expired, Please logout and login back in");
         }
 
@@ -811,6 +865,10 @@ public class UserService extends BaseConfig {
             user.setLastRefreshedAt(LocalDateTime.now());
             userRepository.save(user);
         });
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_TOKEN_REFRESH",
+                String.format("Access token refreshed successfully for user %s.", email),
+                "Authentication", "auth_refresh_200", email, null);
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
@@ -829,10 +887,16 @@ public class UserService extends BaseConfig {
             User user = userOpt.get();
 
             if (user.getEmail().trim().toLowerCase().equals(adminEmail.toLowerCase().trim())) {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_KICKED_OUT",
+                        String.format("Admin kickout blocked. Admin %s attempted to kick themselves out.", adminEmail),
+                        "User Management", "user_kickout_403", null, null);
                 throw new ForbiddenOperationException("You cannot kick yourself out of the system");
             }
 
             if (user.getIsLoggedIn() == 0) {
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_KICKED_OUT",
+                        String.format("Admin kickout failed. User %s is not currently logged in.", email),
+                        "User Management", "user_kickout_400", null, null);
                 throw new ForbiddenOperationException("User is not logged in");
             } else {
                 user.setIsLoggedIn(0);
@@ -840,16 +904,14 @@ public class UserService extends BaseConfig {
                 otpService.deletePreviousTokens(email);
                 user.setTokenRevokedAt(LocalDateTime.now());
                 userRepository.save(user);
-                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.LOGOUT, AuditEventStatus.FAILED, null, "Kicking user:", user.getEmail(), "out of the system");
+                auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_KICKED_OUT",
+                        String.format("Admin %s forcefully terminated the active session for user %s.", adminEmail, user.getEmail()),
+                        "User Management", "user_kickout_200", null, null);
             }
         } else {
-            audit.log(
-                    SYSTEM_MODULES.AUTHENTICATION,
-                    AuditEventType.LOGIN,
-                    AuditEventStatus.FAILED,
-                    null,
-                    "Admin kickout attempt failed; account not found for user: ", email
-            );
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_KICKED_OUT",
+                    String.format("Admin kickout failed. User account with email %s not found.", email),
+                    "User Management", "user_kickout_404", null, null);
             throw new UserNotFoundException("User not found");
         }
     }
@@ -871,12 +933,16 @@ public class UserService extends BaseConfig {
                     try {
                         this.mailService.sendEmail(email, NotificationType.LOGIN_OTP, NotificationType.LOGIN_OTP.buildContent(Map.of("otp", otp, "expiry", String.valueOf(otpExpiryTime / 60))) + otp, true);
                     } catch (MailServiceException e) {
-                        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed to send OTP email to user", email);
+                        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_OTP_RESEND",
+                                String.format("Failed to resend OTP email to user %s. Mail service error: %s", email, e.getMessage()),
+                                "Authentication", "auth_otp_resend_500", null, null);
                         throw new MailServiceException("Something went wrong. Please wait and try again");
                     } catch (MessagingException e) {
                         throw new RuntimeException(e);
                     }
-                    audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Requesting a new OTP for user: ", email);
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_OTP_RESEND",
+                            String.format("OTP resent successfully to user %s.", email),
+                            "Authentication", "auth_otp_resend_200", null, null);
                 }
         );
         return jwt;
@@ -902,7 +968,9 @@ public class UserService extends BaseConfig {
 
         }
 
-        audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGOUT, AuditEventStatus.SUCCESS, null, "Login out user: ", userEmail);
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_LOGOUT",
+                String.format("User %s logged out successfully.", userEmail),
+                "Authentication", "auth_logout_200", null, null);
         this.otpService.deletePreviousTokens(emailUser);
         clearAllCookies(httpServletRequest, httpServletResponse);
 
@@ -915,10 +983,14 @@ public class UserService extends BaseConfig {
 
         if (user.isPresent()) {
             user.get().setHasAcceptedTerms(true);
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null, "Accepting system terms user: ", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_ACCEPTED_TERMS",
+                    String.format("User %s accepted the system terms and conditions.", email),
+                    "Authentication", "auth_terms_200", null, null);
             userRepository.save(user.get());
         } else {
-            audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.FAILED, null, "Failed attempt: accepting system terms user: ", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_ACCEPTED_TERMS",
+                    String.format("Terms acceptance failed. User account with email %s not found.", email),
+                    "Authentication", "auth_terms_404", null, null);
             throw new UserNotFoundException("User could not be found");
         }
     }
@@ -937,16 +1009,29 @@ public class UserService extends BaseConfig {
 
 
     public String forgotPasswordRequest(PassweordForgotRequest passweordForgotRequest) throws ChangeSetPersister.NotFoundException, MessagingException {
-        var user = userRepository.findByEmail(passweordForgotRequest.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var user = userRepository.findByEmail(passweordForgotRequest.email()).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_FORGOT_PASSWORD",
+                    String.format("Forgot password request failed. User account with email %s not found.", passweordForgotRequest.email()),
+                    "User Management", "user_forgot_password_404", null, null);
+            return new UserNotFoundException("User not found");
+        });
         var otpvalue = otpService.generateOTP(user.getEmail());
         mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD_FORGOT_REQUEST, NotificationType.PASSWORD_FORGOT_REQUEST.buildContent(Map.of("otp", otpvalue)), true);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_FORGOT_PASSWORD",
+                String.format("Forgot password OTP sent successfully to user %s.", user.getEmail()),
+                "User Management", "user_forgot_password_200", null, null);
         return "Otp sent to your email";
     }
 
 
     public void confirmForgotPassword(ConfirmForgotPasswordRequestDto confirmForgotPasswordRequestDto) {
-        var user = userRepository.findByEmail(confirmForgotPasswordRequestDto.email()).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var user = userRepository.findByEmail(confirmForgotPasswordRequestDto.email()).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_CONFIRM_FORGOT_PASSWORD",
+                    String.format("Confirm forgot password failed. User account with email %s not found.", confirmForgotPasswordRequestDto.email()),
+                    "User Management", "user_confirm_forgot_404", null, null);
+            return new UserNotFoundException("User not found");
+        });
 
         if (otpService.validateOtp(confirmForgotPasswordRequestDto.email(), confirmForgotPasswordRequestDto.otp())) {
 
@@ -957,12 +1042,29 @@ public class UserService extends BaseConfig {
 
             user.setPasswords(userPasswords);
             userRepository.save(user);
+
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_CONFIRM_FORGOT_PASSWORD",
+                    String.format("Password reset via forgot password completed successfully for user %s.", confirmForgotPasswordRequestDto.email()),
+                    "User Management", "user_confirm_forgot_200", null, null);
+        } else {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_CONFIRM_FORGOT_PASSWORD",
+                    String.format("Confirm forgot password failed for user %s. Invalid OTP provided.", confirmForgotPasswordRequestDto.email()),
+                    "User Management", "user_confirm_forgot_401", null, null);
         }
     }
 
 
     public UserData getUserById(Long id) {
-        var user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var user = userRepository.findById(id).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_VIEWED",
+                    String.format("User view failed. User with id %s not found.", id),
+                    "User Management", "user_view_404", null, null);
+            return new UserNotFoundException("User not found");
+        });
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_VIEWED",
+                String.format("User details viewed for user id %s (%s).", id, user.getEmail()),
+                "User Management", String.valueOf(id), user.getEmail(), null);
         return userResponseMapper(user);
     }
 
@@ -992,25 +1094,52 @@ public class UserService extends BaseConfig {
 
 
     public void approveUser(ApprovalConfigRequest approvalConfigRequest, UpdateRecordsType updateRecordsType) {
-        var user = userRepository.findById(approvalConfigRequest.entityId()).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        var user = userRepository.findById(approvalConfigRequest.entityId()).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_APPROVED",
+                    String.format("User approval failed. User with id %s not found.", approvalConfigRequest.entityId()),
+                    "User Management", "user_approval_404", null, null);
+            return new ResourceNotFoundException("User not found");
+        });
         if (approvalConfigRequest.approvalStatus() == ApprovalStatus.APPROVED && user.getStatus().equals("Inactive")) {
 
             user.setApprovalStatus(approvalConfigRequest.approvalStatus());
             user.setApprovalRemarks(approvalConfigRequest.remarks());
             user.setStatus("Active");
 
-
             userRepository.save(user);
+
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("approvalStatus", approvalConfigRequest.approvalStatus().name());
+            meta.put("remarks", approvalConfigRequest.remarks());
+            meta.put("newStatus", "Active");
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_APPROVED",
+                    String.format("User %s approved and activated successfully.", user.getEmail()),
+                    "User Management", String.valueOf(user.getId()), user.getEmail(), meta);
         } else {
             draftsService.approveRecordsUpdated(approvalConfigRequest, updateRecordsType);
+
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("approvalStatus", approvalConfigRequest.approvalStatus().name());
+            meta.put("remarks", approvalConfigRequest.remarks());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_APPROVED",
+                    String.format("User approval action completed for %s. Status: %s", user.getEmail(), approvalConfigRequest.approvalStatus()),
+                    "User Management", String.valueOf(user.getId()), user.getEmail(), meta);
         }
     }
 
     public void deleteUser(String email) {
-        var user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found"));
+        var user = userRepository.findByEmail(email).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_DELETED",
+                    String.format("User deletion failed. User account with email %s not found.", email),
+                    "User Management", "user_delete_404", null, null);
+            return new UserNotFoundException("User not found");
+        });
         user.setApprovalStatus(ApprovalStatus.PENDING_DELETE_APPROVAL);
         userRepository.save(user);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_DELETED",
+                String.format("User %s submitted for deletion approval.", email),
+                "User Management", String.valueOf(user.getId()), user.getEmail(), null);
     }
 
     private DeviceIdList setDeviceIdList(HttpServletRequest httpServletRequest,
@@ -1043,12 +1172,19 @@ public class UserService extends BaseConfig {
 
             user = userRepository.save(user);
 
-//                audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.SUCCESS, null, "Creating user:", user.getEmail(), "with role", roleConfig.getName());
-//                res.set(AuthEntityResponse.builder().message("User created successfully").statusCode(HttpStatus.OK.value()).build());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_PASSWORD_GENERATED",
+                    String.format("Password generated and sent successfully to user %s.", user.getEmail()),
+                    "User Management", "user_password_gen_200", null, null);
+
         } catch (MailServiceException e) {
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.CREATE, AuditEventStatus.FAILED, null, "User account creation interrupted; mail service error while sending credentials to: " + user.getEmail());
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_PASSWORD_GENERATED",
+                    String.format("Password generation for user %s interrupted. Mail service error: %s", user.getEmail(), e.getMessage()),
+                    "User Management", "user_password_gen_500", null, null);
             throw new MailServiceException("Unable to complete user creation. The system encountered an issue while sending the credentials notification email.");
         } catch (MessagingException e) {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.ERROR, AuditStatus.FAILURE, "USER_PASSWORD_GENERATED",
+                    String.format("Password generation for user %s interrupted. Messaging error: %s", user.getEmail(), e.getMessage()),
+                    "User Management", "user_password_gen_500", null, null);
             throw new RuntimeException(e);
         }
     }
