@@ -64,7 +64,7 @@ public class RoleConfigService {
 
         if (roleConfigRepository.findByName(name).isPresent()) {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_CREATED",
-                    String.format("Role creation failed — role with name '%s' already exists", name),
+                    String.format("Role creation failed - role with name '%s' already exists", name),
                     "Role", null, name, (Map<String,Object>) null);
             throw new RuntimeException("Role with name: " + name + " already exists");
         }
@@ -81,7 +81,7 @@ public class RoleConfigService {
         log.info("Role created successfully");
         
         auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_CREATED",
-                String.format("Role '%s' seeded and auto-approved — %d policies assigned", name, policyIds != null ? policyIds.size() : 0),
+                String.format("Role '%s' seeded and auto-approved - %d policies assigned", name, policyIds != null ? policyIds.size() : 0),
                 "Role", "role_" + roleConfig.getId(), roleConfig.getName(), Map.of(
                         "roleId", roleConfig.getId(),
                         "name", roleConfig.getName(),
@@ -98,7 +98,7 @@ public class RoleConfigService {
 
         if (roleConfigRepository.findByName(name).isPresent()) {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_CREATED",
-                    String.format("Role creation failed — role with name '%s' already exists", name),
+                    String.format("Role creation failed - role with name '%s' already exists", name),
                     "Role", null, name, (Map<String,Object>) null);
             throw new RuntimeException("Role with name: " + name + " already exists");
         }
@@ -177,13 +177,13 @@ public class RoleConfigService {
                 var draft = draftsService.createDraft(id, UpdateRecordsType.ROLE, draftSnapshot);
                 log.info("Role updated successfully");
 
-                // Meta is for workflow context only — NOT field changes
+                // Meta is for workflow context only - NOT field changes
                 Map<String, Object> meta = new HashMap<>();
                 meta.put("draftId", draft.getId());
                 meta.put("approvalAction", "UPDATE_SUBMITTED");
                 meta.put("requiresApproval", true);
 
-                // Log with before, after, meta — auto-diff computes field changes
+                // Log with before, after, meta - auto-diff computes field changes
                 auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_MODIFIED",
                         String.format("Role '%s' updated and submitted for approval", roleConfig.get().getName()),
                         "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(),
@@ -193,14 +193,14 @@ public class RoleConfigService {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role updated successfully").build());
             } else {
                 auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_MODIFIED",
-                        String.format("Role '%s' update failed — role is not active", roleConfig.get().getName()),
+                        String.format("Role '%s' update failed - role is not active", roleConfig.get().getName()),
                         "Role", "role_" + id, roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s is not active", id)).build());
                 log.warn("Role with the id {} is not active", id);
             }
         }, () -> {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_MODIFIED",
-                    String.format("Role update failed — role with id %s not found", id),
+                    String.format("Role update failed - role with id %s not found", id),
                     "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
@@ -240,13 +240,13 @@ public class RoleConfigService {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role activated successfully").build());
             } else {
                 auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_ACTIVATED",
-                        String.format("Role '%s' activation failed — role is already active", roleConfig.get().getName()),
+                        String.format("Role '%s' activation failed - role is already active", roleConfig.get().getName()),
                         "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Selected role is active").build());
             }
         }, () -> {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_ACTIVATED",
-                    String.format("Role activation failed — role with id %s not found", id),
+                    String.format("Role activation failed - role with id %s not found", id),
                     "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
@@ -286,14 +286,14 @@ public class RoleConfigService {
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.OK.value()).message("Role deactivated successfully").build());
             } else {
                 auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_DEACTIVATED",
-                        String.format("Role '%s' deactivation failed — role is already inactive", roleConfig.get().getName()),
+                        String.format("Role '%s' deactivation failed - role is already inactive", roleConfig.get().getName()),
                         "Role", "role_" + roleConfig.get().getId(), roleConfig.get().getName(), (Map<String,Object>) null);
                 res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message("Selected role is already inactive").build());
                 log.warn("Selected role is already inactive");
             }
         }, () -> {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_DEACTIVATED",
-                    String.format("Role deactivation failed — role with id %s not found", id),
+                    String.format("Role deactivation failed - role with id %s not found", id),
                     "Role", "role_" + id, null, (Map<String,Object>) null);
             res.set(AuthEntityResponse.builder().statusCode(HttpStatus.BAD_REQUEST.value()).message(String.format("Role with the id %s not found", id)).build());
         });
@@ -321,7 +321,7 @@ public class RoleConfigService {
                 });
 
         auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_VIEWED",
-                String.format("Roles list viewed — %d records", rolesData.getTotalElements()),
+                String.format("Roles list viewed - %d records", rolesData.getTotalElements()),
                 "Role", null, null, (Map<String,Object>) null);
 
         return RolesResponse.builder()
@@ -355,7 +355,7 @@ public class RoleConfigService {
             roleResponse.set(RoleResponse.builder().status(HttpStatus.OK.value()).message("Role Found").role(roleData).build());
         }, () -> {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "ROLE_VIEWED",
-                    String.format("Role view failed — role with id %s not found", id),
+                    String.format("Role view failed - role with id %s not found", id),
                     "Role", "role_" + id, null, (Map<String,Object>) null);
             log.warn("Role with the id {} not found", id);
         });
@@ -376,7 +376,7 @@ public class RoleConfigService {
         }
 
         auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "ROLE_VIEWED",
-                String.format("Roles by status %s viewed — %d records", status == 1 ? "Active" : "Inactive", rolesData.getTotalElements()),
+                String.format("Roles by status %s viewed - %d records", status == 1 ? "Active" : "Inactive", rolesData.getTotalElements()),
                 "Role", null, null, (Map<String,Object>) null);
 
         return RolesResponse.builder()

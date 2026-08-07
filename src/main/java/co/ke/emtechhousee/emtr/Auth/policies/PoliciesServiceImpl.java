@@ -1,13 +1,15 @@
 package co.ke.emtechhousee.emtr.Auth.policies;
 
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.CountService;
 import co.ke.emtechhousee.emtr.Auth.Role.entitiescount.enums.CountEntityType;
 import co.ke.emtechhousee.emtr.Auth.User.Request.ApprovalConfigRequest;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
-import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
-import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.Permissions;
 import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
@@ -26,6 +28,8 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.DTO.ModuleTy
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Services.ModuleConfigService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
+import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
 import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
@@ -34,11 +38,9 @@ import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -59,8 +61,9 @@ public class PoliciesServiceImpl implements PoliciesService {
     private final UserRepository userRepository;
     private final DraftsService draftsService;
     private final CountService countService;
-    private final  NotificationService notificationService;
+    private final NotificationService notificationService;
     private final RoleDetailsQueryService roleDetailsQueryService;
+    private final AuditEventService auditEvent;
 
 
     @Override
@@ -106,6 +109,17 @@ public class PoliciesServiceImpl implements PoliciesService {
         policyPermissionRepository.saveAll(policyPermissionList);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_CREATED",
+                String.format("Policy '%s' created and submitted for approval", policy.getPolicyName()),
+                "Policy", "policy_" + policy.getId(), policy.getPolicyName(), Map.of(
+                        "policyId", policy.getId(),
+                        "policyName", policy.getPolicyName(),
+                        "description", policy.getPolicyDescription() != null ? policy.getPolicyDescription() : "",
+                        "permissionCount", dto.permissionIds().size(),
+                        "moduleCount", dto.moduleIds().size(),
+                        "approvalStatus", policy.getApprovalStatus().name()
+                ));
+
         CheckerRequest req = new CheckerRequest();
         req.setChannel(NotificationChannel.BOTH);
         req.setPermissionName("APPROVE_POLICY");
@@ -119,7 +133,7 @@ public class PoliciesServiceImpl implements PoliciesService {
         req.setEntityName(policy.getPolicyName());
         req.setDescription("Policy Onboarding approval for " + policy.getPolicyName());
         req.setSubmittedAt(LocalDateTime.now().toString());
-        req.setAppLink("/admin/access-policies/view/" +policy.getId());
+        req.setAppLink("/admin/access-policies/view/" + policy.getId());
         notificationService.notifyChecker(req);
 
     }
@@ -163,6 +177,10 @@ public class PoliciesServiceImpl implements PoliciesService {
                 })
                 .toList();
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_VIEWED",
+                String.format("Policies list viewed: %d records", policiesPage.getTotalElements()),
+                "Policy", null, null, null);
+
         return new PageImpl<>(listResp, pageable, policiesPage.getTotalElements());
     }
 
@@ -172,13 +190,23 @@ public class PoliciesServiceImpl implements PoliciesService {
                 PermissionSpecificationQueries.search(permissionName, permissionCategory),
                 pageable
         );
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "PERMISSION_VIEWED",
+                String.format("Permissions list viewed: %d records", perms.getTotalElements()),
+                "Permission", null, null, null);
+
         return perms.map(PermissionsResponseDTO::toPermissionsResponseDTO);
     }
 
 
     @Override
     public PoliciesResponseDTO getPolicyById(Long policyId) {
-        var policy = policiesRepository.findById(policyId).orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+        var policy = policiesRepository.findById(policyId).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "POLICY_VIEWED",
+                    String.format("Policy view failed: policy with id %s not found", policyId),
+                    "Policy", "policy_" + policyId, null, null);
+            return new ResourceNotFoundException("Policy not found");
+        });
 
         var modules =
                 policyModuleRepository.findAllByPoliciesConfig_Id(policyId).stream().map(md -> ModuleRes.toMuleRes(md.getModuleType())).toList();
@@ -186,14 +214,24 @@ public class PoliciesServiceImpl implements PoliciesService {
         var permissions =
                 policyPermissionRepository.findByPoliciesConfig_Id(policyId).stream().map(p -> PermissionsResponseDTO.toPermissionsResponseDTO(p.getPermission())).toList();
         var policyRes = PolicyConfiGRequestDTO.fromEntityToResponse(policy);
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_VIEWED",
+                String.format("Policy '%s' viewed", policy.getPolicyName()),
+                "Policy", "policy_" + policyId, policy.getPolicyName(), null);
+
         return PoliciesResponseDTO.toResponseDTO(policyRes, permissions, modules);
 
     }
 
     @Override
     public PermissionsResponseDTO getPermissionsById(Long permissionId) {
+        var permission = findPermissionById(permissionId);
 
-        return PermissionsResponseDTO.toPermissionsResponseDTO(findPermissionById(permissionId));
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "PERMISSION_VIEWED",
+                String.format("Permission '%s' viewed", permission.getPermissionName()),
+                "Permission", "permission_" + permissionId, permission.getPermissionName(), null);
+
+        return PermissionsResponseDTO.toPermissionsResponseDTO(permission);
     }
 
     @Override
@@ -203,7 +241,21 @@ public class PoliciesServiceImpl implements PoliciesService {
         Long policyId = dto.policyDetails().id();
 
         PoliciesConfig policy = policiesRepository.findById(policyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Policy not found"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "POLICY_MODIFIED",
+                            String.format("Policy update failed: policy with id %s not found", policyId),
+                            "Policy", "policy_" + policyId, null, null);
+                    return new ResourceNotFoundException("Policy not found");
+                });
+
+        // Capture BEFORE state
+        PoliciesConfig before = new PoliciesConfig();
+        before.setId(policy.getId());
+        before.setPolicyName(policy.getPolicyName());
+        before.setPolicyDescription(policy.getPolicyDescription());
+        before.setApprovalStatus(policy.getApprovalStatus());
+
+        // Apply changes
         policy.setPolicyName(dto.policyDetails().policyName());
         policy.setPolicyDescription(dto.policyDetails().policyDescription());
         policy.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
@@ -215,11 +267,29 @@ public class PoliciesServiceImpl implements PoliciesService {
 //        if (policy.getNumberOfPermissions() < 1) {
 //        }
 //        policy.setPoliciesStatus(PoliciesStatus.INACTIVE);
-        var draft=draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY, new PolicyModulePermissions(
+        var draft = draftsService.createDraft(dto.policyDetails().id(), UpdateRecordsType.POLICY, new PolicyModulePermissions(
                 policy, dto.moduleIds(), dto.permissionIds()
         ));
 //        policiesRepository.save(policy);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
+        // Capture AFTER state
+        PoliciesConfig after = new PoliciesConfig();
+        after.setId(policy.getId());
+        after.setPolicyName(dto.policyDetails().policyName());
+        after.setPolicyDescription(dto.policyDetails().policyDescription());
+        after.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
+
+        // Meta is for workflow context only
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("draftId", draft.getId());
+        meta.put("approvalAction", "UPDATE_SUBMITTED");
+        meta.put("requiresApproval", true);
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_MODIFIED",
+                String.format("Policy '%s' updated and submitted for approval", policy.getPolicyName()),
+                "Policy", "policy_" + policy.getId(), policy.getPolicyName(),
+                before, after, meta);
 
         CheckerRequest req = new CheckerRequest();
         req.setChannel(NotificationChannel.BOTH);
@@ -234,7 +304,7 @@ public class PoliciesServiceImpl implements PoliciesService {
         req.setEntityName(policy.getPolicyName());
         req.setDescription("Policy update approval for " + policy.getPolicyName());
         req.setSubmittedAt(LocalDateTime.now().toString());
-        req.setAppLink("/admin/access-policies/view/" +policy.getId());
+        req.setAppLink("/admin/access-policies/view/" + policy.getId());
         notificationService.notifyChecker(req);
     }
 
@@ -245,6 +315,13 @@ public class PoliciesServiceImpl implements PoliciesService {
                 UpdateRecordsType.POLICY);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_APPROVED",
+                String.format("Policy approval processed with status: %s", approvalConfigRequest.approvalStatus()),
+                "Policy", "policy_" + approvalConfigRequest.entityId(), null, Map.of(
+                        "entityId", approvalConfigRequest.entityId(),
+                        "approvalStatus", approvalConfigRequest.approvalStatus().name(),
+                        "updateRecordsType", UpdateRecordsType.POLICY.name()
+                ));
     }
 
     @Transactional
@@ -253,10 +330,34 @@ public class PoliciesServiceImpl implements PoliciesService {
         draftsService.approveRecordsUpdated(approvalConfigRequest,
                 approvalConfigRequest.updateRecordsType());
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_APPROVED",
+                String.format("Policy approval processed with status: %s", approvalConfigRequest.approvalStatus()),
+                "Policy", "policy_" + approvalConfigRequest.entityId(), null, Map.of(
+                        "entityId", approvalConfigRequest.entityId(),
+                        "approvalStatus", approvalConfigRequest.approvalStatus().name(),
+                        "updateRecordsType", approvalConfigRequest.updateRecordsType().name()
+                ));
     }
 
     @Transactional
     public void deletePolicies(Long policyId) {
+        var policy = policiesRepository.findById(policyId).orElse(null);
+
+        // Capture full state before deletion for rollback capability
+        Map<String, Object> deletedState = null;
+        String policyName = null;
+        if (policy != null) {
+            policyName = policy.getPolicyName();
+            deletedState = new HashMap<>();
+            deletedState.put("policyId", policy.getId());
+            deletedState.put("policyName", policy.getPolicyName());
+            deletedState.put("policyDescription", policy.getPolicyDescription() != null ? policy.getPolicyDescription() : "");
+            deletedState.put("numberOfPermissions", policy.getNumberOfPermissions());
+            deletedState.put("policiesStatus", policy.getPoliciesStatus() != null ? policy.getPoliciesStatus().name() : "");
+            deletedState.put("approvalStatus", policy.getApprovalStatus() != null ? policy.getApprovalStatus().name() : "");
+        }
+
         policyPermissionRepository.deleteByPoliciesConfig_Id(policyId);
         policyModuleRepository.deleteByPoliciesConfig_Id(policyId);
         policiesRepository.deleteById(policyId);
@@ -265,6 +366,9 @@ public class PoliciesServiceImpl implements PoliciesService {
 //        policiesRepository.save(policy);
         countService.calculateCounts(policiesRepository.getPolicyCounts(), CountEntityType.POLICIES);
 
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "POLICY_DELETED",
+                String.format("Policy '%s' deleted", policyName != null ? policyName : policyId),
+                "Policy", "policy_" + policyId, policyName, deletedState);
 
     }
 
@@ -300,7 +404,7 @@ public class PoliciesServiceImpl implements PoliciesService {
         log.warn("Found {}", users.size());
         if (!users.isEmpty()) {
 
-            var userSetEmail= users.stream().map(User::getEmail).collect(Collectors.toSet());
+            var userSetEmail = users.stream().map(User::getEmail).collect(Collectors.toSet());
             log.warn("getSetOfEmailsFromPolicies policies user set " + userSetEmail);
             return userSetEmail;
         } else {
@@ -312,12 +416,34 @@ public class PoliciesServiceImpl implements PoliciesService {
     @Override
     public void updatePermissions(PermissionRequestDto permissionRequestDto) {
         var permission = permissionsRepository.findById(permissionRequestDto.id())
-                .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "PERMISSION_MODIFIED",
+                            String.format("Permission update failed: permission with id %s not found", permissionRequestDto.id()),
+                            "Permission", "permission_" + permissionRequestDto.id(), null, null);
+                    return new ResourceNotFoundException("Permission not found");
+                });
+
+        // Capture BEFORE state
+        Permissions before = new Permissions();
+        before.setId(permission.getId());
+        before.setPermissionName(permission.getPermissionName());
+        before.setPermissionCategory(permission.getPermissionCategory());
+
 //        permission.setUpdatedAt(LocalDateTime.now());
         permission.setPermissionCategory(permissionRequestDto.permissionCategory());
         permission.setPermissionName(permissionRequestDto.permissionName());
         permissionsRepository.save(permission);
 
+        // Capture AFTER state
+        Permissions after = new Permissions();
+        after.setId(permission.getId());
+        after.setPermissionName(permission.getPermissionName());
+        after.setPermissionCategory(permission.getPermissionCategory());
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "PERMISSION_MODIFIED",
+                String.format("Permission '%s' updated", permission.getPermissionName()),
+                "Permission", "permission_" + permission.getId(), permission.getPermissionName(),
+                before, after, null);
     }
 
 
@@ -439,7 +565,7 @@ public class PoliciesServiceImpl implements PoliciesService {
 
     @Override
     public Map<String, List<String>> getModulePermissionsMap(List<Long> policyIds, List<Permissions> permissions) {
-        // permissions already loaded — reuse them
+        // permissions already loaded - reuse them
         // one query for modules
         List<PolicyModule> policyModules = policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
 
@@ -465,7 +591,8 @@ public class PoliciesServiceImpl implements PoliciesService {
         result.replaceAll((module, perms) -> perms.stream().distinct().toList());
         return result;
     }
-//
+
+    //
 //    @Override
 //    public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
 //        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(roleId);
@@ -517,10 +644,11 @@ public class PoliciesServiceImpl implements PoliciesService {
 //                .toList();
 //        return listResp;
 //    }
-@Override
-public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
-        return  roleDetailsQueryService.getRoleDetailsByRoleId(roleId);
-}
+    @Override
+    public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
+        return roleDetailsQueryService.getRoleDetailsByRoleId(roleId);
+    }
+
     @Override
     public List<ModuleTypeResponseDTO> getModulesByPolicyId(Long policyId) {
         var policyModules = policyModuleRepository.findAllByPoliciesConfig_Id(policyId);
@@ -544,9 +672,7 @@ public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
     }
 
 
-
-
     private String getCurrentUser() {
-        return SecurityContextHolder.getContext().getAuthentication()==null?"SYSTEM":SecurityContextHolder.getContext().getAuthentication().getName();
+        return SecurityContextHolder.getContext().getAuthentication() == null ? "SYSTEM" : SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }
