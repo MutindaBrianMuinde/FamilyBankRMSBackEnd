@@ -26,7 +26,7 @@ public class FileConfig {
     @JoinColumn(name = "gl_maintenance_id", nullable = false, foreignKey = @ForeignKey(name = "fk_file_config_gl_maintenance"))
     private GlMaintenance glMaintenance;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "session_id",
          foreignKey = @ForeignKey(name = "fk_file_config_session"))
     private ModuleSession session;
