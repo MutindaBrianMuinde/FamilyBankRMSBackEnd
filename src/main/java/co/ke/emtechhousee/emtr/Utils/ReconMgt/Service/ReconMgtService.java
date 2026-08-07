@@ -294,11 +294,6 @@ public class ReconMgtService {
         glReconMgtRepo.save(glReconMgt);
     }
 
-    /**
-     * Raw GLReconMgt.analytics JSON for a single GL/date/session, or null if no ReconMgt/
-     * GLReconMgt row exists yet for that scope — callers (DynamicAnalyticsService) should fall
-     * back to a live query in that case, e.g. for a historical date recon was never run for.
-     */
     public String getCachedGlAnalyticsJson(Long moduleTypeId, Long glId, Date reconDate, Long sessionId) {
         ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
 
@@ -524,7 +519,6 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
    }
 }
 
-    /** Latest COMPLETED ReconMgt per module, in one query instead of one round-trip per module. */
     public Map<Long, ReconMgt> fetchLatestSuccessRmgtByModules(List<Long> moduleTypeIds) {
         if (moduleTypeIds == null || moduleTypeIds.isEmpty()) {
             return Map.of();
@@ -545,7 +539,6 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
         return latestByModuleId;
     }
 
-    /** All COMPLETED ReconMgt runs for a module within a date window (inclusive), any session. */
     public List<ReconMgt> fetchSuccessRmgtByModuleAndDateRange(Long moduleTypeId, Date startDate, Date endDate) {
         return reconMgtRepo.findByModuleType_IdAndStatusAndReconDateBetween(moduleTypeId, ReconMgtStatus.COMPLETED, startDate, endDate);
     }
@@ -570,9 +563,8 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
                     moduleTypeId,
                     ReconMgtStatus.COMPLETED);
         }
-log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
+        log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
         if (results.size() < 2) {
-//            throw new ResourceNotFoundException("Second latest successful recon management record not found");
             return results.get(0);
         }
 
@@ -583,10 +575,7 @@ log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getRecon
         return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
                 moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
     }
-//    public ReconMgt fetcharliestSuccessRmgtByModuleAndSessionId(Long moduleTypeId) {
-//        return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
-//                moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
-//    }
+
 
     public ResponseEntity<Map<String, Object>> fetchLatestSuccessfulReconDate(
             @NonNull Long moduleTypeId,
