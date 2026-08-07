@@ -27,9 +27,11 @@ public class AmountAdjustment {
     @Column(name = "label", length = 200)
     private String label; // Optional user description (e.g., "Commission")
 
+    @Builder.Default
     @Column(name = "enabled", columnDefinition = "boolean default true")
     private Boolean enabled = true;
 
+    @Builder.Default
     @Column(name = "priority")
     private Integer priority = 0;
 

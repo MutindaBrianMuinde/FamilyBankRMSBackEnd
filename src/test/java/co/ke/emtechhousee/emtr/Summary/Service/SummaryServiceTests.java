@@ -21,6 +21,8 @@ class SummaryServiceTest {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
 
@@ -65,7 +67,7 @@ class SummaryServiceTest {
                 null,
                 null,
                 null,
-                null
+                null, null, null
         );
 
         Method method = SummaryService.class.getDeclaredMethod("sortBranchRenderContexts", List.class);

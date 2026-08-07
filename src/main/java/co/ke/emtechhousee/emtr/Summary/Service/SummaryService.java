@@ -37,7 +37,7 @@ import org.apache.commons.compress.archivers.zip.Zip64Mode;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
-import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -111,12 +111,12 @@ public class SummaryService {
     /** One configured calculation row for the lightweight summary preview */
     public record SummaryPreviewRow(String label, Map<String, Double> valuesByGl) {}
 
-    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
-        return generateSummaryExcel(reconDate, moduleId, moduleName, sessionId, branchCode, null);
+    public void generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, OutputStream out) throws Exception {
+        generateSummaryExcel(reconDate, moduleId, moduleName, sessionId, branchCode, null, out);
     }
 
 
-    public byte[] generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, Date startDate) throws Exception {
+    public void generateSummaryExcel(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, Date startDate, OutputStream out) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
@@ -274,14 +274,12 @@ public class SummaryService {
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         workbook.close();
 
         audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
                 Map.of("moduleId", moduleId, "moduleName", moduleName, "reconDate", reconDate, "layout", "accumulated"),
                 "Generated accumulated summary report for module: " + moduleName);
-        return out.toByteArray();
         } catch (Exception e) {
             audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
                     Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "reconDate", String.valueOf(reconDate), "layout", "accumulated", "reason", String.valueOf(e.getMessage())),
@@ -297,13 +295,14 @@ public class SummaryService {
         }
     }
 
-    public byte[] generateSummaryExcelForGl(
+    public void generateSummaryExcelForGl(
             Date reconDate,
             Long moduleId,
             String moduleName,
             Long glMaintenanceId,
             Long sessionId,
-            String branchCode
+            String branchCode,
+            OutputStream out
     ) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
@@ -324,14 +323,12 @@ public class SummaryService {
 
             renderGlSummarySheet(workbook, styles, activeGls.getFirst(), moduleId, moduleName, reconDate, sessionId, branchCode, null);
 
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
             workbook.write(out);
             workbook.close();
 
             audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
                     Map.of("moduleId", moduleId, "moduleName", moduleName, "glMaintenanceId", glMaintenanceId, "reconDate", reconDate),
                     "Generated per-GL summary report for module: " + moduleName);
-            return out.toByteArray();
         } catch (Exception e) {
             audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
                     Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "glMaintenanceId", String.valueOf(glMaintenanceId), "reconDate", String.valueOf(reconDate), "reason", String.valueOf(e.getMessage())),
@@ -348,7 +345,7 @@ public class SummaryService {
     }
 
     /** Module-level "per GL" summary: one workbook, one sheet per active GL).*/
-    public byte[] generateSummaryExcelPerGlSheets(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode) throws Exception {
+    public void generateSummaryExcelPerGlSheets(Date reconDate, Long moduleId, String moduleName, Long sessionId, String branchCode, OutputStream out) throws Exception {
         SXSSFWorkbook workbook = null;
         try {
             setRequestedBranchFilter(moduleId, branchCode);
@@ -371,14 +368,12 @@ public class SummaryService {
             log.info("Summary export (per-GL sheets) rendered total records: {} (moduleId={}, reconDate={}, gls={})",
                     totalRenderedRecords, moduleId, reconDate, activeGls.size());
 
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
             workbook.write(out);
             workbook.close();
 
             audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.SUCCESS,
                     Map.of("moduleId", moduleId, "moduleName", moduleName, "reconDate", reconDate, "layout", "per-gl-sheets", "glCount", activeGls.size()),
                     "Generated per-GL-sheets summary report for module: " + moduleName);
-            return out.toByteArray();
         } catch (Exception e) {
             audit.log(SYSTEM_MODULES.SUMMARY, AuditEventType.DOWNLOAD, AuditEventStatus.FAILED,
                     Map.of("moduleId", String.valueOf(moduleId), "moduleName", String.valueOf(moduleName), "reconDate", String.valueOf(reconDate), "layout", "per-gl-sheets", "reason", String.valueOf(e.getMessage())),
