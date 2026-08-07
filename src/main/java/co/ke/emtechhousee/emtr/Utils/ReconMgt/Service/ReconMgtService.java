@@ -406,7 +406,6 @@ public class ReconMgtService {
                 .build();
     }
 
-    /** Per-status {count, amount, countPercentage} breakdown, parsed from a GL's cached analytics JSON. */
     private Map<String, Object> parseGlAnalyticsSummary(String rawAnalyticsJson) {
         if (rawAnalyticsJson == null) {
             return Map.of();
