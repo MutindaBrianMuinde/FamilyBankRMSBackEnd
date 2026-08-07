@@ -4,9 +4,10 @@ import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
 import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
 import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
+import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.LoginResponse;
@@ -20,29 +21,28 @@ import co.ke.emtechhousee.emtr.Auth.Role.RoleConfig;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigRepository;
 import co.ke.emtechhousee.emtr.Auth.Role.RoleConfigService;
 import co.ke.emtechhousee.emtr.Auth.User.Request.*;
+import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
+import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
+import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
+import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
+import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
+import co.ke.emtechhousee.emtr.Auth.exceptions.ForbiddenOperationException;
+import co.ke.emtechhousee.emtr.Auth.exceptions.TermsNotAcceptedException;
+import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
+import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
+import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
+import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
+import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
+import co.ke.emtechhousee.emtr.exceptions.custom.*;
+import co.ke.emtechhousee.emtr.globaldraft.DraftsRepository;
 import co.ke.emtechhousee.emtr.globaldraft.DraftsService;
 import co.ke.emtechhousee.emtr.globaldraft.UpdateRecordsType;
-import co.ke.emtechhousee.emtr.globaldraft.DraftsRepository;
-import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
-import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyConfiGRequestDTO;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
 import co.ke.emtechhousee.emtr.notificationengine.enums.EntityType;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
-import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
-import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
-import co.ke.emtechhousee.emtr.Auth.User.Response.AuthResponse;
-import co.ke.emtechhousee.emtr.Auth.UserPasswords.UserPassword;
-import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordGenerator;
-import co.ke.emtechhousee.emtr.Auth.Utilities.PasswordUtil;
-import co.ke.emtechhousee.emtr.Auth.exceptions.ForbiddenOperationException;
-import co.ke.emtechhousee.emtr.Auth.exceptions.TermsNotAcceptedException;
-import co.ke.emtechhousee.emtr.Auth.exceptions.TokenValidationException;
-import co.ke.emtechhousee.emtr.Auth.exceptions.UserNotFoundException;
-import co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.JwtUtils;
-import co.ke.emtechhousee.emtr.MailComponent.MailService;
-import co.ke.emtechhousee.emtr.exceptions.custom.*;
 import co.ke.emtechhousee.emtr.notificationengine.requests.CheckerRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.MessagingException;
@@ -53,8 +53,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -66,7 +66,6 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Service
@@ -127,7 +126,7 @@ public class UserService extends BaseConfig {
                 });
         // Check account status
 
-        if (!Objects.equals(user.getStatus(), "Active") &&!Objects.equals(user.getStatus(), "PASWORD_RESET")) {
+        if (!Objects.equals(user.getStatus(), "Active") && !Objects.equals(user.getStatus(), "PASWORD_RESET")) {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Login attempt on an inactive account", email), "Authentication", "auth_failed_401",
                     "", null);
             throw new IllegalArgumentException("Account is inactive. Please contact your system admin.");
@@ -175,13 +174,12 @@ public class UserService extends BaseConfig {
         if (user.getIsLoggedIn() == 1
 //                && lastLogin.after(Calendar.getInstance())
 
-                && userDeviceIdsList.stream().noneMatch(id -> id.equals(jwtUtils.getValueFromCookie(httpServletRequest, "deviceId")))
+            && userDeviceIdsList.stream().noneMatch(id -> id.equals(jwtUtils.getValueFromCookie(httpServletRequest, "deviceId")))
         ) {
             auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGIN", String.format("Failed to authenticate user %s. Cannot authenticate multiple login sessions", email), "Authentication", "auth_session_401",
                     "", null);
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
         }
-
 
 
 //        // Check deactivated no-reply account
@@ -333,10 +331,20 @@ public class UserService extends BaseConfig {
         draftSnapshot.setRoleConfig(roleConfig);
         draftSnapshot.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
 
-     var draft=   draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
+        var draft = draftsService.createDraft(id, UpdateRecordsType.USER, draftSnapshot);
 
         user.setApprovalStatus(ApprovalStatus.PENDING_UPDATE_APPROVAL);
         userRepository.save(user);
+
+
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("draftId", draft.getId());
+        meta.put("approvalAction", "UPDATE_SUBMITTED");
+        meta.put("reason", "User details updates change requested");
+        meta.put("requiresApproval", true);
+
+        auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_MODIFIED", String.format("maker %s updated user account details for %s.", email, roleId), "Update User", "user_update_200",
+                "USER UPDATE 200", user, draftSnapshot, meta);
 
         CheckerRequest req = new CheckerRequest();
         req.setChannel(NotificationChannel.BOTH);
@@ -395,25 +403,40 @@ public class UserService extends BaseConfig {
 
         this.userRepository.findByEmail(email).ifPresentOrElse(userData -> {
             AtomicReference<User> user = new AtomicReference<>(userData);
+
+            //audit log metadata
+            Map<String, Object> meta = new HashMap<>();
+            meta.put("before", user.get().getStatus());
+
             user.get().setStatus(status);
-
-
             user.set(this.userRepository.save(user.get()));
 
             switch (status) {
                 case "Active" -> {
                     audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.ACTIVATE, AuditEventStatus.SUCCESS, null, "Activating user:", user.get().getEmail());
                     otpService.resetAllRetries(email);
+
+                    meta.put("after", status);
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_ACTIVATED", String.format("Activating user account for email %s ", email), "Activate User", "user_activate_200",
+                            "USER ACTIVATE 200", meta);
                 }
-                case "Locked" ->
-                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.LOCK, AuditEventStatus.SUCCESS, null, "Locking user:", user.get().getEmail());
-                case "Deleted" ->
-                        audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.DELETE, AuditEventStatus.SUCCESS, null, "Deleting user:", user.get().getEmail());
+                case "Locked" -> {
+                    meta.put("after", status);
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_LOCKED", String.format("Locking user account for email %s ", email), "Lock User", "user_lock_200",
+                            "USER LOCK 200", meta);
+                }
+                case "Deleted" -> {
+                    meta.put("after", status);
+                    meta.put("after", status);
+                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.INFO, AuditStatus.SUCCESS, "USER_DELETED", String.format("Deleting user account for email %s ", email), "Delete User", "user_delete_200",
+                            "USER DELETE 200", meta);
+                }
             }
 
             response.set(AuthEntityResponse.builder().message("User status updated successfully !").statusCode(HttpStatus.OK.value()).build());
         }, () -> {
-            audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "Updating user details attempt failed for invalid user:", email);
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_MODIFIED", String.format("Failed to update user account status for user with email account %s ", email), "Update User", "user_update_404",
+                    "USER UPDATE 404", null);
             throw new UserNotFoundException("User not found!");
         });
 
@@ -459,14 +482,14 @@ public class UserService extends BaseConfig {
                     audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Updating own password");
                 } else {
                     response.set(AuthEntityResponse.builder().message("The previous  password you provided is " +
-                            "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
+                                                                      "incorrect !").statusCode(HttpStatus.BAD_REQUEST.value()).build());
                 }
 
             } else {
 
 
                 response.set(AuthEntityResponse.builder().message(String.format("Account with the email %s is not " +
-                        "active ", email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
+                                                                                "active ", email)).statusCode(HttpStatus.BAD_REQUEST.value()).build());
 
             }
         }, () -> {
@@ -747,7 +770,7 @@ public class UserService extends BaseConfig {
 
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
                 AuditEventStatus.SUCCESS, null, "User logged in successfully");
-        if(user.getStatus().equals("PASWORD_RESET")){
+        if (user.getStatus().equals("PASWORD_RESET")) {
             generateAndSendPassword(user);
             return LoginResponse.builder()
                     .status(HttpStatus.OK.value())
@@ -1000,7 +1023,7 @@ public class UserService extends BaseConfig {
     }
 
 
-    private void generateAndSendPassword(User user){
+    private void generateAndSendPassword(User user) {
         String password = passwordGenerator.generatePassword();
         UserPassword userPassword = new UserPassword();
         userPassword.setPassword(passwordUtil.encode(password));
@@ -1014,7 +1037,7 @@ public class UserService extends BaseConfig {
 //                            CompletableFuture.runAsync(()->);
             mailService.sendEmail(user.getEmail(), NotificationType.PASSWORD,
                     NotificationType.PASSWORD.buildContent(Map.of(
-                            "password",password,"username",user.getEmail(),"appLink",applicationLink
+                            "password", password, "username", user.getEmail(), "appLink", applicationLink
                     ))
                     , true);
 
@@ -1029,11 +1052,13 @@ public class UserService extends BaseConfig {
             throw new RuntimeException(e);
         }
     }
+
     public void logoutOtherDevices(String userEmail) {
-                User user = userRepository.findByEmail(userEmail).orElseThrow(() -> {
-                    auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGOUT", String.format("Failed to logout user %s on all devices. user account with provided email not found", userEmail), "Authentication", "auth_failed_404",
-                            "", null);
-                    return new UserNotFoundException("User not found");});
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> {
+            auditEvent.log(AuditCategory.SECURITY, AuditSeverity.WARNING, AuditStatus.FAILURE, "USER_LOGOUT", String.format("Failed to logout user %s on all devices. user account with provided email not found", userEmail), "Authentication", "auth_failed_404",
+                    "", null);
+            return new UserNotFoundException("User not found");
+        });
         user.setTokenRevokedAt(LocalDateTime.now());
         user.setIsLoggedIn(0);
         userRepository.save(user);
