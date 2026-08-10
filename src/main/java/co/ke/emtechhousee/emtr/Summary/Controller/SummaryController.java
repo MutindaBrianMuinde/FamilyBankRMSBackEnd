@@ -17,9 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +34,7 @@ public class SummaryController {
     private final SummaryConfigService summaryConfigService;
 
     @GetMapping("/get-summary-file")
-    public ResponseEntity<StreamingResponseBody> geSummaryFile(
+    public ResponseEntity<?> geSummaryFile(
             @RequestParam("reconDate")
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate,
             @RequestParam(value = "moduleTypeId", required = false) Long moduleTypeId,
@@ -46,64 +44,63 @@ public class SummaryController {
             @RequestParam(value = "layout", defaultValue = "accumulated") String layout,
             @RequestParam(value = "startDate", required = false)
             @DateTimeFormat(pattern = "yyyy-MM-dd") Date startDate) {
-                Long resolvedModuleTypeId;
-                String moduleName;
-                boolean perGlSheets;
-                String fileName;
-                try {
-                    resolvedModuleTypeId = moduleTypeId;
-                    moduleName = "UnknownModule";
+        try {
 
-                    if (resolvedModuleTypeId == null && glMaintenanceId != null) {
-                        GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId).orElse(null);
-                        if (gl != null && gl.getModuleType() != null) {
-                            resolvedModuleTypeId = gl.getModuleType().getId();
-                            moduleName = gl.getModuleType().getModuleName();
-                        }
-                    }
+            Long resolvedModuleTypeId = moduleTypeId;
+            String moduleName = "UnknownModule";
 
-                    if (resolvedModuleTypeId != null) {
-                        moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
-                    }
-                    perGlSheets = glMaintenanceId == null && "per_gl".equalsIgnoreCase(layout);
-
-                    String namePrefix = perGlSheets ? "Summary_PerGL" : "Summary";
-                    if (branchCode != null && !branchCode.trim().isEmpty()) {
-                        fileName = String.format("branch_%s_%s_%tF_Module_%s.xlsx", branchCode, namePrefix, reconDate, moduleName);
-                    } else {
-                        fileName = String.format("%s_%tF_Module_%s.xlsx", namePrefix, reconDate, moduleName);
-                    }
-        } catch (Exception e) {
-            log.info("Error preparing summary file request: {}", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
-        }
-
-        final Long finalModuleTypeId = resolvedModuleTypeId;
-        final String finalModuleName = moduleName;
-        final boolean finalPerGlSheets = perGlSheets;
-
-        StreamingResponseBody streamingBody = outputStream -> {
-            try {
-                if (glMaintenanceId != null) {
-                    summaryService.generateSummaryExcelForGl(reconDate, finalModuleTypeId, finalModuleName, glMaintenanceId, sessionId, branchCode, outputStream);
-                } else if (finalPerGlSheets) {
-                    summaryService.generateSummaryExcelPerGlSheets(reconDate, finalModuleTypeId, finalModuleName, sessionId, branchCode, outputStream);
-                } else {
-                    summaryService.generateSummaryExcel(reconDate, finalModuleTypeId, finalModuleName, sessionId, branchCode, startDate, outputStream);
+            if (resolvedModuleTypeId == null && glMaintenanceId != null) {
+                GlMaintenance gl = glMaintenanceRepository.findById(glMaintenanceId).orElse(null);
+                if (gl != null && gl.getModuleType() != null) {
+                    resolvedModuleTypeId = gl.getModuleType().getId();
+                    moduleName = gl.getModuleType().getModuleName();
                 }
-            } catch (IOException e) {
-                throw e;
-            } catch (Exception e) {
-                log.error("Error generating summary file during streaming: {}", e.getMessage(), e);
-                throw new IOException("Failed to generate summary file: " + e.getMessage(), e);
             }
-        };
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-        headers.setContentDispositionFormData("attachment", fileName);
+            if (resolvedModuleTypeId != null) {
+                moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
+            }
+            boolean perGlSheets = glMaintenanceId == null && "per_gl".equalsIgnoreCase(layout);
+            byte[] excelData;
+            if (glMaintenanceId != null) {
+                excelData = summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode);
+            } else if (perGlSheets) {
+                excelData = summaryService.generateSummaryExcelPerGlSheets(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
+            } else {
+                excelData = summaryService.generateSummaryExcel(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode, startDate);
+            }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            String fileName;
+            log.info("BRANCH {}",branchCode);
 
-        return new ResponseEntity<>(streamingBody, headers, HttpStatus.OK);
+            String namePrefix = perGlSheets ? "Summary_PerGL" : "Summary";
+            if (branchCode != null && !branchCode.trim().isEmpty()) {
+                fileName = String.format(
+                        "branch_%s_%s_%tF_Module_%s.xlsx",
+                        branchCode,
+                        namePrefix,
+                        reconDate,
+                        moduleName
+                );
+            } else {
+                fileName = String.format(
+                        "%s_%tF_Module_%s.xlsx",
+                        namePrefix,
+                        reconDate,
+                        moduleName
+                );
+            }
+            headers.setContentDispositionFormData("attachment", fileName);
+
+            return new ResponseEntity<>(excelData, headers, HttpStatus.OK);
+
+        } catch (Exception e) {
+            log.info("Error generating summary file: {}", e);
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(null);
+        }
     }
 
     /**
