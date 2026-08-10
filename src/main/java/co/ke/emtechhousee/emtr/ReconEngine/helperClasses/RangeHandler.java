@@ -4,7 +4,9 @@ package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconProgressTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconciliationEngine;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -15,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -27,7 +31,9 @@ public class RangeHandler {
     private final ReconciliationEngine reconciliationEngine;
     private static final Set<ReconType> RANGE_RECON_SUPPORTED_TYPES = Set.of(ReconType.HR, ReconType.FINANCE,ReconType.UTILITIES);
     private final ModuleTypeRepo moduleTypeRepo;
+    private final ModuleSessionRepository moduleSessionRepository;
     private final ReconProgressTracker reconProgressTracker;
+    private final ReconHelperMethods reconHelperMethods;
 
     public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
@@ -44,6 +50,7 @@ public class RangeHandler {
                     " modules, coming soon for other modules");
         }
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
+        assertStartsImmediatelyAfterLastRecon(moduleType, sessionId, dates.get(0));
 
         reconProgressTracker.beginRange(moduleTypeId, dates.size());
         try {
@@ -84,6 +91,21 @@ public class RangeHandler {
             current = current.plusDays(1);
         }
         return dates;
+    }
+
+    private void assertStartsImmediatelyAfterLastRecon(ModuleType moduleType, Long sessionId, String startDate) {
+        ModuleSession session = sessionId != null
+                ? moduleSessionRepository.findById(sessionId).orElse(null)
+                : null;
+        reconHelperMethods.checkPreviousReconExists(parseIsoDate(startDate), moduleType, session);
+    }
+
+    private Date parseIsoDate(String isoDate) {
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd").parse(isoDate);
+        } catch (ParseException e) {
+            throw new ResourceValidationException("Invalid date: " + isoDate);
+        }
     }
 
     public ResponseEntity<?> buildFileMissResponse(FileMissChoiceException fmce) {
