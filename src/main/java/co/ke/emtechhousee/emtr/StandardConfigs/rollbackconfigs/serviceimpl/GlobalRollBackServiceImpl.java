@@ -452,7 +452,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         StringBuilder logBuilder = new StringBuilder();
         try{
         if(request.getStartDate()!=null){
-//            List<LocalDate> listReconDate=request.getStartDate().datesUntil(request.getReconDate().plusDays(1)).toList();
             List<LocalDate> listReconDate = request.getStartDate()
                     .datesUntil(request.getReconDate().plusDays(1))
                     .sorted(Comparator.reverseOrder())
