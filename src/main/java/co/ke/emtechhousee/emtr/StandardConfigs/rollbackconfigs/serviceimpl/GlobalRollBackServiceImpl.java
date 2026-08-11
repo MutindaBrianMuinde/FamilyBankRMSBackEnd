@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
@@ -90,7 +91,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final NotificationService notificationService;
     private final KraService kraService;
     private final OnboardingBatchRepository onboardingBatchRepository;
-    
+    private final OutstandingTrackerRepository outstandingTrackerRepository;
     @Autowired
     private EntityManager em;
     @Transactional
@@ -451,7 +452,11 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         StringBuilder logBuilder = new StringBuilder();
         try{
         if(request.getStartDate()!=null){
-            List<LocalDate> listReconDate=request.getStartDate().datesUntil(request.getReconDate().plusDays(1)).toList();
+//            List<LocalDate> listReconDate=request.getStartDate().datesUntil(request.getReconDate().plusDays(1)).toList();
+            List<LocalDate> listReconDate = request.getStartDate()
+                    .datesUntil(request.getReconDate().plusDays(1))
+                    .sorted(Comparator.reverseOrder())
+                    .toList();
             log.warn("list of dates to rollback {}",listReconDate);
             for (LocalDate reconDate:listReconDate){
                 actualizeRollBack(request,reconDate,lastRollBackDate,logBuilder);
@@ -663,11 +668,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         Page<Transactions> page;
         do {
             Pageable pageable = PageRequest.of(pageNumber, batchSize);
-            //            page = transactionsRepository.findByGlMaintenanceAndSessionId(glMaintance, sessionId, pageable);
-            page =
-                    //                    transactionsRepository.findByGlMaintenanceAndSessionIdAndLastCheckedDate(glMaintance, sessionId, targetDate, pageable);
-                    //transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
-                    transactionsRepository.findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(glMaintance, targetDate, sessionId, pageable);
+            page=transactionsRepository.findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(glMaintance, targetDate, sessionId, pageable);
 
             List<Transactions> batch = page.getContent();
             log.warn("Updating transaction status");
@@ -680,8 +681,6 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             pageNumber++;
         } while (page.hasNext());
 
-        // Same as the no-session path: the rolled-back date's GLReconMgt row is deleted below,
-        // but these reverted transactions now belong to previousDate — refresh its analytics.
         reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, sessionId);
 
         String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s, Session: %s and Date: %s.%n",
@@ -880,26 +879,22 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-
-//    log.warn("Entered here to remove records for the outstanding tracker with the diff recon_date in transactions and session Id is {}",sessionId);
-
-//        transaction.getOutstandingTrackers().stream().map(
-//                outstandingTracker->{
-//                    outstandingTracker.setCounter(outstandingTracker.getCounter()-1);
-//                    outstandingTracker.setLastSeenDate(previousDate);
-//                    outstandingTracker.setLastSeenSessionId(previousSession);
-//                }
+//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
 //
-//        )
-        boolean removed = transaction.getOutstandingTrackers().removeIf(ot -> {
-            boolean dateMatches = ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate);
-            boolean sessionMatches = sessionId == null || ot.getFirstSeenDate().equals(sessionId);
-            return dateMatches && sessionMatches;
-        });
+//        boolean removed = transaction.getOutstandingTrackers().removeIf(ot -> {
+//            boolean dateMatches = ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate);
+//            boolean sessionMatches = sessionId == null || ot.getFirstSeenDate().equals(sessionId);
+//            return dateMatches && sessionMatches;
+//        });
 
-//        log.warn("removeTrackerEntry | txnId={} | targetDate={} | sessionId={} | removed={}",
-//                transaction.getId(), targetLocalDate, sessionId, removed);
+//    }
+
+    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+        // keep the in-memory list in sync so nothing downstream in this same
+        // request reads a stale tracker — same predicate, just also applied locally
+        transaction.getOutstandingTrackers().removeIf(ot ->
+                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
     }
 
     /// ////////
