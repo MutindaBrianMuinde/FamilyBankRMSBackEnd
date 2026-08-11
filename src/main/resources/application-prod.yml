@@ -1,0 +1,179 @@
+project-dir: /home/fblsadm/reconbackend/
+
+production: true
+
+server:
+  port: 3324
+#  ssl:
+#    enabled: true
+#    key-store-type: JKS
+#    key-store: /etc/ssl/reconssl/recon.jks
+#    key-store-password: Family@26
+#    key-alias: recon.familybank.co.ke
+  tomcat:
+    access-log-enabled: true
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 200MB
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+
+  application:
+    resources-directory: ${project-dir}src/main/resources
+    files:
+      logs:
+        exceptions: ${project-dir}src/main/resources/logs/exceptions/
+        user: ${project-dir}src/main/resources/logs/user/
+        event-log: ${project-dir}src/main/resources/logs/event-logs/event-log
+      certs:
+        certificate: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.pem
+        key: ${project-dir}src/main/resources/certs/emtrecons1.ebsafrica.com.key
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 20000
+          fetch_size: 100
+          batch_versioned_data: true
+        order_inserts: true
+        order_updates: true
+        generate_statistics: false
+        format_sql: false
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  sql:
+    init:
+      mode: always
+      platform: all
+
+  datasource:
+    url: jdbc:postgresql://172.16.11.63/recon_db
+    username: ${RECON_DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+
+    driverClassName: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 60000
+
+  #mail configs
+  mail:
+    host:  ${RECON_HOST:172.16.11.42}
+    port: ${RECON_PORT:25}
+    sender: ${RECON_EMAIL_SENDER:reconmaster@familybank.co.ke}
+    username: ${RECON_EMAIL_USERNAME:""}
+    password: ${RECON_EMAIL_PASSWORD:""}
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+      mail.smtp.ssl.enable: false
+
+
+logging:
+  level:
+    co:
+      ke:
+        emtechhousee:
+          emtr:
+            Utils:
+              GlobalFileReader:
+                XMLFileReader: DEBUG
+    org:
+      hibernate:
+        SQL: error
+        type:
+          descriptor:
+            sql:
+              BasicBinder: TRACE
+
+#jwt configs
+jwt:
+  jwtExpirationMinutes: 10
+  otpExpiryInSeconds: 180
+  jwtSecret:  ${RECON_JWT_SECRET}
+  refreshTokenDays: 7
+
+  password:
+    encoder:
+      secret: ${RECON_ENCODER_SECRET}
+      iteration: 33
+      keylength: 256
+
+organisation:
+  enableMaker: "true"
+  superUserEmail: no-reply@emtechhouse.co.ke
+  superUserFirstName: Superuser
+  superUserLastName: Admin
+  super_user_checker_email: recon@emtechouse.co.ke
+  super_user_checker_first_name: superuser
+  super_user_checker_last_name: checker
+
+
+app:
+  cors:
+    allowed-origins:
+      - "https://recon.familybank.co.ke"
+
+company_logo_path: /home/fblsadm/templates/fam.svg
+application_link: https://recon.familybank.co.ke/login
+bank:
+  terms_conditions_url: https://familybank.co.ke/family-bank/wp-content/uploads/2019/10/Terms-and-Conditions.pdf
+  privacy_url: https://familybank.co.ke/family-bank/wp-content/uploads/2025/11/PRIVACY_STATEMENT_UPDATED_2025.pdf
+  support-emails:
+    - applicationsupport@familybank.co.ke
+  linkedInProfile: https://www.linkedin.com/company/family-bank-ltd/posts/?feedView=all
+  list-extensions:
+    - "0625"
+    - "0458"
+    - "0479"
+    - "0641"
+
+fin:
+  host: localhost
+  port: 8583
+
+mail:
+  intervals: 86400
+  configurable: false
+  imap-host: ${IMAP_HOST}
+  imap-port: ${IMAP_PORT}
+  imap-username: ${RECON_EMAIL_USERNAME}
+  imap-password: ${RECON_EMAIL_PASSWORD}
+
+
+
+management:
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+
+audit:
+  log:
+    time:
+      path: src/main/resources/logs/audit/
+    interval: DAILY
+
+logo:
+  url:  ${BASE_64_LOGO}
+recon:
+  execution:
+    timeout-minutes: 30
+secret:
+  key: ${SFTP_ENCRYPTION_KEY}

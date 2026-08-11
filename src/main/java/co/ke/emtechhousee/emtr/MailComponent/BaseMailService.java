@@ -62,8 +62,10 @@ public abstract class BaseMailService extends BaseEmailTemplate {
             helper.setBcc(externalEmails.toArray(new String[0]));
             helper.setFrom(fromEmail);
             helper.setSubject(subject);
-            helper.setText(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType)), true);
-            attachLogo(helper);
+            helper.setText(
+                    applyBankLinks(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType))),
+                    true
+            );            attachLogo(helper);
             messages.add(message);
         }
         log.warn("sent list of emails");
@@ -81,10 +83,11 @@ public abstract class BaseMailService extends BaseEmailTemplate {
         {        String formattedEmail = String.format(BASE_TEMPLATE,subject, logoUrl,buildContent(content,notificationType));
             helper.setText(formattedEmail, true);
         }else {
-        helper.setText(
-                String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType)),
-                true
-        );
+
+            helper.setText(
+                    applyBankLinks(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType))),
+                    true
+            );
 
         attachLogo(helper);
         }

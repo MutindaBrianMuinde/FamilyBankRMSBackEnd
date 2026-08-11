@@ -1,7 +1,21 @@
 package co.ke.emtechhousee.emtr.MailComponent;
 
+import co.ke.emtechhousee.emtr.notificationengine.config.BankProperties;
+
 public abstract class BaseEmailTemplate {
 
+    private static BankProperties bankProperties;
+
+    public static void setBankProperties(BankProperties properties) {
+        BaseEmailTemplate.bankProperties = properties;
+    }
+
+    private static final String DEFAULT_TERMS_URL =
+            "https://familybank.co.ke/family-bank/wp-content/uploads/2019/10/Terms-and-Conditions.pdf";
+    private static final String DEFAULT_PRIVACY_URL =
+            "https://familybank.co.ke/family-bank/wp-content/uploads/2025/11/PRIVACY_STATEMENT_UPDATED_2025.pdf";
+    private static final String DEFAULT_LINKEDIN_URL =
+            "https://www.linkedin.com/company/family-bank-ltd/posts/?feedView=all";
 
     protected static final String BASE_TEMPLATE = """
             <!DOCTYPE html>
@@ -40,7 +54,6 @@ public abstract class BaseEmailTemplate {
                         %s
                     </div>
                     <div class="footer">
-                        <p>Support: <a href="mailto:applicationsupport@familybank.co.ke">applicationsupport@familybank.co.ke</a> | EXT. 0625 or 0458 or 0479 or 0641</p>
                         <p><a href="https://familybank.co.ke/family-bank/wp-content/uploads/2019/10/Terms-and-Conditions.pdf">Terms of Use</a> | <a href="https://familybank.co.ke/family-bank/wp-content/uploads/2025/11/PRIVACY_STATEMENT_UPDATED_2025.pdf">Privacy Policy</a></p>
                         <p>Family Bank, Family Bank Towers, Nairobi</p>
                         <p>Follow us: <a href="https://www.linkedin.com/company/family-bank-ltd/posts/?feedView=all">LinkedIn</a></p>
@@ -50,6 +63,36 @@ public abstract class BaseEmailTemplate {
             </body>
             </html>
             """;
+
+    /**
+     * Swaps the hardcoded footer links baked into BASE_TEMPLATE for YAML-configured
+     * ones, when present. Call this on the already-built HTML string — it does not
+     * change BASE_TEMPLATE, its placeholder count, or any existing .formatted(...) call.
+     *
+     * Usage: applyBankLinks(BASE_TEMPLATE.formatted(title, logoUrl, content));
+     */
+    protected static String applyBankLinks(String html) {
+        return html
+                .replace(DEFAULT_TERMS_URL, termsUrl())
+                .replace(DEFAULT_PRIVACY_URL, privacyUrl())
+                .replace(DEFAULT_LINKEDIN_URL, linkedinUrl());
+    }
+
+    private static String termsUrl() {
+        return orDefault(bankProperties == null ? null : bankProperties.getTermsConditionsUrl(), DEFAULT_TERMS_URL);
+    }
+
+    private static String privacyUrl() {
+        return orDefault(bankProperties == null ? null : bankProperties.getPrivacyUrl(), DEFAULT_PRIVACY_URL);
+    }
+
+    private static String linkedinUrl() {
+        return orDefault(bankProperties == null ? null : bankProperties.getLinkedinProfile(), DEFAULT_LINKEDIN_URL);
+    }
+
+    private static String orDefault(String value, String fallback) {
+        return (value == null || value.isBlank()) ? fallback : value;
+    }
 
 //    public abstract String build(NotificationEvent event, String logoUrl);
 }
