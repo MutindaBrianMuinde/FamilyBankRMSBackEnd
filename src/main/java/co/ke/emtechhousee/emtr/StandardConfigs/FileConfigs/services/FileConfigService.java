@@ -1,5 +1,9 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.services;
 
+import co.ke.emtechhousee.emtr.Audit.enums.AuditCategory;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditSeverity;
+import co.ke.emtechhousee.emtr.Audit.enums.AuditStatus;
+import co.ke.emtechhousee.emtr.Audit.service.AuditEventService;
 import co.ke.emtechhousee.emtr.Auth.User.UserService;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.dto.FileConfigDTO;
@@ -36,6 +40,7 @@ public class FileConfigService {
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final UserService userService;
     private final AuditTrailProvider audit;
+    private final AuditEventService auditEvent;
     private final ModuleSessionRepository moduleSessionRepository;
 
 
@@ -44,11 +49,21 @@ public class FileConfigService {
 
         // Validate GL Maintenance exists
         GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+                .orElseThrow(() -> {
+
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                            String.format("File config creation failed: GL Maintenance with id %s not found.", dto.getGlMaintenanceId()),
+                            "File Config", null, "file-config-" + dto.getFileName(), (Map<String,Object>) null);
+
+                    return new ResourceNotFoundException(
+                            "GL Maintenance not found with id: " + dto.getGlMaintenanceId());
+                });
 
         // Ensure GL Maintenance is not deleted
         if (glMaintenance.getDeletedBy() != null) {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                    String.format("File config creation failed: GL Maintenance with id %s has a deleted version. restore it to start using", dto.getGlMaintenanceId()),
+                    "File Config", null, "file-config-" + dto.getFileName(), (Map<String,Object>) null);
             throw new ResourceNotFoundException(
                     "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
         }
@@ -62,6 +77,10 @@ public class FileConfigService {
         if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
 
             if (dto.getSessionId() == null) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.ERROR, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                        String.format("File config creation failed: Session specification is required for this module", dto.getGlMaintenanceId()),
+                        "File Config", null, "file-config-" + dto.getFileName(), (Map<String,Object>) null);
+
                 throw new ResourceValidationException("Session is required for this module");
             }
 
