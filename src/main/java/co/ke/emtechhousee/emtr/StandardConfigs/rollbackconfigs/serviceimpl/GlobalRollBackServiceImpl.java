@@ -56,6 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -167,23 +168,23 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
             moduleType.setLastRollBackSessionId(gr.getSessionId().intValue());
         }
         moduleTypeRepo.save(moduleType);
-        MakerRequest makerRequest = new MakerRequest();
+//        MakerRequest makerRequest = new MakerRequest();
+//
+//        makerRequest.setChannel(NotificationChannel.BOTH);
+//
+//
+//        makerRequest.setEntityId(request.getId().toString());
+//        makerRequest.setEntityType(EntityType.ROLLBACK);
+//        makerRequest.setInitiatedBy(request.getRequestedBy());
+//
+//        makerRequest.setMakerName(request.getRequestedBy());
+//        makerRequest.setStatus(request.getRequestStatus().toString());
+//        makerRequest.setActionType("RECONCILIATION ROLLBACK");
+//        makerRequest.setEntityName(moduleType.getModuleName());
+//        makerRequest.setRemarks(request.getReason());
+//        makerRequest.setReviewedAt(LocalDateTime.now().toString());
 
-        makerRequest.setChannel(NotificationChannel.BOTH);
-
-
-        makerRequest.setEntityId(request.getId().toString());
-        makerRequest.setEntityType(EntityType.ROLLBACK);
-        makerRequest.setInitiatedBy(request.getRequestedBy());
-
-        makerRequest.setMakerName(request.getRequestedBy());
-        makerRequest.setStatus(request.getRequestStatus().toString());
-        makerRequest.setActionType("RECONCILIATION ROLLBACK");
-        makerRequest.setEntityName(moduleType.getModuleName());
-        makerRequest.setRemarks(request.getReason());
-        makerRequest.setReviewedAt(LocalDateTime.now().toString());
-
-        notificationService.notifyMaker(makerRequest);
+//        notificationService.notifyMaker(makerRequest);
         return gr;
     }
 
@@ -222,7 +223,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         MakerRequest makerRequest = new MakerRequest();
 
-        makerRequest.setChannel(NotificationChannel.BOTH);
+        makerRequest.setChannel(NotificationChannel.IN_APP);
 //        makerRequest.setPermissionName("APPROVE_ROLE");
 
         makerRequest.setEntityId(requestRollBack.getId().toString());
@@ -516,7 +517,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             }
         }
 
-        updateBridgeLastFlagged(getBridgeFlaggedToday(toLocalDate(targetDate)));
+        if(request.getModuleType().getHasBridgeFile()) {
+            updateBridgeLastFlagged(getBridgeFlaggedToday(glInfo,toLocalDate(targetDate)));
+        }
 
         if (glInfo.getModuleType().getReconType() == ReconType.MPESA_FLOAT) {
             performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
@@ -572,41 +575,28 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                     glMaintance.getId(), startOfDay, endOfDay, batchSize);
             log.info("Deleted batch of {} records for GL Number: {}", deletedCount, glMaintance.getGlNumber());
         } while (deletedCount == batchSize);
-//
-//        Calendar cal = Calendar.getInstance();
-//
-//
-//
-//        cal.setTime(targetDate);
-//        cal.add(Calendar.DAY_OF_MONTH, -1);
-//        Date previousDate = cal.getTime();
+
         var rmgt = reconMgtService.fetchSecondLatestSuccessRmgtByModule(moduleId, null);
 
         java.util.Date previousDate = new java.util.Date(rmgt.getReconDate().getTime());
         log.warn("previouse Date  {} and clas {}", previousDate, previousDate.getClass());
 
         int pageNumber = 0;
-        Page<Transactions> page;
+
+        Slice<Transactions> page;
         do {
             Pageable pageable = PageRequest.of(pageNumber, batchSize);
-//        page = transactionsRepository.findByGlMaintenance(glMaintance, pageable);
-
             page = transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
 
-
             List<Transactions> batch = page.getContent();
-            updateTransactionStatuses(batch, previousDate, targetDate, null,moduleId);
-
+            updateTransactionStatuses(batch, previousDate, targetDate, null, moduleId);
             transactionsRepository.saveAll(batch);
-            log.info("Updated batch {} of {} transactions for GL Number: {}",
-                    pageNumber + 1, page.getTotalPages(), glMaintance.getGlNumber());
+            log.info("Updated batch {} for GL Number: {}", pageNumber + 1, glMaintance.getGlNumber());
 
             pageNumber++;
         } while (page.hasNext());
 
-        // The rolled-back date's own GLReconMgt row is deleted outright by performReconMgtDeletion
-        // below (nothing to recompute there), but these reverted transactions now belong to
-        // previousDate — refresh that date's analytics so it reflects the restored records.
+
         reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, null);
 
         String logMsg = String.format("SUCCESS: Deleted from 'transactions' for GL Number: %s and Date: %s.%n",
@@ -651,12 +641,6 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                     glMaintance.getId(), startOfDay, endOfDay, sessionId, batchSize);
             log.info("Deleted batch of {} records for GL Number: {} and Session: {}", deletedCount, glMaintance.getGlNumber(), sessionId);
         } while (deletedCount == batchSize);
-
-//        Calendar cal = Calendar.getInstance();
-//        cal.setTime(targetDate);
-//        cal.add(Calendar.DAY_OF_MONTH, -1);
-//        Date previousDate = cal.getTime();
-
 
         var rmgt = reconMgtService.fetchSecondLatestSuccessRmgtByModule(moduleId, sessionId);
 
@@ -764,8 +748,8 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         }
     }
 
-    private Set<Transactions> getBridgeFlaggedToday(LocalDate targetDate) {
-        return new HashSet<>(transactionsRepository.findAllByLastFlagged(targetDate));
+    private Set<Transactions> getBridgeFlaggedToday(GlMaintenance glMaintenance,LocalDate targetDate) {
+        return new HashSet<>(transactionsRepository.findAllByGlMaintenanceAndLastFlagged(glMaintenance,targetDate));
     }
 
     private void updateBridgeLastFlagged(Set<Transactions> transaction) {
