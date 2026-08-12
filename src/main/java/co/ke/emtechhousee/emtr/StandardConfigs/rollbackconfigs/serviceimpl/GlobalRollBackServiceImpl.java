@@ -815,21 +815,12 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 .stream().findFirst();
 
 
-//                .filter(ot -> targetLocalDate.equals(((java.sql.Date) ot.getLastSeenDate()).toLocalDate())
-//                        && ot.getLastSeenSessionId().equals(currentSessionId))
-//                .findFirst();
-
-
-//        log.warn("previouse outstaanding tracker get:: {}", previousOuTracker.get().toString());
-
-
         previousOuTracker.ifPresent(ot -> {
             var lastseenSetSId = ot.getLastSeenSessionId();
             ot.setLastSeenSessionId(lastseenSetSId);
             ot.setCounter(ot.getCounter() - 1);
             transaction.setLastCheckedSessionId(moduleSession.getSessionOrder().longValue()-1);
 
-//            log.warn("transactionlast checked session {} ",transaction.getLastCheckedSessionId());
         });
 
 
@@ -843,8 +834,6 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         Optional<NewOutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
 
-//        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
-//                transaction.getId(), transaction.getOutstandingTrackers(), previousTracker);
 
         previousTracker.map(NewOutstandingTracker::getStatus).ifPresent(transaction::setStatus);
 
@@ -890,27 +879,28 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //
 //        transaction.getOutstandingTrackers().removeAll(toRemove);
 //    }
-private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-    List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-            .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-            .toList();
+//private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+//    List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+//            .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+//            .toList();
+//
+//    if (toRemove.isEmpty()) return;
+//
+//    // Bulk-delete the DB rows directly (fast path, bypasses persistence context).
+//    outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+//
+//    toRemove.forEach(em::detach);
+//}
 
-    if (toRemove.isEmpty()) return;
+    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+                .toList();
 
-    // Bulk-delete the DB rows directly (fast path, bypasses persistence context).
-    outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+        if (toRemove.isEmpty()) return;
 
-    // Detach these entities so Hibernate stops tracking them — this alone prevents the
-    // earlier double-delete bug. We deliberately do NOT call removeAll() on the parent's
-    // managed collection: that would structurally mutate a Hibernate-tracked collection
-    // with cascade=ALL + orphanRemoval=true, which schedules a cascade REMOVE on flush —
-    // and cascading a remove onto an already-detached entity throws
-    // "Removing a detached instance". Since nothing downstream re-reads this transaction's
-    // outstandingTrackers within the same request, leaving the stale in-memory references
-    // is harmless: the underlying rows are already deleted, and because the collection's
-    // *structure* was never touched, Hibernate has nothing to cascade for it at flush time.
-    toRemove.forEach(em::detach);
-}
+        transaction.getOutstandingTrackers().removeAll(toRemove);
+    }
     /// ////////
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
