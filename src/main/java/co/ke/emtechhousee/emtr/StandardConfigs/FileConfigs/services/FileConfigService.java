@@ -11,9 +11,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.repository.FileConfigRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.repository.GlMaintenanceRepository;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
-import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
@@ -39,7 +36,6 @@ public class FileConfigService {
     private final FileConfigRepository fileConfigRepository;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final UserService userService;
-    private final AuditTrailProvider audit;
     private final AuditEventService auditEvent;
     private final ModuleSessionRepository moduleSessionRepository;
 
@@ -71,7 +67,7 @@ public class FileConfigService {
         ModuleType moduleType = glMaintenance.getModuleType();
         ModuleSession session = null;
 
-        validateMultipleBalances(dto, moduleType);
+        validateMultipleBalances(dto, moduleType, "FILE_CONFIG_CREATION", null, dto.getFileName());
 
         // Handle session logic only when module requires sessions
         if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
@@ -85,14 +81,25 @@ public class FileConfigService {
             }
 
             session = moduleSessionRepository.findById(dto.getSessionId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+                    .orElseThrow(() -> {
+                        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                                String.format("File config creation failed: session with id %s not found", dto.getSessionId()),
+                                "FileConfig", null, dto.getFileName(), (Map<String,Object>) null);
+                        return new ResourceNotFoundException("Session not found");
+                    });
 
             if (!session.getModuleType().getId().equals(moduleType.getId())) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                        String.format("File config creation failed: session %s does not belong to module %s", dto.getSessionId(), moduleType.getModuleName()),
+                        "FileConfig", null, dto.getFileName(), (Map<String,Object>) null);
                 throw new ResourceValidationException("Session does not belong to this module");
             }
         } else {
 
             if (dto.getSessionId() != null) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_CREATION",
+                        String.format("File config creation failed: module '%s' does not support sessions", moduleType.getModuleName()),
+                        "FileConfig", null, dto.getFileName(), (Map<String,Object>) null);
                 throw new ResourceValidationException("This module does not support sessions");
             }
         }
@@ -136,44 +143,83 @@ public class FileConfigService {
 
         FileConfig saved = fileConfigRepository.save(fileConfig);
 
-        audit.log(
-                "File Configs",
-                AuditEventType.CREATE,
-                AuditEventStatus.SUCCESS,
-                Map.of("Creating File Config", dto),
-                "Created By " + userService.getFullNameOrEmail()
-        );
+        // CREATE: full entity snapshot in metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_CREATED",
+                String.format("File config '%s' created for GL '%s'", saved.getFileName(), glMaintenance.getGlName()),
+                "FileConfig", "file_config_" + saved.getId(), saved.getFileName(), Map.of(
+                        "fileConfigId", saved.getId(),
+                        "fileName", saved.getFileName(),
+                        "fileType", saved.getFileType() != null ? saved.getFileType().name() : "",
+                        "sourceType", saved.getSourceType() != null ? saved.getSourceType().name() : "",
+                        "fileExtension", saved.getFileExtension() != null ? saved.getFileExtension() : "",
+                        "glMaintenanceId", glMaintenance.getId(),
+                        "glName", glMaintenance.getGlName(),
+                        "sessionId", session != null ? session.getId() : "none",
+                        "status", saved.getStatus(),
+                        "createdBy", saved.getCreatedBy() != null ? saved.getCreatedBy() : ""
+                ));
 
         return mapToDTO(saved);
     }
     
     public FileConfigDTO getById(Long id) {
         FileConfig fileConfig = fileConfigRepository.findByIdAndNotDeleted(id)
-            .orElseThrow(() -> new ResourceNotFoundException("File Config not found with id: " + id));
+            .orElseThrow(() -> {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_VIEW",
+                        String.format("File config view failed: file config with id %s not found", id),
+                        "FileConfig", "file_config_" + id, null, (Map<String,Object>) null);
+                return new ResourceNotFoundException("File Config not found with id: " + id);
+            });
+        
+        // VIEW (single): null metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_VIEWED",
+                String.format("File config '%s' viewed", fileConfig.getFileName()),
+                "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
+        
         return mapToDTO(fileConfig);
     }
     
     public Page<FileConfigDTO> getAllFileConfigs(Pageable pageable) {
         Page<FileConfig> entityPage = fileConfigRepository.findAll(pageable);
+        
+        // VIEW (list): null resourceId and metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_VIEWED",
+                String.format("File configs list viewed: %d records", entityPage.getTotalElements()),
+                "FileConfig", null, null, (Map<String,Object>) null);
+        
         return entityPage.map(this::mapToDTO);
     }
 
     public Page<FileConfigDTO> search(String keyword, Pageable pageable) {
         Page<FileConfig> results = fileConfigRepository.search(keyword, pageable);
-        audit.log("File Configs ", AuditEventType.READ, AuditEventStatus.SUCCESS, Map.of("Searching File Configs " , keyword), "Searched By " + userService.getFullNameOrEmail());
+        
+        // VIEW (list): null resourceId and metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_VIEWED",
+                String.format("File configs searched with keyword '%s': %d records", keyword, results.getTotalElements()),
+                "FileConfig", null, null, (Map<String,Object>) null);
 
         return results.map(this::mapToDTO);
     }
     
     public List<FileConfigDTO> getByGlMaintenanceId(Long glMaintenanceId) {
         if (!glMaintenanceRepository.existsById(glMaintenanceId)) {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_VIEW",
+                    String.format("File config view failed: GL Maintenance with id %s not found", glMaintenanceId),
+                    "FileConfig", null, null, (Map<String,Object>) null);
             throw new ResourceNotFoundException(
                 "GL Maintenance not found with id: " + glMaintenanceId);
         }
 
-        return fileConfigRepository.findByGlMaintenanceId(glMaintenanceId).stream()
+        List<FileConfigDTO> results = fileConfigRepository.findByGlMaintenanceId(glMaintenanceId).stream()
             .map(this::mapToDTO)
             .collect(Collectors.toList());
+
+        // VIEW (list): null resourceId and metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_VIEWED",
+                String.format("File configs for GL Maintenance %s viewed: %d records", glMaintenanceId, results.size()),
+                "FileConfig", null, null, (Map<String,Object>) null);
+
+        return results;
     }
 
     public List<FileConfigDTO> getByModuleTypeId(Long moduleTypeId) {
@@ -181,26 +227,57 @@ public class FileConfigService {
             throw new ResourceValidationException("Module type id is required");
         }
 
-        return fileConfigRepository.findByModuleTypeId(moduleTypeId).stream()
+        List<FileConfigDTO> results = fileConfigRepository.findByModuleTypeId(moduleTypeId).stream()
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
+
+        // VIEW (list): null resourceId and metadata
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_VIEWED",
+                String.format("File configs for module type %s viewed: %d records", moduleTypeId, results.size()),
+                "FileConfig", null, null, (Map<String,Object>) null);
+
+        return results;
     }
     
     @Transactional
     public FileConfigDTO update(Long id, FileConfigDTO dto) {
 
         FileConfig fileConfig = fileConfigRepository.findByIdAndNotDeleted(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("File Config not found with id: " + id));
+                .orElseThrow(() -> {
+                    auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                            String.format("File config update failed: file config with id %s not found", id),
+                            "FileConfig", "file_config_" + id, null, (Map<String,Object>) null);
+                    return new ResourceNotFoundException("File Config not found with id: " + id);
+                });
+
+        // Capture BEFORE state
+        FileConfig before = new FileConfig();
+        before.setId(fileConfig.getId());
+        before.setFileName(fileConfig.getFileName());
+        before.setFileType(fileConfig.getFileType());
+        before.setSourceType(fileConfig.getSourceType());
+        before.setFileExtension(fileConfig.getFileExtension());
+        before.setFileDateFormat(fileConfig.getFileDateFormat());
+        before.setFileHasDate(fileConfig.getFileHasDate());
+        before.setMultipleBalances(fileConfig.getMultipleBalances());
+        before.setStatus(fileConfig.getStatus());
 
         // Validate / update GL Maintenance
         if (!fileConfig.getGlMaintenance().getId().equals(dto.getGlMaintenanceId())) {
 
             GlMaintenance glMaintenance = glMaintenanceRepository.findById(dto.getGlMaintenanceId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "GL Maintenance not found with id: " + dto.getGlMaintenanceId()));
+                    .orElseThrow(() -> {
+                        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                                String.format("File config update failed: GL Maintenance with id %s not found", dto.getGlMaintenanceId()),
+                                "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
+                        return new ResourceNotFoundException(
+                                "GL Maintenance not found with id: " + dto.getGlMaintenanceId());
+                    });
 
             if (glMaintenance.getDeletedBy() != null) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                        String.format("File config update failed: GL Maintenance with id %s has been deleted", dto.getGlMaintenanceId()),
+                        "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
                 throw new ResourceNotFoundException(
                         "GL Maintenance with id " + dto.getGlMaintenanceId() + " has been deleted");
             }
@@ -210,25 +287,37 @@ public class FileConfigService {
 
         ModuleType moduleType = fileConfig.getGlMaintenance().getModuleType();
         ModuleSession session = null;
-        validateMultipleBalances(dto, moduleType);
-
-        // Session handling
+        validateMultipleBalances(dto, moduleType, "FILE_CONFIG_UPDATE", "file_config_" + id, fileConfig.getFileName());
         if (Boolean.TRUE.equals(moduleType.getHasSessions())) {
 
             if (dto.getSessionId() == null) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                        String.format("File config update failed: session is required for module '%s'", moduleType.getModuleName()),
+                        "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
                 throw new ResourceValidationException("Session is required for this module");
             }
 
             session = moduleSessionRepository.findById(dto.getSessionId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+                    .orElseThrow(() -> {
+                        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                                String.format("File config update failed: session with id %s not found", dto.getSessionId()),
+                                "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
+                        return new ResourceNotFoundException("Session not found");
+                    });
 
             if (!session.getModuleType().getId().equals(moduleType.getId())) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                        String.format("File config update failed: session %s does not belong to module '%s'", dto.getSessionId(), moduleType.getModuleName()),
+                        "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
                 throw new ResourceValidationException("Session does not belong to this module");
             }
 
         } else {
 
             if (dto.getSessionId() != null) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                        String.format("File config update failed: module '%s' does not support sessions", moduleType.getModuleName()),
+                        "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
                 throw new ResourceValidationException("This module does not support sessions");
             }
         }
@@ -252,6 +341,9 @@ public class FileConfigService {
         }
 
         if (exists) {
+            auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_UPDATE",
+                    String.format("File config update failed: config with name '%s' and type '%s' already exists", dto.getFileName(), dto.getFileType()),
+                    "FileConfig", "file_config_" + id, fileConfig.getFileName(), (Map<String,Object>) null);
             throw new DuplicateResourceException(
                     "File Config already exists for FileName: " + dto.getFileName()
                             + " and FileType: " + dto.getFileType()
@@ -272,13 +364,23 @@ public class FileConfigService {
 
         FileConfig updated = fileConfigRepository.save(fileConfig);
 
-        audit.log(
-                "File Configs",
-                AuditEventType.UPDATE,
-                AuditEventStatus.SUCCESS,
-                Map.of("Updating File Config ID " + id, dto),
-                "Updated By " + userService.getFullNameOrEmail()
-        );
+        // Capture AFTER state
+        FileConfig after = new FileConfig();
+        after.setId(updated.getId());
+        after.setFileName(updated.getFileName());
+        after.setFileType(updated.getFileType());
+        after.setSourceType(updated.getSourceType());
+        after.setFileExtension(updated.getFileExtension());
+        after.setFileDateFormat(updated.getFileDateFormat());
+        after.setFileHasDate(updated.getFileHasDate());
+        after.setMultipleBalances(updated.getMultipleBalances());
+        after.setStatus(updated.getStatus());
+
+        // UPDATE: before/after overload
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_MODIFIED",
+                String.format("File config '%s' updated", updated.getFileName()),
+                "FileConfig", "file_config_" + updated.getId(), updated.getFileName(),
+                before, after, (Map<String,Object>) null);
 
         return mapToDTO(updated);
     }
@@ -286,11 +388,30 @@ public class FileConfigService {
     @Transactional
     public void delete(Long id) {
         FileConfig fileConfig = fileConfigRepository.findByIdAndNotDeleted(id)
-            .orElseThrow(() -> new ResourceNotFoundException("File Config not found with id: " + id));
-        
-        audit.log("File Configs ", AuditEventType.DELETE, AuditEventStatus.SUCCESS, Map.of("Deleteing File Configs with ID:", id), "Deleted By " + userService.getFullNameOrEmail());
+            .orElseThrow(() -> {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, "FILE_CONFIG_DELETION",
+                        String.format("File config deletion failed: file config with id %s not found", id),
+                        "FileConfig", "file_config_" + id, null, (Map<String,Object>) null);
+                return new ResourceNotFoundException("File Config not found with id: " + id);
+            });
 
+        // DELETE: capture full state before deletion for rollback
+        Map<String, Object> deletedState = new HashMap<>();
+        deletedState.put("fileConfigId", fileConfig.getId());
+        deletedState.put("fileName", fileConfig.getFileName());
+        deletedState.put("fileType", fileConfig.getFileType() != null ? fileConfig.getFileType().name() : "");
+        deletedState.put("sourceType", fileConfig.getSourceType() != null ? fileConfig.getSourceType().name() : "");
+        deletedState.put("fileExtension", fileConfig.getFileExtension() != null ? fileConfig.getFileExtension() : "");
+        deletedState.put("glMaintenanceId", fileConfig.getGlMaintenance().getId());
+        deletedState.put("glName", fileConfig.getGlMaintenance().getGlName());
+        deletedState.put("status", fileConfig.getStatus());
+
+        String fileName = fileConfig.getFileName();
         fileConfigRepository.delete(fileConfig);
+
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.INFO, AuditStatus.SUCCESS, "FILE_CONFIG_DELETED",
+                String.format("File config '%s' deleted", fileName),
+                "FileConfig", "file_config_" + id, fileName, deletedState);
     }
 
     
@@ -315,7 +436,7 @@ public class FileConfigService {
         return dto;
     }
 
-    private void validateMultipleBalances(FileConfigDTO dto, ModuleType moduleType) {
+    private void validateMultipleBalances(FileConfigDTO dto, ModuleType moduleType, String operation, String resourceId, String resourceName) {
         boolean multipleBalances = Boolean.TRUE.equals(dto.getMultipleBalances());
         if (!multipleBalances) {
             return;
@@ -323,6 +444,9 @@ public class FileConfigService {
 
         if (dto.getSourceType() == SourceType.SOURCE) {
             if (!Boolean.TRUE.equals(moduleType.getIsCoreCombinedFiles())) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
+                        String.format("File config %s failed: multiple balances not applicable for SOURCE type on module '%s'", operation.toLowerCase().replace("file_config_", ""), moduleType.getModuleName()),
+                        "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
                 throw new ResourceValidationException("Unapplicable!!!");
             }
             return;
@@ -330,11 +454,17 @@ public class FileConfigService {
 
         if (dto.getSourceType() == SourceType.DESTINATION) {
             if (!Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles())) {
+                auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
+                        String.format("File config %s failed: multiple balances not applicable for DESTINATION type on module '%s'", operation.toLowerCase().replace("file_config_", ""), moduleType.getModuleName()),
+                        "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
                 throw new ResourceValidationException("Unapplicable!!!");
             }
             return;
         }
 
+        auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
+                String.format("File config %s failed: multiple balances validation failed for source type '%s'", operation.toLowerCase().replace("file_config_", ""), dto.getSourceType()),
+                "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
         throw new ResourceValidationException("Unapplicable");
     }
 }
