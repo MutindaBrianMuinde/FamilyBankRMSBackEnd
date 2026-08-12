@@ -722,9 +722,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
-                log.warn("TIMING per-transaction {} took {} ms", transaction.getId(), System.currentTimeMillis() - tTxn);
             }
-            log.warn("TIMING updateTransactionStatuses total: {} ms for {} transactions", System.currentTimeMillis() - tStart, transactions.size());
         }
     }
 
@@ -878,21 +876,41 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
 //    }
 
-    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-                .toList();
+//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+//        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+//                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+//                .toList();
+//
+//        if (toRemove.isEmpty()) return;
+//
+//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+//
+//
+//        toRemove.forEach(em::detach);
+//
+//        transaction.getOutstandingTrackers().removeAll(toRemove);
+//    }
+private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+    List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+            .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+            .toList();
 
-        if (toRemove.isEmpty()) return;
+    if (toRemove.isEmpty()) return;
 
-        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+    // Bulk-delete the DB rows directly (fast path, bypasses persistence context).
+    outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
 
-
-        toRemove.forEach(em::detach);
-
-        transaction.getOutstandingTrackers().removeAll(toRemove);
-    }
-
+    // Detach these entities so Hibernate stops tracking them — this alone prevents the
+    // earlier double-delete bug. We deliberately do NOT call removeAll() on the parent's
+    // managed collection: that would structurally mutate a Hibernate-tracked collection
+    // with cascade=ALL + orphanRemoval=true, which schedules a cascade REMOVE on flush —
+    // and cascading a remove onto an already-detached entity throws
+    // "Removing a detached instance". Since nothing downstream re-reads this transaction's
+    // outstandingTrackers within the same request, leaving the stale in-memory references
+    // is harmless: the underlying rows are already deleted, and because the collection's
+    // *structure* was never touched, Hibernate has nothing to cascade for it at flush time.
+    toRemove.forEach(em::detach);
+}
     /// ////////
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {
