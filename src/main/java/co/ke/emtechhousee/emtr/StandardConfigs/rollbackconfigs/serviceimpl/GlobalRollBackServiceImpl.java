@@ -108,7 +108,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
     }
 
-    @Transactional
+
     @Override
     public GlobalRollbackRequest verifyRequest(VerifyRollbackRequestDto verifyRollbackRequestDto, RollBackType rollBackType) {
         return switch (rollBackType) {
@@ -163,11 +163,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         }
         request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
         var gr = globalRollbackRequestRepository.save(request);
-        moduleType.setLastRollBackDate(request.getReconDate());
-        if (gr.getSessionId() != null) {
-            moduleType.setLastRollBackSessionId(gr.getSessionId().intValue());
-        }
-        moduleTypeRepo.save(moduleType);
 //        MakerRequest makerRequest = new MakerRequest();
 //
 //        makerRequest.setChannel(NotificationChannel.BOTH);
@@ -285,7 +280,6 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
                             );
                         });
             }
-            log.warn("last roll back date {}  ::::api reconDate {}  ", moduleType.getLastRollBackDate(), dto.getReconDate());
 
             log.warn("recon date {} ::: rmgt Last succesful Date {}", requestDate, rmgtLastSuccessful.getReconDate());
 
@@ -692,8 +686,8 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
 
     private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long currentSessionId, Long moduleId) {
-        LocalDate previousLocalDate = toLocalDate(previousDate);
         LocalDate targetLocalDate = toLocalDate(targetDate);
+        long tStart = System.currentTimeMillis();
 
 
 
@@ -709,6 +703,8 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         }
 
         for (Transactions transaction : transactions) {
+            long tTxn = System.currentTimeMillis();
+
             if (currentSessionId == null || currentSessionId == 1) {
                 transaction.setLastCheckedDate(previousDate);
 
@@ -726,7 +722,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
+                log.warn("TIMING per-transaction {} took {} ms", transaction.getId(), System.currentTimeMillis() - tTxn);
             }
+            log.warn("TIMING updateTransactionStatuses total: {} ms for {} transactions", System.currentTimeMillis() - tStart, transactions.size());
         }
     }
 
@@ -871,13 +869,28 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //        });
 
 //    }
+//
+//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
+//        // keep the in-memory list in sync so nothing downstream in this same
+//        // request reads a stale tracker — same predicate, just also applied locally
+//        transaction.getOutstandingTrackers().removeIf(ot ->
+//                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
+//    }
 
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+                .toList();
+
+        if (toRemove.isEmpty()) return;
+
         outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-        // keep the in-memory list in sync so nothing downstream in this same
-        // request reads a stale tracker — same predicate, just also applied locally
-        transaction.getOutstandingTrackers().removeIf(ot ->
-                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
+
+
+        toRemove.forEach(em::detach);
+
+        transaction.getOutstandingTrackers().removeAll(toRemove);
     }
 
     /// ////////
