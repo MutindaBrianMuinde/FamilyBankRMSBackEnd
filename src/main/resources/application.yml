@@ -8,12 +8,6 @@ visa:
 
 server:
   port: 3324
-  #  ssl:
-  #    enabled: true
-  #    key-store-type: PKCS12
-  #    key-store: ${project-dir}src/main/resources/certs/keystore.p12
-  #    key-store-password: Emtech@2023/home/shivachi/Documents/Programs/Backend/Java/Projects/Emtech
-  #    key-alias: alias
   tomcat:
     access-log-enabled: true
 
@@ -67,6 +61,7 @@ spring:
     password: StrongPassword123
 
 
+
     driverClassName: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -74,11 +69,11 @@ spring:
 
   #mail configs
   mail:
-    host: zmail.emtechhouse.co.ke
-    port: 587
-    username: noreply-ib@emtechhouse.co.ke
-    password: N8r!X9v#Q2z@L5m
-    sender: noreply-ib@emtechhouse.co.ke
+    host:  ${RECON_HOST:zmail.emtechhouse.co.ke}
+    port: ${RECON_PORT:587}
+    username: ${RECON_EMAIL_USERNAME:noreply-ib@emtechhouse.co.ke}
+    password: ${RECON_EMAIL_PASSWORD:N8r!X9v#Q2z@L5m}
+    sender: ${RECON_EMAIL_SENDER:noreply-ib@emtechhouse.co.ke}
     properties:
       mail:
         smtp:
@@ -107,14 +102,14 @@ logging:
 
 #jwt configs
 jwt:
-  jwtExpirationMinutes: 5
+  jwtExpirationMinutes: 30
   otpExpiryInSeconds: 180
-  jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
+  jwtSecret: ${RECON_JWT_SECRET:23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a}
   refreshTokenDays: 7
 
   password:
     encoder:
-      secret: mysecret
+      secret: ${RECON_ENCODER_SECRET:mysecret}
       iteration: 33
       keylength: 256
 
@@ -129,68 +124,26 @@ organisation:
   super_user_checker_last_name: checker
 
 
-recon-files-management:
-  atm:
-    file-date: "20230502"
-  equitel-airtime:
-    file-date: "02-MAY-2023"
-
 sftp:
-  ssh-key-path: /home/brian-muinde/.ssh/id_ed25519
-
+  ssh-key-path: ${SFTP_KEY_PATH:/home/brian-muinde/.ssh/id_ed25519}
 
 app:
   cors:
-    allowed-origins:
-      - "http://192.168.250.137:4200"
-      - "http://localhost:4200"
-      - "http://172.16.1.44:4200"
-      - "http://192.168.1.185:4200"
-      - "http://197.155.71.138:3040"
-      - "http://localhost:3040"
-      - "https://reconmaster.emtechhouse.co.ke:3040/"
-      - "http://localhost:3000"
-      - "http://104.248.25.89:3000"
-
-
-#Cron Jobs
-files:
-  cron:
-    first: "0 30 16 * * *"
-    second: "0 7 7 * * *"
-    third: "0 50 10 * * *"
-    fourth: "0 0 14 * * *"
-    fifth: "0 0 15 * * *"
-
-#Email configs
-mm:
-  email:
-    sender: no-reply@emtechhouse.co.ke
-    port: 587
-    password: Pass123$$
-    subject: "YOUR LOGIN CREDENTIALS"
-    greetings: "<b>Dear User,</b>
-"
-    signoff: "
-
-<b>Kindly change the credentials especially password after your first sign in.</b>"
-    body1: "Your login credentials are : 
- <b>Username   :   <b>"
-    body2: "
-<b>Password   :   </b>"
-    body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
-    body4: "
-<p><a href=\""
-    body5: "\">Reset Password"
-    body6: "</a></p>
-<p>If you received this email in error, you can safely ignore this email.</p>"
-    subject1: "PASSWORD RESET."
-  token:
-    url: "http://localhost:4200/reset-password"
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://192.168.250.137:4200,http://localhost:4200,http://172.16.1.44:4200,http://192.168.1.185:4200,http://197.155.71.138:3040,http://localhost:3040,https://reconmaster.emtechhouse.co.ke:3040,http://localhost:3000,http://104.248.25.89:3000}
 
 company_logo_path: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/src/main/resources/templates/fam.svg
-equity_banner_path: /home/shivachi/prod/EMT_Dairy_App/resources/equity_bank_banner.jpeg
 application_link: http://127.0.0.1:4200/login
+bank:
+  terms_conditions_url: https://familybank.co.ke/family-bank/wp-content/uploads/2019/10/Terms-and-Conditions.pdf
+  privacy_url: https://familybank.co.ke/family-bank/wp-content/uploads/2025/11/PRIVACY_STATEMENT_UPDATED_2025.pdf
+  support-emails:
+    - applicationsupport@familybank.co.ke
+  linkedInProfile: https://www.linkedin.com/company/family-bank-ltd/posts/?feedView=all
+  list-extensions:
+    - "0625"
+    - "0458"
+    - "0479"
+    - "0641"
 
 fin:
   host: localhost
@@ -198,20 +151,16 @@ fin:
 
 mail:
 
-  download-directory: /home/gathu/Documents/recon/mail
+  download-directory: ${DOWNLOAD_DIRECTORY}
   filenames:
     -
   intervals: 86400
-
-  secret-file-location:  src/main/resources
-
   configurable: false
-
-  imap-host: zmail.emtechhouse.co.ke # or outlook: outlook.office365.com
+  imap-host: zmail.emtechhouse.co.ke
   imap-port: 993
-  imap-username: noreply-ib@emtechhouse.co.ke
-  imap-password:  N8r!X9v#Q2z@L5m
-  use-imap: false
+  imap-username: ${RECON_EMAIL_USERNAME}
+  imap-password: ${RECON_EMAIL_PASSWORD}
+
 
 management:
   endpoint:
@@ -237,9 +186,9 @@ audit:
     interval: DAILY
 
 logo:
-  url: data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iTGF5ZXJfMiIgZGF0YS1uYW1lPSJMYXllciAyIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MDcgMjI0Ij4KICA8ZGVmcz4KICAgIDxzdHlsZT4KICAgICAgLmNscy0xIHsKICAgICAgICBmaWxsOiAjZjlmYWZjOwogICAgICB9CgogICAgICAuY2xzLTIgewogICAgICAgIGZpbGw6ICMyYTViYTg7CiAgICAgIH0KICAgIDwvc3R5bGU+CiAgPC9kZWZzPgogIDxnIGlkPSJMYXllcl8xLTIiIGRhdGEtbmFtZT0iTGF5ZXIgMSI+CiAgICA8Zz4KICAgICAgPHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNzA3LDIyNEgwVjBoNzA3djIyNFoiLz4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPg==
+  url: ${BASE_64_LOGO:data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iTGF5ZXJfMiIgZGF0YS1uYW1lPSJMYXllciAyIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MDcgMjI0Ij4KICA8ZGVmcz4KICAgIDxzdHlsZT4KICAgICAgLmNscy0xIHsKICAgICAgICBmaWxsOiAjZjlmYWZjOwogICAgICB9CgogICAgICAuY2xzLTIgewogICAgICAgIGZpbGw6ICMyYTViYTg7CiAgICAgIH0KICAgIDwvc3R5bGU+CiAgPC9kZWZzPgogIDxnIGlkPSJMYXllcl8xLTIiIGRhdGEtbmFtZT0iTGF5ZXIgMSI+CiAgICA8Zz4KICAgICAgPHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNzA3LDIyNEgwVjBoNzA3djIyNFoiLz4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPg==}
 recon:
   execution:
     timeout-minutes: 30
 secret:
-  key: 8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3
+  key: ${SFTP_ENCRYPTION_KEY:8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3}

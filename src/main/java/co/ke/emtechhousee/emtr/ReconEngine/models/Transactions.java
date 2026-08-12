@@ -9,6 +9,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.annotation.CreatedBy;
@@ -26,10 +27,12 @@ import java.util.List;
 @Table(name = "transactions", indexes = {
         @Index(name = "idx_outstanding_lookup",
                 columnList = "moduleTypeId,source,status,reconDate,matchDate"),
-        @Index(name = "idx_module_source_status",
-                columnList = "moduleTypeId,source,status"),
         @Index(name = "idx_recon_match_dates",
-                columnList = "reconDate,matchDate")
+                columnList = "reconDate,matchDate"),
+        @Index(name = "idx_transactions_gl_maintenance_last_checked",
+        columnList = "gl_maintenance_id,lastCheckedDate"),
+        @Index(name = "idx_transactions_gl_last_flagged",
+                columnList = "gl_maintenance_id,lastFlagged")
 })
 @Getter
 @Setter
@@ -233,6 +236,8 @@ public class Transactions {
 
     @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("firstSeenDate DESC")
+    @BatchSize(size = 100)
+
     private List<NewOutstandingTracker> outstandingTrackers;
 
     @PrePersist

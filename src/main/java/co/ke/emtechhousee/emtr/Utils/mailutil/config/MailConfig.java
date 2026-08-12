@@ -25,8 +25,6 @@ public class MailConfig {
 
     private String downloadDirectory;
 
-    private String secretFileLocation;
-
     private String imapHost;
     private Integer imapPort = 993; // Default IMAP SSL port
     private String imapUsername;

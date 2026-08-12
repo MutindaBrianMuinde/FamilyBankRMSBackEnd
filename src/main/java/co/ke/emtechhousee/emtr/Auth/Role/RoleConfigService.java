@@ -155,7 +155,7 @@ public class RoleConfigService {
         });
         countService.calculateCounts(roleConfigRepository.getRoleCounts(), CountEntityType.ROLE);
 //        CheckerRequest req = new CheckerRequest();
-//        req.setChannel(NotificationChannel.BOTH);
+//        req.setChannel(NotificationChannel.IN_APP);
 //        req.setPermissionName("APPROVE_ROLE");
 //        req.setEntityId(roleEntity.getId().toString());
 //        req.setEntityType(EntityType.ROLE);
@@ -270,12 +270,7 @@ public class RoleConfigService {
 
             List<PolicyConfiGRequestDTO> policies = new ArrayList<>();
 
-//            if (roleConfig.() != null && !roleConfig.getAccessRights().isEmpty()) {
-//                roleConfig.getAccessRights().forEach(s -> {
-//                    accessRights.add(RoleAccessRights.builder().name(s.getName()).category(s.getCategory()).subCategory(s.getSubCategory()).accessRights(s).build());
-//                });
             policies = getPolicyRoles(roleConfig);
-//            }
 
             roleData.setPolicyDetails(policies);
             audit.log("ROLES", AuditEventType.READ, AuditEventStatus.SUCCESS, null, "Viewing role by id ", String.valueOf(id));
@@ -333,7 +328,6 @@ public class RoleConfigService {
 
     public List<PolicyConfiGRequestDTO> getPolicyRoles(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
-//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
         var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
         return policyConfig.stream().map(PolicyConfiGRequestDTO::fromEntityToResponse).toList();
 
@@ -341,9 +335,7 @@ public class RoleConfigService {
 
     public List<PoliciesConfig> getPolicyRolesEntity(RoleConfig role) {
         var policyRole = policyRoleRepository.findAllByRoleConfig_Id(role.getId());
-//        log.warning("configPolicy {}  " + policyRole.toString() + " from role id {} " + role);
-        var policyConfig = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
-        return policyConfig;
+        return policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
 
     }
 

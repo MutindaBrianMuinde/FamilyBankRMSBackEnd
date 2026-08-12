@@ -21,8 +21,6 @@ import java.util.Objects;
 public class MaxFolderSizeListener {
     @Value("${spring.application.resources-directory}")
     private String resources;
-    @Value(("${spring.application.journals.password}"))
-    private String val;
     private final MailService mailService;
     private final RoleConfigRepository roleConfigRepository;
 

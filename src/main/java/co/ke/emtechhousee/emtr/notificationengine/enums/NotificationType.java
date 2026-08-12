@@ -1,11 +1,13 @@
 package co.ke.emtechhousee.emtr.notificationengine.enums;
 
 import co.ke.emtechhousee.emtr.notificationengine.NotificationEntity;
+import co.ke.emtechhousee.emtr.notificationengine.config.BankProperties;
 
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 public enum NotificationType {
+
 
     LOGIN_OTP {
         @Override
@@ -513,12 +515,27 @@ public enum NotificationType {
     }
 
     private static String supportFooter(boolean otp) {
+        String supportEmail = bankProperties.getSupportEmails().isEmpty()
+                ? ""
+                : bankProperties.getSupportEmails().get(0);
+
+        String extensions =
+                String.join(
+                " or ",
+                bankProperties.getListExtensions()
+        );
 
         return
                 "<p style=\"" + FINE + "\">" +
                         "If you did not expect this email, contact us immediately at " +
-                        "<a href=\"mailto:applicationsupport@familybank.co.ke\" style=\"" + LINK + "\">" +
-                        "applicationsupport@familybank.co.ke</a>." +
+                        "<a href=\"mailto:" + safe(supportEmail) +
+                        "\" style=\"" + LINK + "\">" +
+                        safe(supportEmail) +
+                        "</a>." +
+                        "</p>" +
+
+                        "<p style=\"" + FINE + "\">" +
+                        "Contact EXT. " + safe(extensions) + "." +
                         "</p>" +
 
                         (otp
@@ -529,13 +546,25 @@ public enum NotificationType {
     }
 
     private static String securityFooter(boolean otp) {
+        String supportEmail =
+                bankProperties.getSupportEmails().isEmpty()
+                ? ""
+                : bankProperties.getSupportEmails().get(0);
+
+        String extensions =
+                String.join(
+                " or ",
+                bankProperties.getListExtensions()
+        );
 
         return
                 "<p style=\"" + FINE + "\">" +
                         "If you did not initiate this request, contact us immediately at " +
-                        "<a href=\"mailto:applicationsupport@familybank.co.ke\" style=\"" + LINK + "\">" +
-                        "applicationsupport@familybank.co.ke</a> " +
-                        "or Contact EXT. 0625 or 0458 or 0479 or 0641." +
+                        "<a href=\"mailto:" + safe(supportEmail) +
+                        "\" style=\"" + LINK + "\">" +
+                        safe(supportEmail) +
+                        "</a> " +
+                        "or Contact EXT. " + safe(extensions) + "." +
                         "</p>" +
 
                         "<p style=\"" + FINE + "\">" +
@@ -731,4 +760,10 @@ public enum NotificationType {
 
 
     public abstract String buildUiMessage(NotificationEntity entity);
+
+    private static BankProperties bankProperties;
+
+    public static void setBankProperties(BankProperties properties) {
+        NotificationType.bankProperties = properties;
+    }
 }
