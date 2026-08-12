@@ -447,7 +447,7 @@ public class FileConfigService {
                 auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
                         String.format("File config %s failed: multiple balances not applicable for SOURCE type on module '%s'", operation.toLowerCase().replace("file_config_", ""), moduleType.getModuleName()),
                         "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
-                throw new ResourceValidationException("Unapplicable!!!");
+                throw new ResourceValidationException("File config failed: multiple balances not applicable for SOURCE type on this module!!!");
             }
             return;
         }
@@ -457,7 +457,7 @@ public class FileConfigService {
                 auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
                         String.format("File config %s failed: multiple balances not applicable for DESTINATION type on module '%s'", operation.toLowerCase().replace("file_config_", ""), moduleType.getModuleName()),
                         "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
-                throw new ResourceValidationException("Unapplicable!!!");
+                throw new ResourceValidationException("File config failed: multiple balances not applicable for DESTINATION type on this module!!!");
             }
             return;
         }
@@ -465,6 +465,6 @@ public class FileConfigService {
         auditEvent.log(AuditCategory.CONFIGURATION, AuditSeverity.WARNING, AuditStatus.FAILURE, operation,
                 String.format("File config %s failed: multiple balances validation failed for source type '%s'", operation.toLowerCase().replace("file_config_", ""), dto.getSourceType()),
                 "FileConfig", resourceId, resourceName, (Map<String,Object>) null);
-        throw new ResourceValidationException("Unapplicable");
+        throw new ResourceValidationException("File config failed: multiple balances validation failed for source type");
     }
 }
