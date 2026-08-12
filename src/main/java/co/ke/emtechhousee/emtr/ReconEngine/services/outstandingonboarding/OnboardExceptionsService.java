@@ -273,6 +273,7 @@ public class OnboardExceptionsService {
                 String currency          = currencyIdx     != null ? getString(row.getCell(currencyIdx))                   : null;
 
                 Transactions tx = new Transactions();
+                tx.setUniqueRef(UUID.randomUUID().toString());
                 tx.setReconDate(reconDate);
                 tx.setValueDate(valueDate);
                 tx.setRrn(rawRef);
@@ -540,6 +541,7 @@ public class OnboardExceptionsService {
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx)) : null;
                 String branch = branchIdx != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency = currencyIdx != null ? getString(row.getCell(currencyIdx)) : null;
+                String uniqueRef = UUID.randomUUID().toString();
 
                 SourceType source = resolveSource(sourceVal, derivedTranType);
 
@@ -565,7 +567,8 @@ public class OnboardExceptionsService {
                         parsedAmount,                                       // 18 total_amount
                         parsedAmount,                                       // 19 original_amount
                         source != null ? source.name() : null,              // 20 source
-                        Boolean.FALSE                                       // 21 is_verified
+                        Boolean.FALSE,                                       // 21 is_verified
+                        uniqueRef
                 };
 
                 batchArgs.add(args);
@@ -660,10 +663,11 @@ public class OnboardExceptionsService {
                     total_amount,
                     original_amount,
                     source,
-                    is_verified
+                    is_verified,
+                    unique_ref
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 
@@ -1048,6 +1052,7 @@ public class OnboardExceptionsService {
             if (amount == null || amount.compareTo(BigDecimal.ZERO) == 0) continue;
 
             Transactions tx = new Transactions();
+            tx.setUniqueRef(UUID.randomUUID().toString());
             tx.setReconDate(parseDateWithFormat(row.getCell(0), dateFormat));
             tx.setRrn(rrn);
             tx.setTranId(getString(row.getCell(2)));

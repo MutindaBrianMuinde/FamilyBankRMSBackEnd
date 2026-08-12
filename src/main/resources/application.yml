@@ -21,6 +21,8 @@ spring:
       matching-strategy: ant_path_matcher
 
   application:
+    journals:
+      password: ""
     resources-directory: ${project-dir}src/main/resources
     files:
       logs:
@@ -54,9 +56,10 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: ${RECON_DB_USERNAME:recon_user}
-    password: ${DB_PASSWORD:SQLpassword@123}
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: recon_user
+    password: StrongPassword123
+
 
 
     driverClassName: org.postgresql.Driver

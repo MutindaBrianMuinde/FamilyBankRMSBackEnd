@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.ReconEngine.helperClasses;
 
 
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.ReconRequestDto;
+import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconProgressTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleSession;
@@ -9,6 +10,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
@@ -33,7 +35,7 @@ public class RangeHandler {
     private final ModuleTypeRepo moduleTypeRepo;
     private final ModuleSessionRepository moduleSessionRepository;
     private final ReconProgressTracker reconProgressTracker;
-    private final ReconHelperMethods reconHelperMethods;
+    private final ReconHelperMethods helperMethods;
 
     public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
@@ -50,7 +52,14 @@ public class RangeHandler {
                     " modules, coming soon for other modules");
         }
         List<String> dates = stageDates(reconRequest.getStartDate(), reconRequest.getEndDate());
-        assertStartsImmediatelyAfterLastRecon(moduleType, sessionId, dates.get(0));
+        ModuleSession session = sessionId != null ? moduleSessionRepository.findById(sessionId).orElse(null) : null;
+        log.info("Executing range reconciliation for moduleTypeId: {}, sessionId: {}, Start date: {}", moduleTypeId, sessionId, reconRequest.getStartDate());
+
+        EntityResponse<?> preConditionCheck = helperMethods.validatePreconditions(
+                helperMethods.parseReconDate(reconRequest.getStartDate()), moduleType, session, PreConditionAction.RECON);
+        if (preConditionCheck != null) {
+            return ResponseEntity.status(preConditionCheck.getStatusCode()).body(preConditionCheck);
+        }
 
         reconProgressTracker.beginRange(moduleTypeId, dates.size());
         try {
@@ -93,20 +102,8 @@ public class RangeHandler {
         return dates;
     }
 
-    private void assertStartsImmediatelyAfterLastRecon(ModuleType moduleType, Long sessionId, String startDate) {
-        ModuleSession session = sessionId != null
-                ? moduleSessionRepository.findById(sessionId).orElse(null)
-                : null;
-        reconHelperMethods.checkPreviousReconExists(parseIsoDate(startDate), moduleType, session);
-    }
 
-    private Date parseIsoDate(String isoDate) {
-        try {
-            return new SimpleDateFormat("yyyy-MM-dd").parse(isoDate);
-        } catch (ParseException e) {
-            throw new ResourceValidationException("Invalid date: " + isoDate);
-        }
-    }
+
 
     public ResponseEntity<?> buildFileMissResponse(FileMissChoiceException fmce) {
         Map<String, Object> body = new LinkedHashMap<>();
