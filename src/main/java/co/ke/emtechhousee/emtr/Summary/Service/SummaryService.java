@@ -3425,13 +3425,13 @@ public class SummaryService {
             if (configuredSection != null && "charge".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> chargeRecords = filterTransactionsByBranch(
                         findChargeBasisRecords(configuredSection, gl, reconDate), branchContext);
-                return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount);
+                return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount, reconDate);
             }
 
             if (configuredSection != null && "no_movement".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> noMovementRecords = filterTransactionsByBranch(
                         findNoMovementDebits(gl, configuredSection.sourceType(), sessionId), branchContext);
-                return sumTransactionsByCreditDebit(noMovementRecords, configuredSection.creditDebit(), false, useOriginalAmount);
+                return sumTransactionsByCreditDebit(noMovementRecords, configuredSection.creditDebit(), false, useOriginalAmount, reconDate);
             }
 
             SourceType sourceType = extractSourceType(normalizedKey);
@@ -3452,7 +3452,7 @@ public class SummaryService {
                         branchContext
                 );
 
-                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount);
+                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount, reconDate);
 
                 if (extractStatus.contains("charge")) {
                     if (configuredSection != null && configuredSection.usesInlineCharges()) {
@@ -3487,7 +3487,8 @@ public class SummaryService {
                     filterTransactionsByBranch(findTransactionsByStatus(extractStatus, gl, reconDate, sourceType, sessionId, false, creditDebit), branchContext),
                     creditDebit,
                     false,
-                    useOriginalAmount
+                    useOriginalAmount,
+                    reconDate
             );
         }
 
@@ -3914,35 +3915,36 @@ public class SummaryService {
     }
 
     private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending) {
-        return sumTransactionsByCreditDebit(txs, creditDebit, includePending, false);
+        return sumTransactionsByCreditDebit(txs, creditDebit, includePending, false, null);
     }
 
-    private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending, boolean useOriginalAmount) {
+    private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending, boolean useOriginalAmount, Date reportReconDate) {
         if (txs == null || txs.isEmpty()) {
             return 0.0;
         }
         return txs.stream()
                 .map(tx -> {
                     if (creditDebit != null && !creditDebit.isBlank()) {
-                        BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
+                        BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
                         return amount != null ? amount.doubleValue() : 0.0;
                     }
                     if (includePending) {
-                        return toSignedAmount(tx, useOriginalAmount);
+                        return toSignedAmount(tx, useOriginalAmount, reportReconDate);
                     }
-                    BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
+                    BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
                     return amount != null ? amount.doubleValue() : 0.0;
                 })
                 .filter(Objects::nonNull)
                 .reduce(0.0, Double::sum);
     }
 
-    private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount) {
+    private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
         if (tx == null) {
             return null;
         }
         if (useOriginalAmount && tx.getOriginalAmount() != null) {
-            return tx.getOriginalAmount();
+            BigDecimal asOfDate = computeOriginalAmountAsOf(tx, reportReconDate);
+            return asOfDate != null ? asOfDate : tx.getOriginalAmount();
         }
         return tx.getTranAmount();
     }
@@ -5338,11 +5340,11 @@ public class SummaryService {
     }
 
     private double toSignedAmount(Transactions tx) {
-        return toSignedAmount(tx, false);
+        return toSignedAmount(tx, false, null);
     }
 
-    private double toSignedAmount(Transactions tx, boolean useOriginalAmount) {
-        BigDecimal resolved = resolveSectionAmount(tx, useOriginalAmount);
+    private double toSignedAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
+        BigDecimal resolved = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
         double amount = resolved != null ? resolved.doubleValue() : 0.0;
         if ("D".equalsIgnoreCase(tx.getTranType())) {
             return -amount;
@@ -5466,8 +5468,33 @@ public class SummaryService {
             case "columnY" -> tx.getColumnY();
             case "columnZ" -> tx.getColumnZ();
             case "aging" -> getAgeInDays(tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate(), reportReconDate);
+            case "originalAmount" -> resolveOriginalAmountAsOfReportDate(tx, reportReconDate);
             default -> resolveTransactionFieldValue(tx, field);
         };
+    }
+
+    // A debit's raw original_amount is an immutable snapshot from when it was first
+    // ingested — it never reflects amortization. A report for date D wants the balance the
+    // debit carried INTO D (i.e. original_amount minus everything applied strictly before D),
+    // not the untouched day-one figure. Shared by the Movement Breakdown "originalAmount"
+    // column, resolveSectionAmount() (the "Sum Using Original Amount (pre-amortization)"
+    // balance/status config toggle), and (public, called from DynamicAnalyticsService) the
+    // plain transactions Excel export's totalAmount column — one calculation, several callers.
+    public BigDecimal computeOriginalAmountAsOf(Transactions tx, Date asOfDate) {
+        if (tx == null || tx.getOriginalAmount() == null) {
+            return null;
+        }
+        if (tx.getUniqueRef() == null || tx.getUniqueRef().isBlank() || asOfDate == null) {
+            return tx.getOriginalAmount();
+        }
+        BigDecimal amortizedBeforeDate = creditAmortizationMovementRepository
+                .sumAppliedAmountForDebitBefore(tx.getUniqueRef(), asOfDate);
+        return tx.getOriginalAmount().subtract(amortizedBeforeDate != null ? amortizedBeforeDate : BigDecimal.ZERO);
+    }
+
+    private Object resolveOriginalAmountAsOfReportDate(Transactions tx, Date reportReconDate) {
+        BigDecimal value = computeOriginalAmountAsOf(tx, reportReconDate);
+        return value != null ? value : "";
     }
 
     private Object resolveTransactionFieldValue(Transactions tx, String fieldName) {
