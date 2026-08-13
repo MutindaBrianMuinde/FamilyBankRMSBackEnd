@@ -15,7 +15,9 @@ public class Subsidiary {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String subsidiaryName;
+    @Column(nullable = false, unique = true)
     private String subsidiaryCode;
+    @Column(nullable = false, unique = true)
     private String shortName;
     private Boolean status = true;
     @CreationTimestamp
