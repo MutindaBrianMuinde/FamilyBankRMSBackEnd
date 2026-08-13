@@ -1,7 +1,7 @@
 project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
-
+samesite: Strict
 visa:
   decryption:
     passphrase: visa2014
