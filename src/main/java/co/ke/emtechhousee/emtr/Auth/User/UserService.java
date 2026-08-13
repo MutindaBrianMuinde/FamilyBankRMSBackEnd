@@ -161,13 +161,6 @@ public class UserService extends BaseConfig {
             throw new IllegalArgumentException("User cannot login to have more than one active session.");
         }
 
-
-
-//        // Check deactivated no-reply account
-//        if (user.getEmail().equalsIgnoreCase("no-reply@equitybank.co.ke") && user.getFirstLogin() == 0) {
-//            throw new IllegalArgumentException("Account is deactivated.");
-//        }
-
         UserData userData = getUserDetails(user.getEmail()).getUser();
 
         var tokenRes = jwtUtils.generateJwtOTPAccessToken(userData, false);
@@ -189,11 +182,11 @@ public class UserService extends BaseConfig {
         });
 
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null,
-                "User logged in successfully: ", email);
+                "OTP sent sent successfully ", email);
 
         return InitialLoginResponse.builder()
                 .status(HttpStatus.OK.value())
-                .message("Login successful")
+                .message("OTP Sent to your Email")
                 .token(token)
                 .hasAcceptedTerms(userData.getHasAcceptedTerms())
                 .iat(tokenRes.iat())
@@ -270,10 +263,7 @@ public class UserService extends BaseConfig {
         RoleConfig roleConfig = roleConfigRepository.findById(roleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
 
-        // deep copy via Jackson — retains ALL fields automatically
         User draftSnapshot = objectMapper.convertValue(user, User.class);
-
-        // apply only the incoming changes on top
         draftSnapshot.setFirstName(firstName);
         draftSnapshot.setLastName(lastName);
         draftSnapshot.setEmail(email);
@@ -591,21 +581,18 @@ public class UserService extends BaseConfig {
             user.setPasswords(passwords);
 
 
-//            if (production)
             try {
                 CompletableFuture.runAsync(() -> {
                     try {
                         mailService.sendEmail(email, NotificationType.PASSWORD_RESET, NotificationType.PASSWORD_RESET.buildContent(Map.of("password", password)), true);
                     } catch (MessagingException e) {
-//                     throw new RuntimeException(e);
                         log.error(e.getMessage());
                     }
                 });
             } catch (MailServiceException e) {
                 audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.FAILED, null, "User password reset interrupted; mail service error while sending credentials to: " + email);
                 throw new MailServiceException("Unable to complete user password reset. The system encountered an issue while sending the credentials notification email.");
-//            } catch (MessagingException e) {
-//                throw new RuntimeException(e);
+
             }
             userRepository.save(user);
             audit.log(SYSTEM_MODULES.USER_ACCOUNTS, AuditEventType.UPDATE, AuditEventStatus.SUCCESS, null, "Resetting password for user: ", user.getEmail());
@@ -618,12 +605,7 @@ public class UserService extends BaseConfig {
 
     public LoginResponse otp(OtpRequest otp, HttpServletResponse httpServletResponse, HttpServletRequest httpServletRequest) throws MaximumRetriesException {
         String token = jwtUtils.getValueFromCookie(httpServletRequest, "otp_acces");
-
-//        var token = httpServletRequest.getHeader("Authorization");
-//        if (!jwtUtils.validateJwtAccessToken(token.substring(7), "OTP_access")) {
-//            throw new IllegalArgumentException("Invalid session");
-//        }
-        if (!jwtUtils.validateJwtAccessToken(token, "OTP_access")) {
+                if (!jwtUtils.validateJwtAccessToken(token, "OTP_access")) {
             throw new IllegalArgumentException("Invalid session");
         }
 
@@ -637,12 +619,9 @@ public class UserService extends BaseConfig {
                     "Login attempt failed for user: ", otpEmail, " invalid OTP");
             throw new ResourceValidationException("Invalid OTP please resend or try to login again");
         }
-
-        // Generate tokens
         var jwtResponse = jwtUtils.generateJwtAccessToken(userData, true);
         String accessToken = jwtResponse.token();
         String refreshToken = jwtUtils.generateJwtRefreshToken(userData);
-//    otpService.saveToken(userData.getEmail(), accessToken, refreshToken);
 
         User user = userRepository.findByEmail(otpEmail).orElseThrow(() -> {
             audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN,
@@ -714,8 +693,6 @@ public class UserService extends BaseConfig {
     }
 
     public AuthResponse refreshToken(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) throws MaximumRetriesException {
-//        otpService.validateJwtToken(authRequest.getAccessToken(), "Access");
-//        String accessToken = jwtUtils.getValueFromCookie(httpServletRequest,"accessToken");
         String refreshToken = jwtUtils.getValueFromCookie(httpServletRequest, "refreshToken");
 
 

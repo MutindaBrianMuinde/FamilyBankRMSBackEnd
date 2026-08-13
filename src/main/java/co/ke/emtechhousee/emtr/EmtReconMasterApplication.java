@@ -11,6 +11,8 @@ import co.ke.emtechhousee.emtr.Auth.Utilities.SendCredentialsToEmail;
 import co.ke.emtechhousee.emtr.Auth.enums.ApprovalStatus;
 import co.ke.emtechhousee.emtr.Auth.policies.config.DefaultPolicySeeder;
 import co.ke.emtechhousee.emtr.Auth.policies.config.PermissionSeederService;
+import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import com.ulisesbocchio.jasyptspringboot.annotation.EnableEncryptableProperties;
 import lombok.extern.java.Log;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +30,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @SpringBootApplication
@@ -76,15 +79,18 @@ public class EmtReconMasterApplication {
     private final RoleConfigService roleConfigService;
     private final DefaultPolicySeeder defaultPolicySeeder;
     private final PermissionSeederService permissionSeederService;
+    private final MailService mailService;
+    @Value("${application_link}")
+    private String applicationLink;
 
-
-    public EmtReconMasterApplication(UserRepository userRepository, UserService userService, RoleConfigRepository roleConfigRepository, RoleConfigService roleConfigService, PermissionSeederService permissionSeederService, DefaultPolicySeeder defaultPolicySeeder) {
+    public EmtReconMasterApplication(UserRepository userRepository, UserService userService, RoleConfigRepository roleConfigRepository, RoleConfigService roleConfigService, PermissionSeederService permissionSeederService, DefaultPolicySeeder defaultPolicySeeder, MailService mailService) {
         this.userRepository = userRepository;
         this.userService = userService;
         this.roleConfigRepository = roleConfigRepository;
         this.roleConfigService = roleConfigService;
         this.permissionSeederService = permissionSeederService;
         this.defaultPolicySeeder = defaultPolicySeeder;
+        this.mailService = mailService;
     }
 
 
@@ -171,10 +177,12 @@ public class EmtReconMasterApplication {
                 log.info("SuperUser created: " + superUser.getEmail());
 
                 try {
-                    new SendCredentialsToEmail()
-                            .sendMail(superUser.getEmail(),
-                                    superUser.getFirstName() + " " + superUser.getLastName(),
-                                    "12345678");
+                    mailService.sendEmail(superUser.getEmail(), NotificationType.PASSWORD,
+                            NotificationType.PASSWORD.buildContent(Map.of(
+                                    "password","12345678","username",superUser.getFirstName() + " " + superUser.getLastName(),"appLink",applicationLink
+                            ))
+                            , true);
+
                 } catch (Exception e) {
                     log.warning("Failed to send email: " + e.getMessage());
                 }

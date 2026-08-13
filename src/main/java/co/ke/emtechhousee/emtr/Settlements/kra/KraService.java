@@ -477,13 +477,25 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
 
         for (var exception : exceptionCore) {
             if (exception.getManualMatchAction() == ManualMatchAction.MATCH) continue;
-            log.warn("exceptions is {}", exception);
+            if (exception.getRrn() == null) {
+                throw new IllegalStateException(
+                        "Transaction RRN is null while applying KRA core exception additions"
+                );
+            }
 
             var matchingPrns = kraResponse.prnBreakDowns().stream()
+                    .map(pb -> {
+                        if (pb == null) {
+                            throw new IllegalStateException(
+                                    "KRA response contains a null PRN breakdown while processing RRN Please Include the File: "
+                                            + exception.getRrn()
+                            );
+                        }
+                        return pb;
+                    })
                     .filter(pb -> pb.prn() != null)
                     .filter(pb -> exception.getRrn().equals(pb.prn()))
                     .collect(Collectors.toList());
-
 //            log.warn("matchiing prns ... {}", matchingPrns);
 
             for (var prn : matchingPrns) {

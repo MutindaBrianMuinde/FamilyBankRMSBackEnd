@@ -1004,5 +1004,5 @@ WHERE t.glMaintenance = :glMaintenance
 
     Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
 
-    List<Transactions> findAllByLastFlagged(LocalDate lastFlagged);
+    List<Transactions> findAllByGlMaintenanceAndLastFlagged(GlMaintenance glMaintenance, LocalDate lastFlagged);
 }

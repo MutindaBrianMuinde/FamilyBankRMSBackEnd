@@ -466,57 +466,6 @@ public class PoliciesServiceImpl implements PoliciesService {
         return result;
     }
 //
-//    @Override
-//    public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
-//        var policyRole = policyRoleRepository.findAllByRoleConfig_Id(roleId);
-//        List<PoliciesConfig> policies = policyRole.stream().map(PolicyRole::getPoliciesConfig).toList();
-//
-//        List<Long> policyIds = policies.stream()
-//                .map(PoliciesConfig::getId)
-//                .toList();
-//
-//        List<PolicyModule> policyModules =
-//                policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds);
-//
-//        List<PolicyPermission> policyPermissions =
-//                policyPermissionRepository.findAllByPoliciesConfig_IdIn(policyIds);
-//
-//        Map<Long, List<ModuleRes>> modulesByPolicy =
-//                policyModules.stream()
-//                        .collect(Collectors.groupingBy(
-//                                pm -> pm.getPoliciesConfig().getId(),
-//                                Collectors.mapping(
-//                                        pm -> ModuleRes.toMuleRes(pm.getModuleType()),
-//                                        Collectors.toList()
-//                                )
-//                        ));
-//
-//        Map<Long, List<PermissionsResponseDTO>> permissionsByPolicy =
-//                policyPermissions.stream()
-//                        .collect(Collectors.groupingBy(
-//                                pp -> pp.getPoliciesConfig().getId(),
-//                                Collectors.mapping(
-//                                        pp -> PermissionsResponseDTO
-//                                                .toPermissionsResponseDTO(pp.getPermission()),
-//                                        Collectors.toList()
-//                                )
-//                        ));
-//
-//        List<PoliciesResponseDTO> listResp = policies.stream()
-//                .map(policy -> {
-//
-//                    var policyDto =
-//                            PolicyConfiGRequestDTO.fromEntityToResponse(policy);
-//
-//                    return PoliciesResponseDTO.toResponseDTO(
-//                            policyDto,
-//                            permissionsByPolicy.getOrDefault(policy.getId(), List.of()),
-//                            modulesByPolicy.getOrDefault(policy.getId(), List.of())
-//                    );
-//                })
-//                .toList();
-//        return listResp;
-//    }
 @Override
 public List<PoliciesResponseDTO> getRoleDetailsByRoleId(Long roleId) {
         return  roleDetailsQueryService.getRoleDetailsByRoleId(roleId);

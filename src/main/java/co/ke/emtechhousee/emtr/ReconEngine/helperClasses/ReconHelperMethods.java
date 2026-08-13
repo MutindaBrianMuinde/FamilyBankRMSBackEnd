@@ -1035,6 +1035,9 @@ public class ReconHelperMethods {
         return transactionRecords.stream()
                 .filter(Objects::nonNull)
                 .map(txn -> {
+                    boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled());
+                    boolean isDebit = creditAmortizationEnabled && CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType());
+                    boolean isCreditToFlip = creditAmortizationEnabled && CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()) && txn.getTranParticular() != null && !txn.getTranParticular().toLowerCase().startsWith("amortization");
                     Transactions transaction = Transactions.builder()
                             .rrn(txn.getRrn())
                             .solId(txn.getSolId())
@@ -1051,8 +1054,9 @@ public class ReconHelperMethods {
                             .tranRemarks(txn.getTranRemarks())
                             .tranParticular(txn.getTranParticular())
                             .tranParticular2(txn.getTranParticular2())
-                            .tranType(txn.getTranType())
-                            .tranAmount(txn.getTranAmount())
+                            .tranType(isCreditToFlip ? CONSTANTS.Debit : txn.getTranType())
+                            .tranAmount(isCreditToFlip && txn.getTranAmount() != null ? txn.getTranAmount().negate() : txn.getTranAmount())
+                            .originalAmount(isDebit ? (txn.getTranAmount() != null ? txn.getTranAmount() : BigDecimal.ZERO) : isCreditToFlip ? (txn.getTranAmount() != null ? txn.getTranAmount().negate() : BigDecimal.ZERO) : null)
                             .totalAmount(txn.getTotalAmount())
                             .feeAmount(txn.getFeeAmount())
                             .refCurrency(txn.getRefCurrency())
@@ -1106,13 +1110,13 @@ public class ReconHelperMethods {
                             .reconDate(reconDate)
                             .source(sourceType)
                             .lastCheckedDate(reconDate)
-                            .lastCheckedSessionId(session==null?null:session.getId()
-                                    )
+                            .lastCheckedSessionId(session==null?null:session.getId())
                             .moduleType(moduleType)
                             .glMaintenance(gl)
                             .session(session)
                             .uniqueRef(UUID.randomUUID().toString())
                             .build();
+
 
                     if (FileConfig.FileType.FLOAT.name().equalsIgnoreCase(txn.getFileType())) {
                         transaction.setStatus(CONSTANTS.FLOAT);
@@ -1304,10 +1308,9 @@ public class ReconHelperMethods {
 
     public <T> EntityResponse<T> validatePreconditions(Date reconDate, ModuleType moduleType, ModuleSession session, PreConditionAction action) {
         if (checkReconAlreadyDone(reconDate, moduleType, session)) {
-
             String sessionLabel = session != null ? " (session: " + session.getSessionName() + ")" : "";
             EntityResponse<T> entityResponse = new EntityResponse<>();
-            entityResponse.setMessage("Reconciliation already exists for this date" + sessionLabel + ".");
+            entityResponse.setMessage("A reconciliation record already exists for" + reconDate + sessionLabel + ".");
             entityResponse.setStatusCode(409);
             entityResponse.setReconDate(reconDate);
             entityResponse.setReconStatus(false);
@@ -1358,6 +1361,7 @@ public class ReconHelperMethods {
 
     public void checkPreviousReconExists(Date reconDate, ModuleType moduleType, ModuleSession session) {
 
+
         if (session != null) {
             boolean isFirstRecon = !reconMgtRepo.existsByModuleTypeAndSessionAndStatus(
                     moduleType, session, ReconMgtStatus.COMPLETED);
@@ -1369,8 +1373,8 @@ public class ReconHelperMethods {
             if (previousSessionSameDayExists) {
                 return;
             }
-
             boolean dayAlreadyStarted = reconMgtRepo.existsByReconDateAndModuleType(reconDate, moduleType);
+
             if (session.getSessionOrder() > 1 && dayAlreadyStarted) {
                 String lastReconDate = getLastReconDate(moduleType, session);
                 throw new ResourceValidationException(

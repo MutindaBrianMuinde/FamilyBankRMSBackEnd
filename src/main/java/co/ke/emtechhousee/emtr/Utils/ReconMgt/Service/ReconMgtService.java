@@ -563,7 +563,7 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
                     moduleTypeId,
                     ReconMgtStatus.COMPLETED);
         }
-        log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
+//        log.warn("the secon last record  is {}", results.stream().map(ReconMgt::getReconDate).collect(Collectors.toList()));
         if (results.size() < 2) {
             return results.get(0);
         }
