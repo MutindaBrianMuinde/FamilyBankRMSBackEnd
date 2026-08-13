@@ -1,7 +1,7 @@
 project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
-
+samesite: Strict
 visa:
   decryption:
     passphrase: visa2014
@@ -21,6 +21,8 @@ spring:
       matching-strategy: ant_path_matcher
 
   application:
+    journals:
+      password: ""
     resources-directory: ${project-dir}src/main/resources
     files:
       logs:
@@ -54,9 +56,10 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: ${RECON_DB_USERNAME:root}
-    password: ${DB_PASSWORD:admin}
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: recon_user
+    password: StrongPassword123
+
 
 
     driverClassName: org.postgresql.Driver

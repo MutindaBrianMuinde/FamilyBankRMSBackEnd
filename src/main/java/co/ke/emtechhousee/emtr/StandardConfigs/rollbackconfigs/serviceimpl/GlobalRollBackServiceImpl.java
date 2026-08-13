@@ -847,54 +847,11 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//
-//        boolean removed = transaction.getOutstandingTrackers().removeIf(ot -> {
-//            boolean dateMatches = ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate);
-//            boolean sessionMatches = sessionId == null || ot.getFirstSeenDate().equals(sessionId);
-//            return dateMatches && sessionMatches;
-//        });
-
-//    }
-//
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-//        // keep the in-memory list in sync so nothing downstream in this same
-//        // request reads a stale tracker — same predicate, just also applied locally
-//        transaction.getOutstandingTrackers().removeIf(ot ->
-//                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
-//    }
-
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-//                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-//                .toList();
-//
-//        if (toRemove.isEmpty()) return;
-//
-//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-//
-//
-//        toRemove.forEach(em::detach);
-//
-//        transaction.getOutstandingTrackers().removeAll(toRemove);
-//    }
-//private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//    List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-//            .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-//            .toList();
-//
-//    if (toRemove.isEmpty()) return;
-//
-//    // Bulk-delete the DB rows directly (fast path, bypasses persistence context).
-//    outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-//
-//    toRemove.forEach(em::detach);
-//}
 
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
         List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
                 .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+                .filter(ot -> sessionId == null || sessionId.equals(ot.getFirstSeenSessionId()))
                 .toList();
 
         if (toRemove.isEmpty()) return;

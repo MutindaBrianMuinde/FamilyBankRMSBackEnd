@@ -15,11 +15,13 @@ import java.util.UUID;
 public class BaseConfig {
     @Value("${production}")
     private boolean production;
+    @Value("${samesite}")
+    private String samesite;
     protected void setCookies(HttpServletResponse response,String name,String value,Integer ageInSeconds) {
         ResponseCookie cookie = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(production)
-                .sameSite("Strict")
+                .sameSite(samesite)
                 .path("/")
                 .maxAge(ageInSeconds)
                 .build();

@@ -528,8 +528,42 @@ public class ReconciliationEngine {
                         "Reconciliation failed");
             }
             Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
-            reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),ModuleType.ProcessType.RECONCILIATION, success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
+            persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
+                    success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
             varianceTracking.cleanUp();
+        }
+    }
+
+    // Final status write out of the executeReconciliation finally block — if this throws
+    // (e.g. a broken DB connection pool, the same condition that can trigger the FAILED
+    // status in the first place) the ReconMgt row is left stuck at IN_PROGRESS forever with
+    // no further error surfaced. Retry a couple of times, since a retry gets a fresh
+    // connection from the pool and is very likely to succeed even if the original one died.
+    private void persistFinalReconMgtStatus(ModuleType moduleType, List<GlMaintenance> validatedGls, Date reconDate,
+                                             Instant executionStartTime, ReconMgtStatus status, ModuleSession session,
+                                             Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts) {
+        final int maxAttempts = 3;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),
+                        ModuleType.ProcessType.RECONCILIATION, status, session, glStatusCounts);
+                return;
+            } catch (Exception e) {
+                if (attempt >= maxAttempts) {
+                    log.error("Failed to persist final ReconMgt status={} for module={}, date={} after {} attempts — " +
+                                    "this reconciliation may be stuck as IN_PROGRESS and require manual correction",
+                            status, moduleType.getId(), reconDate, attempt, e);
+                    return;
+                }
+                log.warn("Attempt {} to persist final ReconMgt status={} for module={}, date={} failed, retrying",
+                        attempt, status, moduleType.getId(), reconDate, e);
+                try {
+                    Thread.sleep(300L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 
