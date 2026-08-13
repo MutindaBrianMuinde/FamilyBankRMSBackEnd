@@ -21,6 +21,12 @@ configurations {
 	}
 }
 
+dependencyManagement {
+	imports {
+		mavenBom "org.springframework.ai:spring-ai-bom:1.0.0-M6"
+	}
+}
+
 bootJar {
 	archiveFileName = 'emt-recon-server.jar'
 }
@@ -40,9 +46,8 @@ repositories {
 dependencies {
 
 	// Spring AI
-	implementation platform('org.springframework.ai:spring-ai-bom:1.0.0')
-	implementation 'org.springframework.ai:spring-ai-ollama-spring-boot-starter'
-	implementation 'org.springframework.ai:spring-ai-pgvector-store-spring-boot-starter'
+	implementation 'org.springframework.ai:spring-ai-ollama-spring-boot-starter:1.0.0-M6'
+	implementation 'org.springframework.ai:spring-ai-pgvector-store-spring-boot-starter:1.0.0-M6'
 
 	// Source: https://mvnrepository.com/artifact/com.itextpdf/itextpdf
 	implementation("com.itextpdf:itextpdf:5.5.13.3")
