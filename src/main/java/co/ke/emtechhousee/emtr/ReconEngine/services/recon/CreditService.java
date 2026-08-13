@@ -59,9 +59,6 @@ public class CreditService {
         // Transactions.equals/hashCode is field-value-based, but we want to track the remaining balance of each debit by object identity, so use an IdentityHashMap
         Map<Transactions, BigDecimal> remainingByDebit = new IdentityHashMap<>();
         for (Transactions debit : debits) {
-            if (debit.getOriginalAmount() == null) {
-                debit.setOriginalAmount(debit.getTranAmount() != null ? debit.getTranAmount() : BigDecimal.ZERO);
-            }
             remainingByDebit.put(debit, debit.getTranAmount() != null ? debit.getTranAmount() : BigDecimal.ZERO);
         }
 
