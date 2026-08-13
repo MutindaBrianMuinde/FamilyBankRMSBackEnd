@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr;
 
 import co.ke.emtechhousee.emtr.Auth.Config.cors.CorsProperties;
+import co.ke.emtechhousee.emtr.ai.config.AiProperties;
 import co.ke.emtechhousee.emtr.Auth.Role.*;
 import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
@@ -39,7 +40,7 @@ import java.util.Set;
 @EnableRetry
 @Log
 @EnableEncryptableProperties
-@EnableConfigurationProperties(CorsProperties.class)
+@EnableConfigurationProperties({CorsProperties.class, AiProperties.class})
 @EntityScan(basePackages = "co.ke.emtechhousee.emtr.**")
 public class EmtReconMasterApplication {
     @Value("${organisation.super_use_role}")
