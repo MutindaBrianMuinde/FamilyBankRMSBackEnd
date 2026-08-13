@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Repository
@@ -576,6 +577,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     List<Transactions> findByUniqueRefInAndGlMaintenance(List<String> uniqueRefs, GlMaintenance glMaintenance);
+
+    Optional<Transactions> findByUniqueRefAndGlMaintenance(String uniqueRef, GlMaintenance glMaintenance);
 
     @Query("""
                 SELECT t

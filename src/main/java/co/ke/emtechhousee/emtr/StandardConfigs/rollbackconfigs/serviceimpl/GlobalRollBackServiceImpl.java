@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.CreditAmortizationRollbackService;
 import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
@@ -93,6 +94,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final KraService kraService;
     private final OnboardingBatchRepository onboardingBatchRepository;
     private final OutstandingTrackerRepository outstandingTrackerRepository;
+    private final CreditAmortizationRollbackService creditAmortizationRollbackService;
     @Autowired
     private EntityManager em;
     @Transactional
@@ -483,6 +485,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate, LocalDate lastRollBackDate,StringBuilder logBuilder){
     Date targetDate = Date.from(reconDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    boolean creditAmortizationEnabled = Boolean.TRUE.equals(request.getModuleType().getCreditAmortizationEnabled());
     for (Long glMaintenanceId : request.getModuleType().getGlMaintenances().stream().filter(GlMaintenance::getStatus).map(GlMaintenance::getId).toList()) {
         GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance Record not found."));
 
@@ -495,11 +498,17 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         if (request.getSessionId() != null) {
             performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder, request.getModuleType().getId());
+            if (creditAmortizationEnabled) {
+                creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, request.getSessionId(), logBuilder);
+            }
             performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
             outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
 
         } else {
             performTransactionDeletion(glInfo, targetDate, logBuilder, request.getModuleType().getId());
+            if (creditAmortizationEnabled) {
+                creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, null, logBuilder);
+            }
             performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
             if (request.getModuleType().getHasVarianceCheck()) {
                 performVarianceCalcutionDeletion(glInfo, request.getReconDate());
