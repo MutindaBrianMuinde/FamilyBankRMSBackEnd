@@ -189,3 +189,29 @@ recon:
     timeout-minutes: 30
 secret:
   key: ${SFTP_ENCRYPTION_KEY:8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3}
+
+# ── Spring AI ─────────────────────────────────────────────────────────────────
+spring:
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      embedding:
+        model: bge-m3
+      chat:
+        model: qwen3:4b
+    vectorstore:
+      pgvector:
+        initialize-schema: true          # lets Spring AI create the vector_store table on first boot
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        dimensions: 1024                 # must match bge-m3 output; changing this requires full re-embed
+
+# Custom AI properties — provider-level abstraction (never read by Spring AI directly)
+ai:
+  embedding:
+    provider: ollama
+    model: bge-m3
+    dimension: 1024
+  chat:
+    provider: ollama
+    model: qwen3:4b

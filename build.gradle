@@ -31,12 +31,18 @@ application {
 
 repositories {
 	mavenCentral()
+	maven { url 'https://repo.spring.io/milestone' }
 	maven {
 		url 'https://repo.e-iceblue.com/nexus/content/groups/public/'
 	}
 }
 
 dependencies {
+
+	// Spring AI
+	implementation platform('org.springframework.ai:spring-ai-bom:1.0.0')
+	implementation 'org.springframework.ai:spring-ai-ollama-spring-boot-starter'
+	implementation 'org.springframework.ai:spring-ai-pgvector-store-spring-boot-starter'
 
 	// Source: https://mvnrepository.com/artifact/com.itextpdf/itextpdf
 	implementation("com.itextpdf:itextpdf:5.5.13.3")
