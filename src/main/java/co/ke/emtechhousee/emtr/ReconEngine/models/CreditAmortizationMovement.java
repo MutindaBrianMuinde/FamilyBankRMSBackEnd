@@ -28,7 +28,7 @@ public class CreditAmortizationMovement {
     @SequenceGenerator(name = "credit_amortization_movement_seq", sequenceName = "credit_amortization_movement_seq", allocationSize = 50)
     private Long id;
 
-    @Column(name = "credit_ref", length = 500, nullable = false)
+    @Column(name = "credit_ref", length = 500)
     private String creditRef;
 
     @Column(name = "debit_ref", length = 500, nullable = false)
@@ -36,8 +36,12 @@ public class CreditAmortizationMovement {
 
     private BigDecimal appliedAmount;
 
+    private BigDecimal previousAmount;
+    private BigDecimal pendingAmount;
+
     @Temporal(TemporalType.DATE)
     private Date movementDate;
+
 
     private Long sessionId;
 

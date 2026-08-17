@@ -17,7 +17,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Stream;
 
 
@@ -33,8 +32,7 @@ public class CreditService {
                                                 ReconciliationEngine.MatchResult matchResult,
                                                 String groupKey,
                                                 Date processingDate,
-                                                Long sessionId,
-                                                List<Transactions> newlyCreatedRecords) {
+                                                Long sessionId) {
 
         List<Transactions> debits = new ArrayList<>();
         List<Transactions> credits = new ArrayList<>();
@@ -82,8 +80,13 @@ public class CreditService {
                     continue;
                 }
 
-                BigDecimal applied = remainingToApply.min(currentRemaining);
-                remainingByDebit.put(currentDebit, currentRemaining.subtract(applied));
+                // The last debit in the FIFO queue has nowhere to spill over to, so it absorbs
+                // the credit's full remainder uncapped — same as a normal debit, just its own
+                // balance can go negative (overpaid) instead of stopping at zero.
+                boolean isLastDebit = debitPointer == debits.size() - 1;
+                BigDecimal applied = isLastDebit ? remainingToApply : remainingToApply.min(currentRemaining);
+                BigDecimal debitRemainingAfter = currentRemaining.subtract(applied);
+                remainingByDebit.put(currentDebit, debitRemainingAfter);
                 remainingToApply = remainingToApply.subtract(applied);
                 touchedDebits.add(currentDebit);
                 creditApplied = true;
@@ -95,6 +98,8 @@ public class CreditService {
                             .creditRef(credit.getUniqueRef())
                             .debitRef(currentDebit.getUniqueRef())
                             .appliedAmount(applied)
+                            .previousAmount(currentRemaining)
+                            .pendingAmount(debitRemainingAfter)
                             .movementDate(processingDate)
                             .sessionId(sessionId)
                             .glMaintenance(currentDebit.getGlMaintenance())
@@ -102,34 +107,17 @@ public class CreditService {
                 } else {
                     log.warn("Credit amortization: credit RRN={} or debit RRN={} has no uniqueRef — movement-ledger link skipped for this application", credit.getRrn(), currentDebit.getRrn());
                 }
-
-                // Keep correspondingRef as a simple pointer to the first debit this credit
-                // touched, for callers that only look at a single value; the ledger is the
-                // source of truth when a credit cascades across more than one debit.
                 if (credit.getCorrespondingRef() == null || credit.getCorrespondingRef().isBlank()) {
                     credit.setCorrespondingRef(currentDebit.getUniqueRef());
                 }
 
-                if (remainingByDebit.get(currentDebit).compareTo(BigDecimal.ZERO) <= 0) {
+                if (debitRemainingAfter.compareTo(BigDecimal.ZERO) <= 0) {
                     debitPointer++;
                 }
             }
 
             if (creditApplied) {
-                String description = "Amortized against debit(s) via credit-amortization FIFO queue";
-                if (remainingToApply.compareTo(BigDecimal.ZERO) > 0) {
-                    description += "; " + remainingToApply + " unapplied (exceeds total outstanding debits in group " + groupKey + ")";
-                    newlyCreatedRecords.add(createOverpaymentDebit(credit, debits, remainingToApply, processingDate, groupKey));
-
-                    // The credit itself now represents only the portion that actually applied —
-                    // the rest has been spun off into the overpayment debit above, so it must
-                    // not also still be reflected here or the same money would be double-counted.
-                    BigDecimal originalCreditAmount = credit.getTranAmount() != null ? credit.getTranAmount() : BigDecimal.ZERO;
-                    BigDecimal appliedAmount = originalCreditAmount.subtract(remainingToApply);
-                    credit.setTranAmount(appliedAmount);
-                    credit.setTotalAmount(appliedAmount);
-                }
-                markAsMovement(credit, processingDate, sessionId, description);
+                markAsMovement(credit, processingDate, sessionId, "Amortized against debit(s) via credit-amortization FIFO queue");
             } else {
                 unappliedCredits.add(credit);
                 credit.setStatus(CONSTANTS.PARTIAL_MATCH);
@@ -144,16 +132,24 @@ public class CreditService {
         Set<Transactions> unresolvedDebits = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Transactions debit : debits) {
             BigDecimal debitRemaining = remainingByDebit.get(debit);
-            if (debitRemaining.compareTo(BigDecimal.ZERO) <= 0) {
+            if (debitRemaining.compareTo(BigDecimal.ZERO) == 0) {
                 debit.setTranAmount(BigDecimal.ZERO);
                 debit.setTotalAmount(BigDecimal.ZERO);
                 markAsResolved(debit, processingDate, sessionId);
+            } else if (debitRemaining.compareTo(BigDecimal.ZERO) < 0) {
+                unresolvedDebits.add(debit);
+                debit.setTranAmount(debitRemaining);
+                debit.setTotalAmount(debitRemaining);
+                debit.setStatus(CONSTANTS.PENDING);
+                debit.setMovementRecorded(true);
+                debit.setDescription("Overpaid by credits in FIFO queue; original amount " + debit.getOriginalAmount() + ", now carrying a negative (overpaid) balance of " + debitRemaining);
             } else {
                 unresolvedDebits.add(debit);
                 if (touchedDebits.contains(debit)) {
                     debit.setTranAmount(debitRemaining);
                     debit.setTotalAmount(debitRemaining);
                     debit.setStatus(CONSTANTS.PENDING);
+                    debit.setMovementRecorded(true);
                     debit.setDescription("Amortized by credits in FIFO queue; original amount " + debit.getOriginalAmount() + ", remainder " + debitRemaining + " carried forward as outstanding");
                 }
             }
@@ -179,41 +175,6 @@ public class CreditService {
         }
     }
 
-    // A credit whose amount exceeds every outstanding debit in its group has nowhere left to
-    // apply the remainder — previously that leftover was only ever noted in the credit's own
-    // description text, invisible to any report or future matching. Record it as a real,
-    // negative-amount Debit instead, tagged with the same tranParticular as the group's other
-    // debits so it's identifiable as belonging to the same counterparty/series and can be
-    // picked up by a future reconciliation for that group. Returned (not saved directly) so
-    // the caller can fold it into the same unmatched/classification/persistence pipeline every
-    // other transaction in this recon run goes through, instead of it being a side-channel write.
-    private Transactions createOverpaymentDebit(Transactions credit, List<Transactions> groupDebits, BigDecimal unappliedAmount, Date processingDate, String groupKey) {
-        Transactions representativeDebit = groupDebits.isEmpty() ? null : groupDebits.get(0);
-        BigDecimal negatedAmount = unappliedAmount.negate();
-
-        Transactions overpaymentDebit = Transactions.builder()
-                .uniqueRef(UUID.randomUUID().toString())
-                .tranId("OVERPAY-" + credit.getUniqueRef())
-                .tranType(CONSTANTS.Debit)
-                .tranAmount(negatedAmount)
-                .totalAmount(negatedAmount)
-                .originalAmount(negatedAmount)
-                .tranParticular(representativeDebit != null ? representativeDebit.getTranParticular() : credit.getTranParticular())
-                .glMaintenance(credit.getGlMaintenance())
-                .moduleType(credit.getModuleType())
-                .source(representativeDebit != null ? representativeDebit.getSource() : credit.getSource())
-                .reconDate(processingDate)
-                .tranDate(processingDate)
-                .status(CONSTANTS.PENDING)
-                .description("Overpayment placeholder: credit " + credit.getUniqueRef() + " exceeded outstanding debits in group "
-                        + groupKey + " by " + unappliedAmount + " on " + processingDate)
-                .outstandingTrackers(new ArrayList<>())
-                .build();
-
-        log.info("Created overpayment placeholder debit uniqueRef={} amount={} for group={} (credit={})",
-                overpaymentDebit.getUniqueRef(), negatedAmount, groupKey, credit.getUniqueRef());
-        return overpaymentDebit;
-    }
 
     private void markAsMovement(Transactions txn, Date processingDate, Long sessionId, String description) {
         txn.setStatus(CONSTANTS.MOVEMENT);
