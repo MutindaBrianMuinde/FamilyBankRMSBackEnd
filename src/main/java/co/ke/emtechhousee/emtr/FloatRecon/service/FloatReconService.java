@@ -164,47 +164,34 @@ public class  FloatReconService {
             reconAttempted = true;
 
             // ── 7. Build per-branch core entities in memory ───────────────
+            // NEW STRUCTURE: Core rows now have branchCode, resolve branchName from BranchConfig
             String savedBy = subsidiaryConfig.getFullNameOrEmail();
+            
+            // Build branchCode -> BranchConfig map for quick lookups
+            Map<Integer, BranchConfig> configByCode = new HashMap<>();
+            for (BranchConfig cfg : branches) {
+                configByCode.put(cfg.getBranchCode(), cfg);
+            }
+            
             List<FloatCoreRecord> coreEntities = coreRows.stream()
                     .map(r -> {
-                        BranchConfig cfg = branchConfigRepository
-                                .findByBranchNameIgnoreCaseAndModuleType_Id(r.getBranchName(), moduleTypeId)
-                                .orElse(null);
+                        Integer branchCode = r.getBranchCode();
+                        BranchConfig cfg = configByCode.get(branchCode);
 
-                        String floatRrn       = cfg != null ? cfg.getFloatCode()       : null;
-                        String superAgencyRrn = cfg != null ? cfg.getSuperAgencyCode() : null;
-
-                        String floatExtRrns = null;
-                        String superAgencyExtRrns = null;
-                        if (cfg != null) {
-                            if (cfg.getFloatExtEntries() != null && !cfg.getFloatExtEntries().isEmpty()) {
-                                floatExtRrns = cfg.getFloatExtEntries().stream()
-                                        .map(co.ke.emtechhousee.emtr.FloatRecon.model.BranchExtEntry::getExtCode)
-                                        .filter(c -> c != null && !c.isBlank())
-                                        .collect(java.util.stream.Collectors.joining(","));
-                            }
-                            if (cfg.getSuperAgencyExtEntries() != null && !cfg.getSuperAgencyExtEntries().isEmpty()) {
-                                superAgencyExtRrns = cfg.getSuperAgencyExtEntries().stream()
-                                        .map(co.ke.emtechhousee.emtr.FloatRecon.model.BranchExtEntry::getExtCode)
-                                        .filter(c -> c != null && !c.isBlank())
-                                        .collect(java.util.stream.Collectors.joining(","));
-                            }
-                        } else {
-                            log.warn("[FloatRecon] No branch config found for branch='{}' — RRNs will be null", r.getBranchName());
+                        String branchName = cfg != null ? cfg.getBranchName() : "UNKNOWN-" + branchCode;
+                        if (cfg == null) {
+                            log.warn("[FloatRecon] No branch config found for branchCode={} — using placeholder name", branchCode);
                         }
 
                         return FloatCoreRecord.builder()
                                 .moduleType(moduleType)
                                 .reconDate(processingDate)
-                                .branchName(r.getBranchName())
+                                .branchCode(branchCode)
+                                .branchName(branchName)
                                 .floatGlCode(r.getFloatGlCode())
                                 .floatBalance(r.getFloatBalance())
                                 .superAgencyGlCode(r.getSuperAgencyGlCode())
                                 .superAgencyBalance(r.getSuperAgencyBalance())
-                                .floatRrn(floatRrn)
-                                .floatExtRrns(floatExtRrns)
-                                .superAgencyRrn(superAgencyRrn)
-                                .superAgencyExtRrns(superAgencyExtRrns)
                                 .createdBy(savedBy)
                                 .build();
                     })
@@ -229,7 +216,7 @@ public class  FloatReconService {
                     .toList();
 
             // ── 9. Reconcile in memory ────────────────────────────────────
-            performMatching(coreEntities, tpEntities, branches);
+            performMatching(coreEntities, tpEntities, branches, configByCode, moduleTypeId);
 
             // ── 10. Persist ───────────────────────────────────────────────
             floatCoreRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, processingDate);
@@ -242,11 +229,11 @@ public class  FloatReconService {
 
             // ── 11. Derive summary status ─────────────────────────────────
             long totalCore      = coreEntities.size();
-            long matchedCore    = coreEntities.stream().filter(c -> "MATCHED".equals(c.getReconStatus())).count();
+            long matchedCore    = coreEntities.stream().filter(c -> "Match".equals(c.getReconStatus())).count();
             long exceptionCore  = totalCore - matchedCore;
 
             long totalTp        = tpEntities.size();
-            long matchedTp      = tpEntities.stream().filter(t -> "MATCHED".equals(t.getReconStatus())).count();
+            long matchedTp      = tpEntities.stream().filter(t -> "Match".equals(t.getReconStatus())).count();
             long exceptionTp    = totalTp - matchedTp;
 
             String summaryStatus;
@@ -292,7 +279,7 @@ public class  FloatReconService {
             record.setSuperAgencyBalance(totalSuperAgencyBalance);
             record.setMpesaFloat(totalMpesaFloat);
             record.setMpesaSuperAgencyFloat(BigDecimal.ZERO);
-            record.setFloatVariance(totalFloatBalance.subtract(totalMpesaFloat));
+            record.setFloatVariance(totalFloatBalance.add(totalMpesaFloat));
             record.setSuperAgencyVariance(totalSuperAgencyBalance);
             record.setReconStatus(summaryStatus);
             record.setRemarks(remarks);
@@ -339,26 +326,32 @@ public class  FloatReconService {
     /**
      * Reconciles in-memory lists before any DB write.
      *
-     * Aligns with the Excel export single-variance-column approach:
-     *   - If only FLOAT side is configured for a branch → only floatDiff matters
-     *   - If only SA side is configured → only saDiff matters
-     *   - If both are configured → both diffs must be zero for Match
+     * NEW STRUCTURE (2024):
+     * - Core balances are CONSOLIDATED (single value per branch from CSV files)
+     * - M-Pesa stores are SUMMED (main store + all EXT stores for that branch)
+     * - Match when: Core balance == Sum of all M-Pesa stores for that branch
+     * - FALLBACK: If a store code is not in today's file, use the last recorded balance from DB
      *
      * Float side:
-     *   Sum balances from main floatRrn store + all floatExtRrns stores in the TP file.
-     *   Compare the sum against core.floatBalance.
+     *   Sum balances from main floatCode + all floatExtEntries stores in the TP file.
+     *   Compare the sum against core.floatBalance (already consolidated in core file).
      *
      * Super-agency side:
-     *   Sum balances from main superAgencyRrn store + all superAgencyExtRrns stores in TP.
-     *   Compare the sum against core.superAgencyBalance.
+     *   Sum balances from main superAgencyCode + all superAgencyExtEntries stores in TP.
+     *   Compare the sum against core.superAgencyBalance (already consolidated in core file).
      *
-     * core.floatReconStatus       → Match / EXCEPTION / EXCEPTION
-     * core.superAgencyReconStatus → Match / EXCEPTION / EXCEPTION
-     * core.reconStatus            → Match only when all applicable sides Match, else EXCEPTION
-     * tp.reconStatus              → Match when used by either side, else EXCEPTION
+     * Results stored in core record:
+     *   - mpesaFloatTotal: sum of all M-Pesa float stores for this branch
+     *   - mpesaSuperAgencyTotal: sum of all M-Pesa SA stores for this branch
+     *   - floatVariance: floatBalance - mpesaFloatTotal
+     *   - superAgencyVariance: superAgencyBalance - mpesaSuperAgencyTotal
+     *   - floatReconStatus: Match / EXCEPTION
+     *   - superAgencyReconStatus: Match / EXCEPTION
+     *   - reconStatus: Match only when all configured sides match
      */
     private void performMatching(List<FloatCoreRecord> coreRecords, List<FloatTpRecord> tpRecords,
-                                 List<BranchConfig> branchConfigs) {
+                                 List<BranchConfig> branchConfigs, Map<Integer, BranchConfig> configByCode,
+                                 Long moduleTypeId) {
 
         // Build storeShortCode → tp record map for O(1) lookups
         Map<String, FloatTpRecord> tpByCode = new HashMap<>();
@@ -368,114 +361,168 @@ public class  FloatReconService {
             }
         }
 
-        // Build branchName → BranchConfig map for quick config lookups
-        Map<String, BranchConfig> configByBranch = new HashMap<>();
-        for (BranchConfig cfg : branchConfigs) {
-            if (cfg.getBranchName() != null) {
-                configByBranch.put(cfg.getBranchName().trim().toUpperCase(), cfg);
-            }
-        }
-
         for (FloatCoreRecord core : coreRecords) {
 
-            String branchKey = core.getBranchName() != null ? core.getBranchName().trim().toUpperCase() : "";
-            BranchConfig cfg = configByBranch.get(branchKey);
+            Integer branchCode = core.getBranchCode();
+            BranchConfig cfg = configByCode.get(branchCode);
 
             // Determine which sides are actually configured for this branch
             boolean hasFloatSide = cfg != null
                     && cfg.getFloatCode() != null && !cfg.getFloatCode().isBlank()
                     && core.getFloatBalance() != null;
-            boolean hasSaSide    = cfg != null
+            boolean hasSaSide = cfg != null
                     && cfg.getSuperAgencyCode() != null && !cfg.getSuperAgencyCode().isBlank()
                     && core.getSuperAgencyBalance() != null;
 
             // ── Float side ────────────────────────────────────────────────
             String floatStatus = "EXCEPTION";
-            if (hasFloatSide && core.getFloatRrn() != null && !core.getFloatRrn().isBlank()) {
-
+            BigDecimal mpesaFloatTotal = BigDecimal.ZERO;
+            
+            if (hasFloatSide) {
+                // Collect all float store codes (main + all EXT)
                 List<String> floatCodes = new ArrayList<>();
-                floatCodes.add(core.getFloatRrn().trim().toUpperCase());
-                if (core.getFloatExtRrns() != null && !core.getFloatExtRrns().isBlank()) {
-                    for (String ec : core.getFloatExtRrns().split(",")) {
-                        if (!ec.isBlank()) floatCodes.add(ec.trim().toUpperCase());
+                floatCodes.add(cfg.getFloatCode().trim().toUpperCase());
+                
+                if (cfg.getFloatExtEntries() != null) {
+                    for (var ext : cfg.getFloatExtEntries()) {
+                        if (ext.getExtCode() != null && !ext.getExtCode().isBlank()) {
+                            floatCodes.add(ext.getExtCode().trim().toUpperCase());
+                        }
                     }
                 }
 
-                BigDecimal tpFloatSum = BigDecimal.ZERO;
+                // Sum M-Pesa balances for all float stores
+                // FALLBACK: If store not in today's file, use last recorded balance from DB
                 List<FloatTpRecord> usedTpRecords = new ArrayList<>();
+                boolean usedFallback = false;
                 for (String code : floatCodes) {
                     FloatTpRecord tp = tpByCode.get(code);
                     if (tp != null && tp.getBalance() != null) {
-                        tpFloatSum = tpFloatSum.add(tp.getBalance());
+                        mpesaFloatTotal = mpesaFloatTotal.add(tp.getBalance());
                         usedTpRecords.add(tp);
+                    } else {
+                        // Fallback: query database for last recorded balance
+                        Optional<FloatTpRecord> fallbackTp = floatTpRecordRepository
+                                .findTopByStoreShortCodeAndModuleType_IdOrderByReconDateDescCreatedAtDesc(code, moduleTypeId);
+                        if (fallbackTp.isPresent() && fallbackTp.get().getBalance() != null) {
+                            mpesaFloatTotal = mpesaFloatTotal.add(fallbackTp.get().getBalance());
+                            usedFallback = true;
+                            log.info("[FloatRecon] Float FALLBACK  branchCode={} store='{}' using balance={} from date={}",
+                                    branchCode, code, fallbackTp.get().getBalance(), fallbackTp.get().getReconDate());
+                        }
                     }
                 }
 
-                // Match: TP sum equals core float balance AND at least one TP found
-                if (core.getFloatBalance().compareTo(tpFloatSum) == 0 && !usedTpRecords.isEmpty()) {
+                // Calculate variance (Core + M-Pesa since core is liability/negative)
+                BigDecimal floatVar = core.getFloatBalance().add(mpesaFloatTotal);
+                
+                // Match: Variance is 0
+                // - If variance = 0 AND we found TP records (or used fallback) → Match
+                // - If variance = 0 AND both core and mpesa are 0 (no data) → Match (nothing to reconcile)
+                // - Otherwise → EXCEPTION
+                boolean bothZero = core.getFloatBalance().compareTo(BigDecimal.ZERO) == 0 
+                        && mpesaFloatTotal.compareTo(BigDecimal.ZERO) == 0;
+                boolean hasData = !usedTpRecords.isEmpty() || usedFallback;
+                
+                if (floatVar.compareTo(BigDecimal.ZERO) == 0 && (hasData || bothZero)) {
                     floatStatus = "Match";
                     usedTpRecords.forEach(tp -> tp.setReconStatus("Match"));
-                    log.info("[FloatRecon] Float Match    branch='{}' codes={} coreBalance={} tpSum={}",
-                            core.getBranchName(), floatCodes, core.getFloatBalance(), tpFloatSum);
+                    log.info("[FloatRecon] Float Match    branchCode={} branch='{}' codes={} coreBalance={} tpSum={} variance={} fallback={}",
+                            branchCode, core.getBranchName(), floatCodes, core.getFloatBalance(), mpesaFloatTotal, floatVar, usedFallback);
                 } else {
                     floatStatus = "EXCEPTION";
-                    log.info("[FloatRecon] Float EXCEPTION  branch='{}' codes={} coreBalance={} tpSum={}",
-                            core.getBranchName(), floatCodes, core.getFloatBalance(), tpFloatSum);
+                    log.info("[FloatRecon] Float EXCEPTION  branchCode={} branch='{}' codes={} coreBalance={} tpSum={} variance={} fallback={}",
+                            branchCode, core.getBranchName(), floatCodes, core.getFloatBalance(), mpesaFloatTotal, floatVar, usedFallback);
                 }
-            } else if (hasFloatSide) {
-                floatStatus = "EXCEPTION";
-                log.warn("[FloatRecon] Float EXCEPTION  branch='{}' — floatRrn is null", core.getBranchName());
             }
 
             // ── Super-agency side ─────────────────────────────────────────
             String superAgencyStatus = "EXCEPTION";
-            if (hasSaSide && core.getSuperAgencyRrn() != null && !core.getSuperAgencyRrn().isBlank()) {
-
+            BigDecimal mpesaSuperAgencyTotal = BigDecimal.ZERO;
+            
+            if (hasSaSide) {
+                // Collect all super-agency store codes (main + all EXT)
                 List<String> saCodes = new ArrayList<>();
-                saCodes.add(core.getSuperAgencyRrn().trim().toUpperCase());
-                if (core.getSuperAgencyExtRrns() != null && !core.getSuperAgencyExtRrns().isBlank()) {
-                    for (String ec : core.getSuperAgencyExtRrns().split(",")) {
-                        if (!ec.isBlank()) saCodes.add(ec.trim().toUpperCase());
+                saCodes.add(cfg.getSuperAgencyCode().trim().toUpperCase());
+                
+                if (cfg.getSuperAgencyExtEntries() != null) {
+                    for (var ext : cfg.getSuperAgencyExtEntries()) {
+                        if (ext.getExtCode() != null && !ext.getExtCode().isBlank()) {
+                            saCodes.add(ext.getExtCode().trim().toUpperCase());
+                        }
                     }
                 }
 
-                BigDecimal tpSaSum = BigDecimal.ZERO;
+                // Sum M-Pesa balances for all super-agency stores
+                // FALLBACK: If store not in today's file, use last recorded balance from DB
                 List<FloatTpRecord> usedTpRecords = new ArrayList<>();
+                boolean usedFallback = false;
                 for (String code : saCodes) {
                     FloatTpRecord tp = tpByCode.get(code);
                     if (tp != null && tp.getBalance() != null) {
-                        tpSaSum = tpSaSum.add(tp.getBalance());
+                        mpesaSuperAgencyTotal = mpesaSuperAgencyTotal.add(tp.getBalance());
                         usedTpRecords.add(tp);
+                    } else {
+                        // Fallback: query database for last recorded balance
+                        Optional<FloatTpRecord> fallbackTp = floatTpRecordRepository
+                                .findTopByStoreShortCodeAndModuleType_IdOrderByReconDateDescCreatedAtDesc(code, moduleTypeId);
+                        if (fallbackTp.isPresent() && fallbackTp.get().getBalance() != null) {
+                            mpesaSuperAgencyTotal = mpesaSuperAgencyTotal.add(fallbackTp.get().getBalance());
+                            usedFallback = true;
+                            log.info("[FloatRecon] SuperAgency FALLBACK  branchCode={} store='{}' using balance={} from date={}",
+                                    branchCode, code, fallbackTp.get().getBalance(), fallbackTp.get().getReconDate());
+                        }
                     }
                 }
 
-                if (core.getSuperAgencyBalance().compareTo(tpSaSum) == 0 && !usedTpRecords.isEmpty()) {
+                // Calculate variance (Core + M-Pesa since core is liability/negative)
+                BigDecimal saVar = core.getSuperAgencyBalance().add(mpesaSuperAgencyTotal);
+                
+                // Match: Variance is 0
+                // - If variance = 0 AND we found TP records (or used fallback) → Match
+                // - If variance = 0 AND both core and mpesa are 0 (no data) → Match (nothing to reconcile)
+                // - Otherwise → EXCEPTION
+                boolean bothZero = core.getSuperAgencyBalance().compareTo(BigDecimal.ZERO) == 0 
+                        && mpesaSuperAgencyTotal.compareTo(BigDecimal.ZERO) == 0;
+                boolean hasData = !usedTpRecords.isEmpty() || usedFallback;
+                
+                if (saVar.compareTo(BigDecimal.ZERO) == 0 && (hasData || bothZero)) {
                     superAgencyStatus = "Match";
                     usedTpRecords.forEach(tp -> tp.setReconStatus("Match"));
-                    log.info("[FloatRecon] SuperAgency Match    branch='{}' codes={} coreBalance={} tpSum={}",
-                            core.getBranchName(), saCodes, core.getSuperAgencyBalance(), tpSaSum);
+                    log.info("[FloatRecon] SuperAgency Match    branchCode={} branch='{}' codes={} coreBalance={} tpSum={} variance={} fallback={}",
+                            branchCode, core.getBranchName(), saCodes, core.getSuperAgencyBalance(), mpesaSuperAgencyTotal, saVar, usedFallback);
                 } else {
                     superAgencyStatus = "EXCEPTION";
-                    log.info("[FloatRecon] SuperAgency EXCEPTION  branch='{}' codes={} coreBalance={} tpSum={}",
-                            core.getBranchName(), saCodes, core.getSuperAgencyBalance(), tpSaSum);
+                    log.info("[FloatRecon] SuperAgency EXCEPTION  branchCode={} branch='{}' codes={} coreBalance={} tpSum={} variance={} fallback={}",
+                            branchCode, core.getBranchName(), saCodes, core.getSuperAgencyBalance(), mpesaSuperAgencyTotal, saVar, usedFallback);
                 }
-            } else if (hasSaSide) {
-                superAgencyStatus = "EXCEPTION";
-                log.warn("[FloatRecon] SuperAgency EXCEPTION branch='{}' — superAgencyRrn is null", core.getBranchName());
             }
+
+            // Store M-Pesa totals and variances in core record
+            core.setMpesaFloatTotal(mpesaFloatTotal);
+            core.setMpesaSuperAgencyTotal(mpesaSuperAgencyTotal);
+            
+            // Calculate variances (Core + M-Pesa since core is liability/negative)
+            BigDecimal floatVariance = core.getFloatBalance() != null 
+                    ? core.getFloatBalance().add(mpesaFloatTotal) 
+                    : BigDecimal.ZERO;
+            BigDecimal saVariance = core.getSuperAgencyBalance() != null 
+                    ? core.getSuperAgencyBalance().add(mpesaSuperAgencyTotal) 
+                    : BigDecimal.ZERO;
+            core.setFloatVariance(floatVariance);
+            core.setSuperAgencyVariance(saVariance);
 
             core.setFloatReconStatus(floatStatus);
             core.setSuperAgencyReconStatus(superAgencyStatus);
 
-            // Overall Match only when all configured sides Match.
-            // NOT_APPLICABLE sides are neutral — only EXCEPTION means failure.
-            boolean floatOk   = !"EXCEPTION".equals(floatStatus);
-            boolean saOk      = !"EXCEPTION".equals(superAgencyStatus);
+            // Overall Match only when all configured sides match
+            boolean floatOk = !hasFloatSide || "Match".equals(floatStatus);
+            boolean saOk = !hasSaSide || "Match".equals(superAgencyStatus);
             boolean anyActive = hasFloatSide || hasSaSide;
             core.setReconStatus(anyActive && floatOk && saOk ? "Match" : "EXCEPTION");
         }
 
-        // Any TP record never Match → EXCEPTION
+        // Any TP record not matched → EXCEPTION
         for (FloatTpRecord tp : tpRecords) {
             if (tp.getReconStatus() == null) {
                 tp.setReconStatus("EXCEPTION");
@@ -918,16 +965,21 @@ public class  FloatReconService {
                 .reconDate(r.getReconDate())
                 .createdAt(r.getCreatedAt())
                 .createdBy(r.getCreatedBy())
-                .rrn(r.getFloatRrn())
+                .branchCode(r.getBranchCode())
+                .rrn(String.valueOf(r.getBranchCode()))
                 .tranId(r.getFloatGlCode())
                 .tranAmount(r.getFloatBalance())
                 .details(r.getBranchName())
                 .tranParticular(r.getSuperAgencyGlCode())
                 .exceptionReason(exReason)
-                .initiationTime(r.getFloatExtRrns())
-                .completionTime(r.getSuperAgencyExtRrns())
+                .initiationTime(r.getMpesaFloatTotal() != null ? r.getMpesaFloatTotal().toPlainString() : null)
+                .completionTime(r.getMpesaSuperAgencyTotal() != null ? r.getMpesaSuperAgencyTotal().toPlainString() : null)
                 .currentSourceClosingBal(r.getFloatBalance())
                 .currentDestinationClosingBal(r.getSuperAgencyBalance())
+                .floatVariance(r.getFloatVariance())
+                .superAgencyVariance(r.getSuperAgencyVariance())
+                .mpesaFloatTotal(r.getMpesaFloatTotal())
+                .mpesaSuperAgencyTotal(r.getMpesaSuperAgencyTotal())
                 .ageInDays(age)
                 .hasMTs(false)
                 .build();
@@ -1046,10 +1098,11 @@ public class  FloatReconService {
                                 CellStyle matchedStyle, CellStyle exceptionStyle) {
         Sheet sheet = wb.createSheet(sheetName);
         String[] headers = {
-                "Branch Name", "Float GL Code", "Float Balance",
+                "Branch Code", "Branch Name", "Float GL Code", "Float Balance",
                 "SA GL Code", "SA Balance",
-                "Float RRN", "Float Ext RRNs",
-                "SA RRN", "SA Ext RRNs",
+                "M-Pesa Float Total", "M-Pesa SA Total",
+                "Float Variance", "SA Variance",
+                "Float Status", "SA Status",
                 "Recon Status", "Recon Date"
         };
         Row hRow = sheet.createRow(0);
@@ -1062,17 +1115,20 @@ public class  FloatReconService {
         int rowNum = 1;
         for (FloatCoreRecord r : records) {
             Row row = sheet.createRow(rowNum++);
-            setCell(row, 0, r.getBranchName(),              textStyle);
-            setCell(row, 1, r.getFloatGlCode(),             textStyle);
-            setAmountCell(row, 2, r.getFloatBalance(),      amountStyle);
-            setCell(row, 3, r.getSuperAgencyGlCode(),       textStyle);
-            setAmountCell(row, 4, r.getSuperAgencyBalance(),amountStyle);
-            setCell(row, 5, r.getFloatRrn(),                textStyle);
-            setCell(row, 6, r.getFloatExtRrns(),            textStyle);
-            setCell(row, 7, r.getSuperAgencyRrn(),          textStyle);
-            setCell(row, 8, r.getSuperAgencyExtRrns(),      textStyle);
-            setStatusCell(row, 9,  r.getReconStatus(),      matchedStyle, exceptionStyle, textStyle);
-            setCell(row, 10, r.getReconDate() != null ? new SimpleDateFormat("yyyy-MM-dd").format(r.getReconDate()) : "", textStyle);
+            setCell(row, 0, r.getBranchCode() != null ? String.valueOf(r.getBranchCode()) : "", textStyle);
+            setCell(row, 1, r.getBranchName(),              textStyle);
+            setCell(row, 2, r.getFloatGlCode(),             textStyle);
+            setAmountCell(row, 3, r.getFloatBalance(),      amountStyle);
+            setCell(row, 4, r.getSuperAgencyGlCode(),       textStyle);
+            setAmountCell(row, 5, r.getSuperAgencyBalance(),amountStyle);
+            setAmountCell(row, 6, r.getMpesaFloatTotal(),   amountStyle);
+            setAmountCell(row, 7, r.getMpesaSuperAgencyTotal(), amountStyle);
+            setAmountCell(row, 8, r.getFloatVariance(),     amountStyle);
+            setAmountCell(row, 9, r.getSuperAgencyVariance(), amountStyle);
+            setCell(row, 10, r.getFloatReconStatus(),       textStyle);
+            setCell(row, 11, r.getSuperAgencyReconStatus(), textStyle);
+            setStatusCell(row, 12,  r.getReconStatus(),     matchedStyle, exceptionStyle, textStyle);
+            setCell(row, 13, r.getReconDate() != null ? new SimpleDateFormat("yyyy-MM-dd").format(r.getReconDate()) : "", textStyle);
         }
         for (int i = 0; i < headers.length; i++) { sheet.autoSizeColumn(i); }
     }

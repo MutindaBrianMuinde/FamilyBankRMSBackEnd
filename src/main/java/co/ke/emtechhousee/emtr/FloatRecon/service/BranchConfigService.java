@@ -40,6 +40,15 @@ public class BranchConfigService {
 
         String normalisedName = BranchNameNormaliser.normalise(dto.getBranchName());
 
+        // Check for duplicate by branchCode (primary key for new structure)
+        if (dto.getBranchCode() != null && 
+            branchConfigRepository.findByBranchCodeAndModuleType_Id(dto.getBranchCode(), dto.getModuleTypeId()).isPresent()) {
+            return ResponseEntity.badRequest().body(EntityResponse.builder()
+                    .message("Branch config with code '" + dto.getBranchCode() + "' already exists for this module")
+                    .statusCode(400).build());
+        }
+
+        // Also check by name for backwards compatibility
         if (branchConfigRepository.existsByBranchNameAndModuleType_Id(normalisedName, dto.getModuleTypeId())) {
             return ResponseEntity.badRequest().body(EntityResponse.builder()
                     .message("Branch config with name '" + normalisedName + "' already exists for this module")
@@ -47,6 +56,7 @@ public class BranchConfigService {
         }
 
         BranchConfig entity = BranchConfig.builder()
+                .branchCode(dto.getBranchCode())
                 .branchName(normalisedName)
                 .floatCode(dto.getFloatCode())
                 .superAgencyCode(dto.getSuperAgencyCode())
@@ -60,7 +70,7 @@ public class BranchConfigService {
                 .build();
 
         branchConfigRepository.save(entity);
-        log.info("Branch config saved: id={}, branch={}", entity.getId(), entity.getBranchName());
+        log.info("Branch config saved: id={}, branchCode={}, branch={}", entity.getId(), entity.getBranchCode(), entity.getBranchName());
 
         return ResponseEntity.ok(EntityResponse.builder()
                 .message("Branch configuration saved successfully")
@@ -74,6 +84,7 @@ public class BranchConfigService {
         BranchConfig entity = branchConfigRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch config not found: " + id));
 
+        entity.setBranchCode(dto.getBranchCode());
         entity.setBranchName(BranchNameNormaliser.normalise(dto.getBranchName()));
         entity.setFloatCode(dto.getFloatCode());
         entity.setSuperAgencyCode(dto.getSuperAgencyCode());
@@ -145,6 +156,7 @@ public class BranchConfigService {
     private BranchConfigDTO toDTO(BranchConfig e) {
         return BranchConfigDTO.builder()
                 .id(e.getId())
+                .branchCode(e.getBranchCode())
                 .branchName(e.getBranchName())
                 .floatCode(e.getFloatCode())
                 .superAgencyCode(e.getSuperAgencyCode())

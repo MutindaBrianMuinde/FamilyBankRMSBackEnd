@@ -12,35 +12,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
-/**
- * Reads Base2/EPIN fixed-width transaction files and maps each row
- * directly to the shared {@link Settlements} entity.
- *
- * Fixed-width column offsets (0-based, end exclusive):
- *   [0,4]    → tran type code  (e.g. 0500, 0700)
- *   [4,24]   → card number
- *   [24,49]  → retrieval reference / description
- *   [49,57]  → date (YYMMDD)
- *   [57,61]  → time (HHMM)
- *   [61,73]  → transaction amount (12 chars, divide by 100)
- *   [73,76]  → currency numeric code
- *   [76,88]  → settlement amount (divide by 100)
- *   [88,91]  → settlement currency numeric code
- *   [91,131] → merchant / terminal details
- *
- * Column mapping to {@link Settlements}:
- *   transactionType  → resolved label (ATM CASH, PURCHASE, etc.)
- *   cardNumber       → card number
- *   referenceNumber  → retrieval reference
- *   settlementDate   → passed-in settlementDate
- *   valueDate        → parsed from file date field
- *   settlementAmount → settlement amount / 100
- *   currency         → settlement currency numeric (stored as-is)
- *   partTranType     → DR for purchases/cash, CR for credits/disputes
- *   terminalNumber   → merchant/terminal details (first 8 chars)
- *   transParticular  → "tranCode cardNo ref txAmt TID merchantStr"
- *   accountNumber    → "EPIN" tag to identify source file
- */
+
 @Slf4j
 @Component
 public class EpinFileReader {
@@ -92,7 +64,7 @@ public class EpinFileReader {
                 if (!ALLOWED_TRAN_TYPES.containsKey(tranCode)) { totalSkipped++; continue; }
 
                 try {
-                    String cardNumber      = sub(line, COL_CARD_START, COL_CARD_END).trim();
+                    String cardNumber   = sub(line, COL_CARD_START, COL_CARD_END).trim();
                     String entryMode    = sub(line, COL_ENTRY_START, COL_ENTRY_END).trim();
                     String reference    = sub(line, COL_REF_START, COL_REF_END).trim();
                     String dateStr      = sub(line, COL_DATE_START, COL_DATE_END).trim();

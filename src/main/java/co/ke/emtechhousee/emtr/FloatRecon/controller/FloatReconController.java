@@ -3,6 +3,9 @@ package co.ke.emtechhousee.emtr.FloatRecon.controller;
 import co.ke.emtechhousee.emtr.FloatRecon.dto.BranchConfigDTO;
 import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconExportService;
 import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +20,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * REST controller for Float Reconciliation configuration and results.
@@ -45,6 +51,46 @@ public class FloatReconController {
 
     private final FloatReconService       floatReconService;
     private final FloatReconExportService exportService;
+    private final ModuleTypeRepo          moduleTypeRepo;
+
+    // ── Get Float Module by ReconType ─────────────────────────────────────
+    
+    /**
+     * Returns the FLOAT module regardless of its name.
+     * This is the reliable way to get the Float module ID for branch config operations.
+     */
+    @GetMapping("/module")
+    public ResponseEntity<?> getFloatModule() {
+        try {
+            Optional<ModuleType> floatModule = moduleTypeRepo.findFirstByReconType(ReconType.FLOAT);
+            
+            if (floatModule.isEmpty()) {
+                return ResponseEntity.badRequest().body(EntityResponse.builder()
+                        .message("FLOAT module not found. Please configure a module with ReconType=FLOAT.")
+                        .statusCode(404)
+                        .build());
+            }
+            
+            ModuleType module = floatModule.get();
+            Map<String, Object> result = new HashMap<>();
+            result.put("id", module.getId());
+            result.put("moduleName", module.getModuleName());
+            result.put("reconType", module.getReconType().name());
+            result.put("status", module.getStatus());
+            
+            return ResponseEntity.ok(EntityResponse.builder()
+                    .message("Float module found")
+                    .statusCode(200)
+                    .entity(result)
+                    .build());
+        } catch (Exception e) {
+            log.error("[FloatRecon] Error fetching Float module: {}", e.getMessage(), e);
+            return ResponseEntity.badRequest().body(EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .build());
+        }
+    }
 
     // ── Branch Config CRUD ────────────────────────────────────────────────
 
