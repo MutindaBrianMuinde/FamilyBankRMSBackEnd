@@ -1,270 +1,248 @@
 package co.ke.emtechhousee.emtr.FloatRecon.reader;
 
 import co.ke.emtechhousee.emtr.FloatRecon.dto.CoreFileRow;
-import co.ke.emtechhousee.emtr.FloatRecon.util.BranchNameNormaliser;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.springframework.stereotype.Component;
 
 import java.io.*;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Reads the treasury trial-balance (SOURCE) file and extracts per-branch
- * float and super-agency balances from two fixed GL codes:
- *
- *   A01040003  – Branch Float Account
- *   A01040007  – Super Agency Float Account
- *
- * Layout assumptions (tb sheet):
- *   Row 0  – ignored (date / metadata)
- *   Row 1  – headers: col-0 = "GL_CODE", col-2 onwards = branch names
- *   Row 2+ – data rows keyed by GL code in col-0
- *
- * The reader collects one CoreFileRow per branch (skipping zero-balance
- * branches) and is ready to hand the list to a downstream service that
- * persists to the database.
+ * Reads the core balance CSV files and extracts per-branch float and super-agency balances.
+ * 
+ * NEW STRUCTURE (2024):
+ * Two separate CSV files are provided:
+ *   - A01040003_DDMMYYYY.csv – Branch Float Account balances
+ *   - A01040007_DDMMYYYY.csv – Super Agency Float Account balances
+ * 
+ * CSV Format (both files):
+ *   "GL_CODE","GL_DESC","GL_CATEGORY","CATEGORY","FIN_YEAR","BRANCH_CODE","CCY_CODE",
+ *   "FCY_OPENING_AMOUNT","FCY_CLOSING_AMOUNT","LCY_OPENING_AMOUNT","LCY_CLOSING_AMOUNT",
+ *   "CLOSING_DATE","OPENING_DATE"
+ * 
+ * Key columns:
+ *   - GL_CODE: A01040003 (float) or A01040007 (super agency)
+ *   - BRANCH_CODE: 3-digit branch code (e.g., "001", "028", "000")
+ *   - LCY_CLOSING_AMOUNT: The balance to use for reconciliation
+ * 
+ * The reader:
+ *   1. Reads both float and super-agency CSV files
+ *   2. Extracts branch codes and closing balances
+ *   3. Merges results into CoreFileRow objects (one per branch code)
  */
 @Slf4j
 @Component
 public class FloatCoreFileReader {
 
-    // ── Fixed GL codes ─────────────────────────────────────────────────────
-    private static final String FLOAT_GL_CODE       = "A01040003";
+    // ── GL codes ───────────────────────────────────────────────────────────
+    private static final String FLOAT_GL_CODE        = "A01040003";
     private static final String SUPER_AGENCY_GL_CODE = "A01040007";
 
-    // ── Special GL codes — read from TOTAL column, fixed branch name ───────
-    private static final String HO_MAIN_FLOAT_GL_CODE      = "A01040005";
-    private static final String HO_MAIN_FLOAT_NAME         = "H/O Main Float Account";
-    private static final String MPESA_CORPORATE_GL_CODE    = "A01040040";
-    private static final String MPESA_CORPORATE_NAME       = "MPesa Float For Corporates";
-
-    // ── Sheet / layout constants ────────────────────────────────────────────
-    private static final int    SHEET_INDEX       = 0;   // "tb" sheet
-    private static final int    HEADER_ROW        = 1;   // branch names row
-    private static final int    DATA_START_ROW    = 2;   // first data row
-    private static final int    GL_CODE_COL       = 0;
-    private static final int    BRANCH_START_COL  = 2;   // first branch column
-    // ───────────────────────────────────────────────────────────────────────
-
     /**
-     * Reads one or more Excel files and returns a flat list of CoreFileRows,
-     * one per branch (union of branches found in either GL row).
+     * Reads one or more CSV files (float and/or super-agency) and returns a flat list of CoreFileRows,
+     * one per branch code (merged from both file types).
+     * 
+     * @param files List of CSV files to read (can include both A01040003 and A01040007 files)
+     * @return List of CoreFileRow objects with branch codes and balances
      */
     public List<CoreFileRow> read(List<File> files) {
 
-        List<CoreFileRow> result = new ArrayList<>();
+        // Maps to collect balances by branch code
+        Map<Integer, BigDecimal> floatBalances = new LinkedHashMap<>();
+        Map<Integer, BigDecimal> superAgencyBalances = new LinkedHashMap<>();
 
         for (File file : files) {
             log.info("[FloatCoreReader] Processing: {}", file.getAbsolutePath());
             try {
                 String ext = extension(file.getName());
-                if (ext.equals("xlsx") || ext.equals("xls")) {
-                    result.addAll(readExcel(file, ext));
+                if (ext.equals("csv")) {
+                    readCsv(file, floatBalances, superAgencyBalances);
                 } else {
-                    log.warn("[FloatCoreReader] Unsupported file type '{}' – skipping", file.getName());
+                    log.warn("[FloatCoreReader] Unsupported file type '{}' – skipping. Expected CSV.", file.getName());
                 }
             } catch (Exception e) {
                 log.error("[FloatCoreReader] Failed to read '{}': {}", file.getName(), e.getMessage(), e);
-                throw new RuntimeException("Failed to read core float file: " + file.getName(), e);
+                throw new RuntimeException("Failed to read core float CSV file: " + file.getName(), e);
             }
         }
 
-        log.info("[FloatCoreReader] Total rows extracted: {}", result.size());
+        // Merge into CoreFileRow list (one per branch code)
+        List<CoreFileRow> result = buildRows(floatBalances, superAgencyBalances);
+
+        log.info("[FloatCoreReader] Total branch rows extracted: {} (float entries: {}, SA entries: {})", 
+                result.size(), floatBalances.size(), superAgencyBalances.size());
         return result;
     }
 
-    // ── Excel reading ──────────────────────────────────────────────────────
+    // ── CSV reading ────────────────────────────────────────────────────────
 
-    private List<CoreFileRow> readExcel(File file, String ext) throws IOException {
+    private void readCsv(File file, 
+                         Map<Integer, BigDecimal> floatBalances,
+                         Map<Integer, BigDecimal> superAgencyBalances) throws IOException {
 
-        try (InputStream is = new FileInputStream(file);
-             Workbook wb = ext.equals("xlsx") ? new XSSFWorkbook(is) : new HSSFWorkbook(is)) {
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
 
-            Sheet sheet = wb.getSheetAt(SHEET_INDEX);
-            log.info("[FloatCoreReader] Sheet='{}', lastRow={}", sheet.getSheetName(), sheet.getLastRowNum());
+            String headerLine = br.readLine();
+            if (headerLine == null) {
+                log.warn("[FloatCoreReader] Empty file: {}", file.getName());
+                return;
+            }
 
-            // Step 1 – build branch-name → column-index map from header row
-            //          also capture the TOTAL column index
-            Row headerRow = sheet.getRow(HEADER_ROW);
-            Map<Integer, String> colToBranch = buildColumnMap(headerRow);
-            int totalColIndex = findTotalColumnIndex(headerRow);
+            // Build header index map
+            List<String> headers = parseLine(headerLine);
+            Map<String, Integer> idx = new HashMap<>();
+            for (int i = 0; i < headers.size(); i++) {
+                idx.put(headers.get(i).trim().toUpperCase().replace("\"", ""), i);
+            }
+            log.debug("[FloatCoreReader] Headers found: {}", headers);
 
-            // Step 2 – locate the target GL rows
-            Map<Integer, BigDecimal> floatBalances      = new LinkedHashMap<>();
-            Map<Integer, BigDecimal> superAgencyBalances = new LinkedHashMap<>();
+            // Validate required columns exist
+            if (!idx.containsKey("GL_CODE") || !idx.containsKey("BRANCH_CODE") || !idx.containsKey("LCY_CLOSING_AMOUNT")) {
+                log.error("[FloatCoreReader] Missing required columns. Found: {}", idx.keySet());
+                throw new RuntimeException("CSV missing required columns: GL_CODE, BRANCH_CODE, LCY_CLOSING_AMOUNT");
+            }
 
-            BigDecimal hoMainFloatTotal     = null;  // special: A01040005 TOTAL column
-            BigDecimal mpesaCorporateTotal  = null;  // special: A01040040 TOTAL column
+            String line;
+            int lineNo = 1;
+            int floatCount = 0;
+            int saCount = 0;
 
-            for (int r = DATA_START_ROW; r <= sheet.getLastRowNum(); r++) {
-                Row row = sheet.getRow(r);
-                if (row == null) continue;
+            while ((line = br.readLine()) != null) {
+                lineNo++;
+                if (line.isBlank()) continue;
 
-                String glCode = cellStr(row.getCell(GL_CODE_COL));
-                if (glCode == null || glCode.isBlank()) continue;
+                List<String> cols = parseLine(line);
+
+                String glCode = col(cols, idx, "GL_CODE");
+                String branchCodeStr = col(cols, idx, "BRANCH_CODE");
+                BigDecimal closingAmount = dec(cols, idx, "LCY_CLOSING_AMOUNT");
+
+                if (glCode == null || branchCodeStr == null) {
+                    log.debug("[FloatCoreReader] Skipping line {} - missing GL_CODE or BRANCH_CODE", lineNo);
+                    continue;
+                }
+
+                // Parse branch code (remove leading zeros, convert to integer)
+                Integer branchCode;
+                try {
+                    branchCode = Integer.parseInt(branchCodeStr.trim());
+                } catch (NumberFormatException e) {
+                    log.warn("[FloatCoreReader] Invalid branch code '{}' at line {} - skipping", branchCodeStr, lineNo);
+                    continue;
+                }
 
                 glCode = glCode.trim().toUpperCase();
 
                 if (FLOAT_GL_CODE.equals(glCode)) {
-                    extractBalances(row, colToBranch, floatBalances);
-                    log.debug("[FloatCoreReader] Found float GL row at row {}", r);
+                    floatBalances.put(branchCode, closingAmount);
+                    floatCount++;
+                    log.debug("[FloatCoreReader] Float: branchCode={} balance={}", branchCode, closingAmount);
                 } else if (SUPER_AGENCY_GL_CODE.equals(glCode)) {
-                    extractBalances(row, colToBranch, superAgencyBalances);
-                    log.debug("[FloatCoreReader] Found super-agency GL row at row {}", r);
-                } else if (HO_MAIN_FLOAT_GL_CODE.equals(glCode)) {
-                    hoMainFloatTotal = totalColIndex >= 0 ? cellDecimal(row.getCell(totalColIndex)) : BigDecimal.ZERO;
-                    log.debug("[FloatCoreReader] Found H/O Main Float GL row at row {}, TOTAL={}", r, hoMainFloatTotal);
-                } else if (MPESA_CORPORATE_GL_CODE.equals(glCode)) {
-                    mpesaCorporateTotal = totalColIndex >= 0 ? cellDecimal(row.getCell(totalColIndex)) : BigDecimal.ZERO;
-                    log.debug("[FloatCoreReader] Found MPesa Corporate GL row at row {}, TOTAL={}", r, mpesaCorporateTotal);
+                    superAgencyBalances.put(branchCode, closingAmount);
+                    saCount++;
+                    log.debug("[FloatCoreReader] SuperAgency: branchCode={} balance={}", branchCode, closingAmount);
                 }
             }
 
-            // Step 3 – merge into CoreFileRow list (one per branch)
-            List<CoreFileRow> rows = buildRows(colToBranch, floatBalances, superAgencyBalances);
-
-            // Step 4 – append special GL rows
-            if (hoMainFloatTotal != null && hoMainFloatTotal.compareTo(BigDecimal.ZERO) != 0) {
-                rows.add(CoreFileRow.builder()
-                        .branchName(HO_MAIN_FLOAT_NAME)
-                        .floatGlCode(HO_MAIN_FLOAT_GL_CODE)
-                        .floatBalance(hoMainFloatTotal)
-                        .superAgencyGlCode(null)
-                        .superAgencyBalance(BigDecimal.ZERO)
-                        .build());
-                log.info("[FloatCoreReader] Special row '{}' floatBalance={}", HO_MAIN_FLOAT_NAME, hoMainFloatTotal);
-            }
-            if (mpesaCorporateTotal != null && mpesaCorporateTotal.compareTo(BigDecimal.ZERO) != 0) {
-                rows.add(CoreFileRow.builder()
-                        .branchName(MPESA_CORPORATE_NAME)
-                        .floatGlCode(MPESA_CORPORATE_GL_CODE)
-                        .floatBalance(mpesaCorporateTotal)
-                        .superAgencyGlCode(null)
-                        .superAgencyBalance(BigDecimal.ZERO)
-                        .build());
-                log.info("[FloatCoreReader] Special row '{}' floatBalance={}", MPESA_CORPORATE_NAME, mpesaCorporateTotal);
-            }
-
-            return rows;
+            log.info("[FloatCoreReader] File '{}' processed: {} lines, {} float entries, {} SA entries",
+                    file.getName(), lineNo, floatCount, saCount);
         }
     }
 
-    /** Populates col → BigDecimal balance for each branch column in the given row. */
-    private void extractBalances(Row row,
-                                 Map<Integer, String> colToBranch,
-                                 Map<Integer, BigDecimal> target) {
-        for (Integer col : colToBranch.keySet()) {
-            Cell cell = row.getCell(col);
-            BigDecimal val = cellDecimal(cell);
-            target.put(col, val);
-        }
-    }
-
-    /** Builds one CoreFileRow per branch column (skipping all-zero rows). */
-    private List<CoreFileRow> buildRows(Map<Integer, String> colToBranch,
-                                        Map<Integer, BigDecimal> floatMap,
+    /** Builds one CoreFileRow per branch code (union of branch codes from both maps). */
+    private List<CoreFileRow> buildRows(Map<Integer, BigDecimal> floatMap,
                                         Map<Integer, BigDecimal> superMap) {
+        
+        // Get all unique branch codes from both maps
+        Set<Integer> allBranchCodes = new TreeSet<>();
+        allBranchCodes.addAll(floatMap.keySet());
+        allBranchCodes.addAll(superMap.keySet());
+
         List<CoreFileRow> rows = new ArrayList<>();
 
-        for (Map.Entry<Integer, String> entry : colToBranch.entrySet()) {
-            int    col        = entry.getKey();
-            String branchName = entry.getValue();
+        for (Integer branchCode : allBranchCodes) {
+            BigDecimal floatBal = floatMap.getOrDefault(branchCode, BigDecimal.ZERO);
+            BigDecimal superBal = superMap.getOrDefault(branchCode, BigDecimal.ZERO);
 
-            BigDecimal floatBal  = floatMap.getOrDefault(col, BigDecimal.ZERO);
-            BigDecimal superBal  = superMap.getOrDefault(col, BigDecimal.ZERO);
-
-            if (floatBal.compareTo(BigDecimal.ZERO) == 0
+            // Skip if both balances are zero
+            if (floatBal.compareTo(BigDecimal.ZERO) == 0 
                     && superBal.compareTo(BigDecimal.ZERO) == 0) {
-                continue; // nothing to store for this branch
+                log.debug("[FloatCoreReader] Skipping branchCode={} - both balances are zero", branchCode);
+                continue;
             }
 
             CoreFileRow row = CoreFileRow.builder()
-                    .branchName(branchName)
+                    .branchCode(branchCode)
+                    .branchName(null) // Will be resolved from BranchConfig later
                     .floatGlCode(FLOAT_GL_CODE)
                     .floatBalance(floatBal)
                     .superAgencyGlCode(SUPER_AGENCY_GL_CODE)
                     .superAgencyBalance(superBal)
                     .build();
 
-            log.debug("[FloatCoreReader] Branch='{}' float={} superAgency={}",
-                    branchName, floatBal, superBal);
+            log.debug("[FloatCoreReader] BranchCode={} float={} superAgency={}",
+                    branchCode, floatBal, superBal);
             rows.add(row);
         }
 
         return rows;
     }
 
-    // ── Header parsing ─────────────────────────────────────────────────────
+    // ── Simple quoted-CSV line parser ─────────────────────────────────────
 
-    private Map<Integer, String> buildColumnMap(Row headerRow) {
-        Map<Integer, String> map = new LinkedHashMap<>();
-        if (headerRow == null) return map;
+    /**
+     * Splits a CSV line respecting double-quoted fields (which may contain commas).
+     */
+    private List<String> parseLine(String line) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        boolean inQuotes = false;
 
-        for (int c = BRANCH_START_COL; c <= headerRow.getLastCellNum(); c++) {
-            String name = cellStr(headerRow.getCell(c));
-            if (name == null || name.isBlank()) continue;
-            // Stop at the TOTAL column — do not include it or anything after it
-            if (name.trim().equalsIgnoreCase("TOTAL")) {
-                log.info("[FloatCoreReader] Reached TOTAL column at index {} — stopping branch scan", c);
-                break;
-            }
-            map.put(c, BranchNameNormaliser.normalise(name));
-        }
-        log.info("[FloatCoreReader] Found {} branch columns", map.size());
-        return map;
-    }
-
-    /** Returns the column index of the "TOTAL" header cell, or -1 if not found. */
-    private int findTotalColumnIndex(Row headerRow) {
-        if (headerRow == null) return -1;
-        for (int c = BRANCH_START_COL; c <= headerRow.getLastCellNum(); c++) {
-            String name = cellStr(headerRow.getCell(c));
-            if (name != null && name.trim().equalsIgnoreCase("TOTAL")) {
-                log.info("[FloatCoreReader] TOTAL column index={}", c);
-                return c;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                // Handle escaped double-quote ""
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    sb.append('"');
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == ',' && !inQuotes) {
+                fields.add(sb.toString().trim());
+                sb.setLength(0);
+            } else {
+                sb.append(c);
             }
         }
-        log.warn("[FloatCoreReader] TOTAL column not found in header row");
-        return -1;
+        fields.add(sb.toString().trim());
+        return fields;
     }
 
-    // ── Cell helpers ───────────────────────────────────────────────────────
+    // ── Helpers ───────────────────────────────────────────────────────────
 
-    private String cellStr(Cell cell) {
-        if (cell == null) return null;
-        return switch (cell.getCellType()) {
-            case STRING  -> cell.getStringCellValue().trim();
-            case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
-            case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
-            case FORMULA -> cell.getCachedFormulaResultType() == CellType.NUMERIC
-                    ? String.valueOf((long) cell.getNumericCellValue())
-                    : cell.getStringCellValue().trim();
-            default -> null;
-        };
-    }
-
-    private BigDecimal cellDecimal(Cell cell) {
-        if (cell == null) return BigDecimal.ZERO;
-        try {
-            return switch (cell.getCellType()) {
-                case NUMERIC -> BigDecimal.valueOf(cell.getNumericCellValue());
-                case STRING  -> parseDecimal(cell.getStringCellValue());
-                case FORMULA -> BigDecimal.valueOf(cell.getNumericCellValue());
-                default      -> BigDecimal.ZERO;
-            };
-        } catch (Exception e) {
-            return BigDecimal.ZERO;
+    private String col(List<String> cols, Map<String, Integer> idx, String name) {
+        Integer i = idx.get(name.toUpperCase());
+        if (i == null || i >= cols.size()) return null;
+        String v = cols.get(i);
+        // Remove surrounding quotes if present
+        if (v != null) {
+            v = v.replace("\"", "").trim();
         }
+        return (v == null || v.isBlank()) ? null : v;
     }
 
-    private BigDecimal parseDecimal(String s) {
-        if (s == null || s.isBlank()) return BigDecimal.ZERO;
-        try { return new BigDecimal(s.replace(",", "").trim()); }
-        catch (NumberFormatException e) { return BigDecimal.ZERO; }
+    private BigDecimal dec(List<String> cols, Map<String, Integer> idx, String name) {
+        String v = col(cols, idx, name);
+        if (v == null) return BigDecimal.ZERO;
+        try { 
+            return new BigDecimal(v.replace(",", "").trim()); 
+        } catch (NumberFormatException e) { 
+            return BigDecimal.ZERO; 
+        }
     }
 
     private String extension(String name) {
