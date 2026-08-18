@@ -580,6 +580,9 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     Optional<Transactions> findByUniqueRefAndGlMaintenance(String uniqueRef, GlMaintenance glMaintenance);
 
+    List<Transactions> findByGlMaintenanceInAndTranTypeAndReconDateLessThanEqualOrderByReconDateAsc(
+            List<GlMaintenance> glMaintenances, String tranType, Date reconDate);
+
     @Query("""
                 SELECT t
                 FROM Transactions t
