@@ -323,32 +323,7 @@ public class  FloatReconService {
 
     // ── Per-record matching ────────────────────────────────────────────────
 
-    /**
-     * Reconciles in-memory lists before any DB write.
-     *
-     * NEW STRUCTURE (2024):
-     * - Core balances are CONSOLIDATED (single value per branch from CSV files)
-     * - M-Pesa stores are SUMMED (main store + all EXT stores for that branch)
-     * - Match when: Core balance == Sum of all M-Pesa stores for that branch
-     * - FALLBACK: If a store code is not in today's file, use the last recorded balance from DB
-     *
-     * Float side:
-     *   Sum balances from main floatCode + all floatExtEntries stores in the TP file.
-     *   Compare the sum against core.floatBalance (already consolidated in core file).
-     *
-     * Super-agency side:
-     *   Sum balances from main superAgencyCode + all superAgencyExtEntries stores in TP.
-     *   Compare the sum against core.superAgencyBalance (already consolidated in core file).
-     *
-     * Results stored in core record:
-     *   - mpesaFloatTotal: sum of all M-Pesa float stores for this branch
-     *   - mpesaSuperAgencyTotal: sum of all M-Pesa SA stores for this branch
-     *   - floatVariance: floatBalance - mpesaFloatTotal
-     *   - superAgencyVariance: superAgencyBalance - mpesaSuperAgencyTotal
-     *   - floatReconStatus: Match / EXCEPTION
-     *   - superAgencyReconStatus: Match / EXCEPTION
-     *   - reconStatus: Match only when all configured sides match
-     */
+
     private void performMatching(List<FloatCoreRecord> coreRecords, List<FloatTpRecord> tpRecords,
                                  List<BranchConfig> branchConfigs, Map<Integer, BranchConfig> configByCode,
                                  Long moduleTypeId) {
