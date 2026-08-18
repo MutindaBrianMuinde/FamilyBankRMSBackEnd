@@ -118,7 +118,7 @@ public class ReconciliationEngine {
 
 
         Date reconDate = helperMethods.parseReconDate(processingDateStr);
-        if (moduleType.getReconType() == ReconType.MPESA_FLOAT) {
+        if (moduleType.getReconType() == ReconType.FLOAT) {
             return floatReconService.executeFloatRecon(moduleType, processingDateStr, reconDate, sessionId);
         }
 
@@ -158,7 +158,7 @@ public class ReconciliationEngine {
 
             Optional<MatchingConfig> matchingConfigOpt = matchingConfigRepository.findById(moduleTypeId);
 
-            if (matchingConfigOpt.isEmpty() && moduleType.getReconType() != ReconType.MPESA_FLOAT) {
+            if (matchingConfigOpt.isEmpty() && moduleType.getReconType() != ReconType.FLOAT) {
                 audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
                         Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
                         "No matching configurations associated to this module");
