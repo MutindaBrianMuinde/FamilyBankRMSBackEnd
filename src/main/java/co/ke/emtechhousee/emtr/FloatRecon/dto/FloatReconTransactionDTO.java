@@ -15,17 +15,25 @@ import java.util.Date;
  * the frontend column map exactly so the same table component works for both
  * FLOAT and non-FLOAT modules without any frontend changes.
  *
+ * NEW STRUCTURE (2024):
+ * - Core files now come as two separate CSV files with consolidated balances
+ * - Branch code is the primary key for matching
+ * - M-Pesa stores are summed and stored as mpesaFloatTotal / mpesaSuperAgencyTotal
+ * - Variances are pre-calculated and stored in core record
+ *
  * SOURCE  (float_core_record)  mapping:
- *   rrn                      ← floatRrn         (float store code)
- *   tranId                   ← floatGlCode
- *   tranParticular           ← superAgencyGlCode
- *   tranAmount               ← floatBalance
+ *   rrn                      ← branchCode (as String)
+ *   tranId                   ← floatGlCode (A01040003)
+ *   tranParticular           ← superAgencyGlCode (A01040007)
+ *   tranAmount               ← floatBalance (consolidated core balance)
  *   currentSourceClosingBal  ← floatBalance
  *   currentDestinationClosingBal ← superAgencyBalance
  *   details                  ← branchName
- *   initiationTime           ← floatExtRrns     (ext store codes, info only)
- *   completionTime           ← superAgencyExtRrns
+ *   initiationTime           ← mpesaFloatTotal (sum of all M-Pesa float stores)
+ *   completionTime           ← mpesaSuperAgencyTotal (sum of all M-Pesa SA stores)
  *   exceptionReason          ← floatReconStatus + " | " + superAgencyReconStatus
+ *   floatVariance            ← floatVariance (NEW - from core record)
+ *   superAgencyVariance      ← superAgencyVariance (NEW - from core record)
  *
  * DESTINATION (float_tp_record) mapping:
  *   rrn                      ← storeShortCode
@@ -56,8 +64,12 @@ public class FloatReconTransactionDTO {
     private String        createdBy;
 
     // ── Frontend column: RRN ────────────────────────────────────────────────
-    /** SOURCE → floatRrn (float store code) | DESTINATION → storeShortCode */
+    /** SOURCE → branchCode (as String) | DESTINATION → storeShortCode */
     private String        rrn;
+
+    // ── Frontend column: Branch Code (NEW) ──────────────────────────────────
+    /** SOURCE → branchCode | DESTINATION → null */
+    private Integer       branchCode;
 
     // ── Frontend column: Tran ID ────────────────────────────────────────────
     /** SOURCE → floatGlCode | DESTINATION → null */
@@ -84,12 +96,28 @@ public class FloatReconTransactionDTO {
     private String        exceptionReason;
 
     // ── Frontend column: Initiation Time ────────────────────────────────────
-    /** SOURCE → floatExtRrns (informational) | DESTINATION → startTimestamp */
+    /** SOURCE → mpesaFloatTotal (informational) | DESTINATION → startTimestamp */
     private String        initiationTime;
 
     // ── Frontend column: Completion Time ────────────────────────────────────
-    /** SOURCE → superAgencyExtRrns (informational) | DESTINATION → endTimestamp */
+    /** SOURCE → mpesaSuperAgencyTotal (informational) | DESTINATION → endTimestamp */
     private String        completionTime;
+
+    // ── Float Variance (NEW) ────────────────────────────────────────────────
+    /** SOURCE → floatBalance - mpesaFloatTotal | DESTINATION → null */
+    private BigDecimal    floatVariance;
+
+    // ── Super Agency Variance (NEW) ─────────────────────────────────────────
+    /** SOURCE → superAgencyBalance - mpesaSuperAgencyTotal | DESTINATION → null */
+    private BigDecimal    superAgencyVariance;
+
+    // ── M-Pesa Float Total (NEW) ────────────────────────────────────────────
+    /** SOURCE → sum of all M-Pesa float stores | DESTINATION → null */
+    private BigDecimal    mpesaFloatTotal;
+
+    // ── M-Pesa Super Agency Total (NEW) ─────────────────────────────────────
+    /** SOURCE → sum of all M-Pesa SA stores | DESTINATION → null */
+    private BigDecimal    mpesaSuperAgencyTotal;
 
     // ── Frontend column: Src. Bal ───────────────────────────────────────────
     /** SOURCE → floatBalance | DESTINATION → creditAmount */

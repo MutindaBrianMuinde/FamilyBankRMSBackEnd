@@ -12,12 +12,25 @@ import java.util.List;
 
 /**
  * Stores branch-level float configuration.
- * Each branch has a name, a float code, a super-agency code, plus optional
- * EXT lists for both the float side and the super-agency side
- * (some branches have 1-N additional extension codes on each side).
+ * 
+ * NEW STRUCTURE (2024):
+ * - Each branch has a branchCode (0, 1, 2, ...) that maps to the core CSV files
+ * - Core files come as two separate CSV files:
+ *   - A01040003 file: contains branch codes and consolidated float balances
+ *   - A01040007 file: contains branch codes and consolidated super-agency balances
+ * - M-Pesa stores (floatCode + floatExtEntries, superAgencyCode + superAgencyExtEntries) 
+ *   are summed during reconciliation
+ * - Core balances are already consolidated per branch (no EXT in core files)
+ * 
+ * Reconciliation:
+ * - Core Float balance (from A01040003 file) vs Sum of ALL M-Pesa float stores
+ * - Core Super Agency balance (from A01040007 file) vs Sum of ALL M-Pesa SA stores
  */
 @Entity
-@Table(name = "float_branch_config")
+@Table(name = "float_branch_config",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uq_branch_code_module",
+                columnNames = {"branch_code", "module_type_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,15 +42,22 @@ public class BranchConfig {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /**
+     * Branch code from core files (0=HO, 1=Kiambu, 2=Githunguri, etc.)
+     * This is the key used to match balances from the new core CSV file structure.
+     */
+    @Column(name = "branch_code", nullable = false)
+    private Integer branchCode;
+
     @Column(name = "branch_name", nullable = false)
     private String branchName;
 
     /** Primary M-Pesa store code for the float/retail side. */
-    @Column(name = "float_code", nullable = false)
+    @Column(name = "float_code")
     private String floatCode;
 
     /** Primary M-Pesa store code for the super-agency side. */
-    @Column(name = "super_agency_code", nullable = false)
+    @Column(name = "super_agency_code")
     private String superAgencyCode;
 
     /** Primary M-Pesa store name for the float/retail side. */
@@ -49,10 +69,9 @@ public class BranchConfig {
     private String superAgencyMpesaName;
 
     /**
-     * Optional additional (EXT) store codes/names for the FLOAT side.
-     * Stored in a child table float_branch_float_ext.
-     * During reconciliation the balance of the main float store PLUS
-     * all float-EXT stores is summed and compared against the core float balance.
+     * Additional M-Pesa store codes/names for the FLOAT side.
+     * During reconciliation ALL float stores (main floatCode + all EXT entries) are summed
+     * and compared against the single consolidated core float balance.
      */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
@@ -64,11 +83,9 @@ public class BranchConfig {
     private List<BranchExtEntry> floatExtEntries = new ArrayList<>();
 
     /**
-     * Optional additional (EXT) store codes/names for the SUPER-AGENCY side.
-     * Stored in a child table float_branch_superagency_ext.
-     * During reconciliation the balance of the main super-agency store PLUS
-     * all super-agency-EXT stores is summed and compared against the core
-     * super-agency balance.
+     * Additional M-Pesa store codes/names for the SUPER-AGENCY side.
+     * During reconciliation ALL super-agency stores (main superAgencyCode + all EXT entries) 
+     * are summed and compared against the single consolidated core super-agency balance.
      */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
