@@ -1,19 +1,13 @@
 project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
-
+samesite: Strict
 visa:
   decryption:
     passphrase: visa2014
 
 server:
   port: 3324
-  #  ssl:
-  #    enabled: true
-  #    key-store-type: PKCS12
-  #    key-store: ${project-dir}src/main/resources/certs/keystore.p12
-  #    key-store-password: Emtech@2023/home/shivachi/Documents/Programs/Backend/Java/Projects/Emtech
-  #    key-alias: alias
   tomcat:
     access-log-enabled: true
 
@@ -74,11 +68,11 @@ spring:
 
   #mail configs
   mail:
-    host: zmail.emtechhouse.co.ke
-    port: 587
-    username: noreply-ib@emtechhouse.co.ke
-    password: N8r!X9v#Q2z@L5m
-    sender: noreply-ib@emtechhouse.co.ke
+    host:  ${RECON_HOST:zmail.emtechhouse.co.ke}
+    port: ${RECON_PORT:587}
+    username: ${RECON_EMAIL_USERNAME:noreply-ib@emtechhouse.co.ke}
+    password: ${RECON_EMAIL_PASSWORD:N8r!X9v#Q2z@L5m}
+    sender: ${RECON_EMAIL_SENDER:noreply-ib@emtechhouse.co.ke}
     properties:
       mail:
         smtp:
@@ -109,12 +103,12 @@ logging:
 jwt:
   jwtExpirationMinutes: 30
   otpExpiryInSeconds: 180
-  jwtSecret: 23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a
+  jwtSecret: ${RECON_JWT_SECRET:23efcc8cb45c9ef9e4e6a6bb5cfba75e4ca37475d021e0cc3c33b638694575b811555affb5d5a983fb99bfdc937bc6da9dafc5b524ee847a170cfd12d696ee2a}
   refreshTokenDays: 7
 
   password:
     encoder:
-      secret: mysecret
+      secret: ${RECON_ENCODER_SECRET:mysecret}
       iteration: 33
       keylength: 256
 
@@ -128,12 +122,6 @@ organisation:
   super_user_checker_first_name: superuser
   super_user_checker_last_name: checker
 
-
-recon-files-management:
-  atm:
-    file-date: "20230502"
-  equitel-airtime:
-    file-date: "02-MAY-2023"
 
 sftp:
   ssh-key-path: /home/brian-muinde/.ssh/id_ed25519

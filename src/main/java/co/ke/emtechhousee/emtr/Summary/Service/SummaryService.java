@@ -806,7 +806,7 @@ public class SummaryService {
         return cells instanceof Map<?, ?> cellMap && !cellMap.isEmpty();
     }
 
-    private Optional<SummaryConfig> findSummaryConfigByScope(Long moduleId, String scope, String branchMode) {
+    protected Optional<SummaryConfig> findSummaryConfigByScope(Long moduleId, String scope, String branchMode) {
         if (moduleId == null || scope == null || scope.isBlank()) {
             return Optional.empty();
         }
@@ -821,7 +821,7 @@ public class SummaryService {
                 .findFirst();
     }
 
-    private Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId, String branchMode) {
+    public Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId, String branchMode) {
         if (moduleId == null || glMaintenanceId == null) {
             return Optional.empty();
         }
@@ -849,7 +849,7 @@ public class SummaryService {
         return Optional.empty();
     }
 
-    private String resolveRequestedBranchMode(String branchCode) {
+    protected String resolveRequestedBranchMode(String branchCode) {
         return normalizeBranchMode(branchCode == null || branchCode.isBlank() ? "ACCUMULATED" : "PER_BRANCH");
     }
 
@@ -1861,7 +1861,7 @@ public class SummaryService {
         return SUMMARY_DEFAULT_COLUMN_WIDTH;
     }
 
-    private void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+    protected void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
         for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
             StatusDisplayColumn column = columns.get(colIdx);
             int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
@@ -2925,7 +2925,7 @@ public class SummaryService {
         }
     }
 
-    private List<StatusDisplayColumn> prependGlColumns(List<StatusDisplayColumn> columns) {
+    protected List<StatusDisplayColumn> prependGlColumns(List<StatusDisplayColumn> columns) {
         if (columns != null && !columns.isEmpty()) {
             return columns;
         }
@@ -3836,7 +3836,12 @@ public class SummaryService {
                 : transactionsRepository.sumTranAmountByStatusAndSource(status, gl, reconDate, sourceType);
     }
 
-    private List<Transactions> findTransactionsByStatus(
+    // Package-private (reused by MonthlyReportService) — the exact same lookup the
+    // "status_<x>_plus_pending..._source/_destination" worksheet-key path uses, so a section
+    // built from a status key like "status_balance_plus_pending_split_credits_debits_debit_source"
+    // and a caller going straight to the underlying status/creditDebit/includePending arguments
+    // resolve to the identical outstanding-tracker-backed transaction set.
+    List<Transactions> findTransactionsByStatus(
             String status,
             GlMaintenance gl,
             Date reconDate,
@@ -3938,7 +3943,7 @@ public class SummaryService {
                 .reduce(0.0, Double::sum);
     }
 
-    private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
+    protected BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
         if (tx == null) {
             return null;
         }
@@ -4419,7 +4424,7 @@ public class SummaryService {
         return Boolean.parseBoolean(Objects.toString(value, "false"));
     }
 
-    private List<StatusDisplayColumn> parseStatusDisplayColumns(Object columnsObj) {
+    protected List<StatusDisplayColumn> parseStatusDisplayColumns(Object columnsObj) {
         if (!(columnsObj instanceof List<?> rawColumns)) {
             return DEFAULT_STATUS_COLUMNS;
         }
@@ -5358,11 +5363,18 @@ public class SummaryService {
                 .sum();
     }
 
-    private void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles, boolean useSignedAmounts, Date reportReconDate) {
+    public void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles, boolean useSignedAmounts, Date reportReconDate) {
+        writeStatusColumnValue(row, colIdx, column, tx, styles.amount, useSignedAmounts, reportReconDate);
+    }
+
+    // Callers with their own style bundle (e.g. MonthlyReportService, which is intentionally
+    // independent of SummaryExcelStyles) only ever need the one amount CellStyle out of this
+    // — every other branch below writes unstyled.
+    public void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, CellStyle amountStyle, boolean useSignedAmounts, Date reportReconDate) {
         Object value = extractStatusColumnValue(column, tx, useSignedAmounts, reportReconDate);
 
         if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
-            createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
+            createAmount(row, colIdx, numberValue.doubleValue(), amountStyle);
             return;
         }
 
@@ -6077,7 +6089,7 @@ public class SummaryService {
         }
     }
 
-    private record StatusDisplayColumn(String field, String label, String type, String template) {}
+    public record StatusDisplayColumn(String field, String label, String type, String template) {}
 
     private record DerivedSourceSegment(String source, String operator) {}
 
