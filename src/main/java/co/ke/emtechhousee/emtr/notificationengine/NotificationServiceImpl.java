@@ -393,7 +393,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .distinct()
                 .forEach(roleName -> {
                 messagingTemplate.convertAndSend("/topic/notifications/role/" + roleName, NotificationSearchResponseDto.fromEntityToDTO(entity));
-                log.warn("/topic/notifications/role/" + roleName, entity);
+                log.info("/topic/notifications/role/{}", roleName);
                 });
     }
 

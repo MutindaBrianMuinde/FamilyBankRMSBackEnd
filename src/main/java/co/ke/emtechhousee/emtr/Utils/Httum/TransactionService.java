@@ -2,10 +2,13 @@ package co.ke.emtechhousee.emtr.Utils.Httum;
 
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionDetailDto;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionHeader;
 import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +45,7 @@ public class TransactionService {
     private final AuditTrailProvider audit;
 
     private final ReconMgtRepo reconMgtRepo;
+    private final TransactionsRepository transactionsRepository;
 
     @Value("${fin.host}")
     private String host;
@@ -221,4 +225,10 @@ public class TransactionService {
     }
 
 
+    public void updateTransactions(TransactionDetailDto transactionDetailDto) {
+       var transaction= transactionsRepository.findById(transactionDetailDto.getTransactionId())
+                .orElseThrow(()->new ResourceNotFoundException("transactions not found "));
+       transaction.setRrn(transactionDetailDto.getRrn());
+       transactionsRepository.save(transaction);
+    }
 }

@@ -567,6 +567,7 @@ public class UserService extends BaseConfig {
             User user = userOpt.get();
 
             String password = passwordGenerator.generatePassword();
+            log.info("reset password is {}",password);
             String encodedPassword = passwordUtil.encode(password);
 
             List<UserPassword> passwords = user.getPasswords();
