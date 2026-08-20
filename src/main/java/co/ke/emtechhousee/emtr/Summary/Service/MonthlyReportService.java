@@ -149,16 +149,25 @@ public class MonthlyReportService {
 
                 if (includePreviousMonthColumn) {
 
-                    BigDecimal previousMonthBalance = (debit.getReconDate() != null && debit.getReconDate().after(previousMonthEndDate))
-                            ? BigDecimal.ZERO
-                            : summaryService.resolveSectionAmount(debit, true, previousMonthEndDate);
+                    boolean existedAsOfPreviousMonth = debit.getReconDate() == null || !debit.getReconDate().after(previousMonthEndDate);
+
+                    BigDecimal previousMonthBalance = existedAsOfPreviousMonth
+                            ? summaryService.resolveSectionAmount(debit, true, previousMonthEndDate)
+                            : BigDecimal.ZERO;
                     previousMonthBalance = (previousMonthBalance != null ? previousMonthBalance : BigDecimal.ZERO).negate();
                     previousMonthValues.add(previousMonthBalance);
                     totalPreviousMonth = totalPreviousMonth.add(previousMonthBalance);
 
-                    BigDecimal movement = currentMonthBalance.subtract(previousMonthBalance);
-                    movementValues.add(movement);
-                    totalMovement = totalMovement.add(movement);
+                    // Record wasn't there as of the previous month-end — there's nothing to
+                    // compare against, so the row gets a dash instead of a movement figure
+                    // (null here means "not applicable", not zero).
+                    if (existedAsOfPreviousMonth) {
+                        BigDecimal movement = currentMonthBalance.subtract(previousMonthBalance);
+                        movementValues.add(movement);
+                        totalMovement = totalMovement.add(movement);
+                    } else {
+                        movementValues.add(null);
+                    }
                 }
             }
 
@@ -292,7 +301,12 @@ public class MonthlyReportService {
 
                 if (includePreviousMonthColumn) {
                     Cell movementCell = row.createCell(colIdx);
-                    movementCell.setCellValue(movementValues.get(i).doubleValue());
+                    BigDecimal movementValue = movementValues.get(i);
+                    if (movementValue != null) {
+                        movementCell.setCellValue(movementValue.doubleValue());
+                    } else {
+                        movementCell.setCellValue("-");
+                    }
                     movementCell.setCellStyle(styles.amount);
                 }
             }
