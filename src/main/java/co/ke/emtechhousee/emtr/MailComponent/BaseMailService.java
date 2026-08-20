@@ -74,7 +74,7 @@ public abstract class BaseMailService extends BaseEmailTemplate {
 
         mailSender.send(messages.toArray(new MimeMessage[0]));
        }catch (Exception e){
-
+log.error(e.getMessage());
        }
     }
     public void sendEmailFormatted(String toEmail, String subject, String content, NotificationType notificationType) throws MessagingException {
@@ -100,7 +100,7 @@ public abstract class BaseMailService extends BaseEmailTemplate {
            }
            mailSender.send(message);
        }catch (Exception e){
-
+log.error(e.getMessage());
        }
     }
 
