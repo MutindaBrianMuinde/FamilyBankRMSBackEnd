@@ -180,6 +180,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
 
 
 
+                                // AI Admin — knowledge-base ingest and status
+                                // Requires the MANAGE_AI_KB permission to be assigned to the user's role.
+                                .requestMatchers(HttpMethod.POST, "/api/v1/ai/admin/ingest").access(p.configPolicy("MANAGE_AI_KB"))
+                                .requestMatchers(HttpMethod.GET,  "/api/v1/ai/admin/kb-status").access(p.configPolicy("MANAGE_AI_KB"))
+
                                 .anyRequest().authenticated()
 
                 );

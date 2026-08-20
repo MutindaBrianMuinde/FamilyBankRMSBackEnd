@@ -219,8 +219,10 @@ public class PermissionDefaults {
                 new Permissions(null, "CREATE_RECON_BRANCH", "Create Recon branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG"),
                 new Permissions(null, "READ_RECON_BRANCH", "Read Recon branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG"),
                 new Permissions(null, "UPDATE_RECON_BRANCH", "Update econ branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG"),
-                new Permissions(null, "DELETE_RECON_BRANCH", "Delete Recon branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG")
+                new Permissions(null, "DELETE_RECON_BRANCH", "Delete Recon branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG"),
 
+                // RAG
+                new Permissions(null, "MANAGE_AI_KB", "Manage AI Knowledge Base Ingestion and Status", PERMISSION_CATEGORY.CONFIG, "RAG")
         );
     }
 }

@@ -17,5 +17,12 @@ public interface KbChunkRegistryRepository extends JpaRepository<KbChunkRegistry
 
     List<KbChunkRegistry> findByDocIdAndActiveTrue(String docId);
 
-    long countByEmbeddingModelNot(String embeddingModel);
+    /** Counts active rows whose embedding model differs from the one currently configured. */
+    long countByActiveTrueAndEmbeddingModelNot(String embeddingModel);
+
+    /** Total active rows (have live vectors in pgvector). */
+    long countByActiveTrue();
+
+    /** Total inactive rows (sections removed from source files). */
+    long countByActiveFalse();
 }

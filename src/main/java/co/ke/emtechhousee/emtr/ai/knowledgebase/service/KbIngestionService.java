@@ -20,293 +20,324 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Orchestrates the full knowledge-base ingestion pipeline.
  *
- * <h3>What it does</h3>
+ * <h3>Global batch design</h3>
+ * The pipeline works in five passes over ALL files at once — not file by file.
+ *
  * <ol>
- *   <li>Finds every {@code .md} file under {@code classpath:knowledge-base/}.</li>
- *   <li>Passes each file to {@link MarkdownChunker} to split it into H2 sections.</li>
- *   <li>For each section, computes a SHA-256 hash and compares it against the registry.</li>
- *   <li>Skips unchanged sections, re-embeds changed ones, embeds new ones.</li>
- *   <li>Marks sections that were deleted from the source file as inactive and removes their vectors.</li>
+ *   <li><b>Scan + Chunk</b> — read every {@code .md} file and split it into H2-level
+ *       {@link ChunkDocument} objects.  All files are processed before any DB work begins.</li>
+ *   <li><b>Load registry</b> — one {@code SELECT *} loads the entire {@code kb_chunk_registry}
+ *       table into memory, keyed by {@code (docId, section)}.</li>
+ *   <li><b>Classify</b> — compare SHA-256 hashes in memory.  No DB queries needed.
+ *       Output: chunks to embed, stale vector IDs to delete, skip counts.</li>
+ *   <li><b>Embed</b> — one {@code vectorStore.delete()} removes all stale vectors.
+ *       One {@code vectorStore.add(allDocs)} embeds every new/changed chunk and issues
+ *       a single batch INSERT into pgvector — regardless of how many files or chunks.</li>
+ *   <li><b>Persist</b> — one {@code registry.saveAll()} writes every new/updated/deactivated
+ *       registry row in a single transaction.</li>
  * </ol>
  *
- * <h3>Embedding</h3>
- * Embedding is delegated to Spring AI's {@link VectorStore}, which internally calls the
- * configured {@code EmbeddingModel} (bge-m3 via Ollama). No Ollama SDK is called directly.
+ * <h3>DB round-trips: before vs after</h3>
+ * <pre>
+ *   Operation                  Before (per-file)   After (global batch)
+ *   ─────────────────────────  ─────────────────   ────────────────────
+ *   registry SELECT            26 (one per file)   1
+ *   vectorStore.delete         up to 26            1
+ *   vectorStore.add / INSERT   26                  1
+ *   registry saveAll           26                  1
+ *   deactivate vectorStore.delete  up to 26        1
+ *   deactivate registry saveAll   up to 26         1
+ *   ─────────────────────────────────────────────────────────────────
+ *   Total DB round-trips       up to 156           6
+ * </pre>
  *
- * <h3>Force flag</h3>
- * Pass {@code force=true} to re-embed everything regardless of hash. Use this after
- * switching to a different embedding model, since vectors from different models are incomparable.
+ * <h3>Ollama — the remaining bottleneck</h3>
+ * bge-m3 processes one embedding request at a time (GPU constraint).
+ * {@code vectorStore.add(N docs)} still makes N sequential Ollama HTTP calls.
+ * That cannot be eliminated without running multiple Ollama instances.
+ * Everything else that surrounded those calls is now a fixed overhead of 6 operations.
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class KbIngestionService {
 
-    /**
-     * Spring AI abstraction for the pgvector store.
-     * Calling {@code vectorStore.add()} triggers embedding via Ollama and stores the result.
-     */
     private final VectorStore vectorStore;
-
-    /** Tracks which chunks have been embedded and their content hashes. */
     private final KbChunkRegistryRepository registry;
-
-    /** Provides the active embedding model name and dimension for provenance recording. */
     private final AiProperties aiProperties;
-
-    /** Splits Markdown files into H2-level chunks. */
     private final MarkdownChunker chunker;
+    private final ApplicationContext applicationContext;
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // Record used internally to carry work items through the pipeline
+    // ──────────────────────────────────────────────────────────────────────────
 
     /**
-     * Spring's application context doubles as a resource loader.
-     * Used to find all {@code .md} files on the classpath at runtime.
+     * Represents one chunk that needs embedding.
+     *
+     * @param chunk       the source chunk with its embed text and metadata
+     * @param hash        SHA-256 of the raw content — stored in the registry
+     * @param vectorId    pre-generated UUID for the new pgvector row
+     * @param existingRow the current registry row if this is an update, {@code null} if new
      */
-    private final ApplicationContext applicationContext;
+    private record ChunkWork(ChunkDocument chunk, String hash, String vectorId, KbChunkRegistry existingRow) {}
 
     // ──────────────────────────────────────────────────────────────────────────
     // Public API
     // ──────────────────────────────────────────────────────────────────────────
 
     /**
-     * Scans {@code classpath:knowledge-base/} for all Markdown files and ingests each one.
-     * Files that fail are logged and skipped so a single bad file doesn't abort the whole run.
+     * Scans all {@code .md} files under {@code classpath:knowledge-base/} and ingests them
+     * in a single global batch — one DB round-trip per major operation regardless of file count.
      *
-     * @param force when {@code true}, bypasses the hash check and re-embeds every chunk.
-     *              Use after switching the embedding model (bge-m3 → something else).
-     * @return one {@link IngestResult} per file processed
-     * @throws IOException if the classpath scan itself fails
+     * @param force when {@code true}, re-embeds every chunk regardless of its hash.
+     *              Use after switching the embedding model — vectors from different models
+     *              cannot be compared and will silently return wrong results.
+     * @return one {@link IngestResult} per file processed, in scan order
+     * @throws IOException if the classpath scan fails
      */
     public List<IngestResult> ingestAll(boolean force) throws IOException {
         Resource[] resources = applicationContext.getResources("classpath:knowledge-base/**/*.md");
-        List<IngestResult> results = new ArrayList<>();
+        log.info("=== Ingest start — {} file(s) found, force={} ===", resources.length, force);
 
-        log.info("Starting knowledge-base ingest — {} file(s) found, force={}", resources.length, force);
+        // ── Pass 1: Scan + Chunk ─────────────────────────────────────────────
+        // Read every file and split into H2 sections.  Failures skip the file but
+        // do not abort the whole run — partial ingests are better than none.
+        List<ChunkDocument> allChunks  = new ArrayList<>();
+        List<String>        failedFiles = new ArrayList<>();
+        // Preserve file order so IngestResults are returned in a predictable sequence
+        Set<String> orderedDocIds = new LinkedHashSet<>();
 
         for (Resource resource : resources) {
             try {
                 String relativePath = extractRelativePath(resource);
-                String content = readResource(resource);
-                results.add(ingestDocument(content, relativePath, force));
-            } catch (Exception e) {
-                log.error("Skipping {} due to error: {}", resource.getFilename(), e.getMessage(), e);
-            }
-        }
+                String content      = readResource(resource);
+                List<ChunkDocument> fileChunks = chunker.chunk(content, relativePath);
 
-        int totalCreated  = results.stream().mapToInt(IngestResult::getCreated).sum();
-        int totalUpdated  = results.stream().mapToInt(IngestResult::getUpdated).sum();
-        int totalSkipped  = results.stream().mapToInt(IngestResult::getSkipped).sum();
-        int totalDeactivated = results.stream().mapToInt(IngestResult::getDeactivated).sum();
-
-        log.info("Ingest complete — files={} created={} updated={} skipped={} deactivated={}",
-                results.size(), totalCreated, totalUpdated, totalSkipped, totalDeactivated);
-
-        return results;
-    }
-
-    /**
-     * Ingests a single Markdown document.
-     *
-     * <p>For each H2 section in the file:
-     * <ul>
-     *   <li><b>Hash matches</b> → skip (nothing changed).</li>
-     *   <li><b>Hash differs</b> → delete old vector from pgvector, re-embed, update registry.</li>
-     *   <li><b>No registry row</b> → embed for the first time and create registry row.</li>
-     * </ul>
-     * After processing all current sections, any previously active sections that are no
-     * longer in the file are deactivated and their vectors removed.
-     *
-     * @param content      full Markdown text of the file
-     * @param relativePath path relative to the knowledge-base root, e.g.
-     *                     {@code "system-configurations/summary-configurations.user-guide.md"}
-     * @param force        bypass hash check and re-embed everything
-     * @return summary of what was created, updated, skipped, and deactivated
-     */
-    public IngestResult ingestDocument(String content, String relativePath, boolean force) {
-        List<ChunkDocument> chunks = chunker.chunk(content, relativePath);
-
-        if (chunks.isEmpty()) {
-            log.warn("No H2 sections found in {} — skipping", relativePath);
-            String docId = relativePath.replaceAll("\\.md$", "").replace("\\", "/");
-            return IngestResult.builder().docId(docId).build();
-        }
-
-        String docId = chunks.get(0).getDocId();
-        int created = 0, updated = 0, skipped = 0;
-        Set<String> processedSections = new HashSet<>();
-
-        for (ChunkDocument chunk : chunks) {
-            processedSections.add(chunk.getSection());
-            String hash = sha256(chunk.getRawContent());
-            Optional<KbChunkRegistry> existing = registry.findByDocIdAndSection(chunk.getDocId(), chunk.getSection());
-
-            if (existing.isPresent()) {
-                KbChunkRegistry reg = existing.get();
-                boolean hashMatch  = reg.getContentHash().equals(hash);
-                boolean modelMatch = reg.getEmbeddingModel().equals(aiProperties.getEmbedding().getModel());
-
-                if (hashMatch && modelMatch && !force) {
-                    // Content and model are unchanged — nothing to do
-                    skipped++;
+                if (fileChunks.isEmpty()) {
+                    log.warn("No H2 sections in {} — skipping", resource.getFilename());
                     continue;
                 }
 
-                // Re-embed: remove the stale vector first, then store the new one
-                deleteVector(reg.getVectorId());
-                UUID newVectorId = embedChunk(chunk);
+                allChunks.addAll(fileChunks);
+                orderedDocIds.add(fileChunks.get(0).getDocId());
 
-                reg.setContentHash(hash);
-                reg.setVectorId(newVectorId);
-                reg.setLastIngested(LocalDateTime.now());
-                reg.setEmbeddingModel(aiProperties.getEmbedding().getModel());
-                reg.setEmbeddingDim(aiProperties.getEmbedding().getDimension());
-                reg.setActive(true);
-                registry.save(reg);
-                updated++;
-
-            } else {
-                // First time we've seen this section — embed and register
-                UUID vectorId = embedChunk(chunk);
-                registry.save(KbChunkRegistry.builder()
-                        .docId(chunk.getDocId())
-                        .section(chunk.getSection())
-                        .contentHash(hash)
-                        .vectorId(vectorId)
-                        .lastIngested(LocalDateTime.now())
-                        .embeddingModel(aiProperties.getEmbedding().getModel())
-                        .embeddingDim(aiProperties.getEmbedding().getDimension())
-                        .active(true)
-                        .build());
-                created++;
+            } catch (Exception e) {
+                log.error("Failed to read/chunk {} — skipping: {}", resource.getFilename(), e.getMessage(), e);
+                failedFiles.add(resource.getFilename());
             }
         }
 
-        // Clean up sections that were deleted from the source file
-        int deactivated = deactivateRemovedSections(docId, processedSections);
+        log.info("Pass 1 complete — {} chunk(s) across {} doc(s) ({} file(s) failed)",
+                allChunks.size(), orderedDocIds.size(), failedFiles.size());
 
-        log.info("[{}] created={} updated={} skipped={} deactivated={}",
-                docId, created, updated, skipped, deactivated);
+        if (allChunks.isEmpty()) {
+            log.warn("No chunks to embed — ingest complete (nothing to do)");
+            return List.of();
+        }
 
-        return IngestResult.builder()
-                .docId(docId)
-                .created(created)
-                .updated(updated)
-                .skipped(skipped)
-                .deactivated(deactivated)
-                .build();
+        // ── Pass 2: Load registry ────────────────────────────────────────────
+        // ONE query for the entire registry — no per-file lookups.
+        // Key structure: docId → (section → KbChunkRegistry)
+        Map<String, Map<String, KbChunkRegistry>> registryIndex = registry.findAll()
+                .stream()
+                .collect(Collectors.groupingBy(
+                        KbChunkRegistry::getDocId,
+                        Collectors.toMap(KbChunkRegistry::getSection, r -> r)
+                ));
+
+        log.info("Pass 2 complete — {} existing registry row(s) loaded", registryIndex.values()
+                .stream().mapToLong(Map::size).sum());
+
+        // ── Pass 3: Classify ─────────────────────────────────────────────────
+        // Pure in-memory: compare hashes, identify what needs embedding.
+        String  embeddingModel = aiProperties.getEmbedding().getModel();
+        int     embeddingDim   = aiProperties.getEmbedding().getDimension();
+
+        List<ChunkWork> toEmbed        = new ArrayList<>();
+        List<UUID>      staleVectorIds = new ArrayList<>();
+
+        // Per-docId counters for IngestResult — initialise all to 0
+        Map<String, Integer> createdPerDoc  = new LinkedHashMap<>();
+        Map<String, Integer> updatedPerDoc  = new LinkedHashMap<>();
+        Map<String, Integer> skippedPerDoc  = new LinkedHashMap<>();
+        orderedDocIds.forEach(id -> { createdPerDoc.put(id, 0); updatedPerDoc.put(id, 0); skippedPerDoc.put(id, 0); });
+
+        // The compound key we'll use for deactivation: "docId||section"
+        Set<String> presentChunkKeys = new HashSet<>();
+
+        for (ChunkDocument chunk : allChunks) {
+            String docId = chunk.getDocId();
+            presentChunkKeys.add(docId + "||" + chunk.getSection());
+
+            String hash = sha256(chunk.getRawContent());
+            KbChunkRegistry existingRow = registryIndex
+                    .getOrDefault(docId, Map.of())
+                    .get(chunk.getSection());
+
+            if (existingRow != null) {
+                boolean sameHash  = existingRow.getContentHash().equals(hash);
+                boolean sameModel = existingRow.getEmbeddingModel().equals(embeddingModel);
+
+                if (sameHash && sameModel && !force) {
+                    skippedPerDoc.merge(docId, 1, Integer::sum);
+                    continue;
+                }
+
+                // Changed or forced — queue old vector for deletion
+                if (existingRow.getVectorId() != null) {
+                    staleVectorIds.add(existingRow.getVectorId());
+                }
+                updatedPerDoc.merge(docId, 1, Integer::sum);
+            } else {
+                createdPerDoc.merge(docId, 1, Integer::sum);
+            }
+
+            toEmbed.add(new ChunkWork(chunk, hash, UUID.randomUUID().toString(), existingRow));
+        }
+
+        int totalSkipped = skippedPerDoc.values().stream().mapToInt(i -> i).sum();
+        log.info("Pass 3 complete — toEmbed={} stale={} skipped={}",
+                toEmbed.size(), staleVectorIds.size(), totalSkipped);
+
+        // ── Pass 4: Embed ─────────────────────────────────────────────────────
+        // Delete all stale vectors in ONE call.
+        // Embed all new/changed chunks in ONE vectorStore.add() → ONE pgvector batch INSERT.
+        if (!staleVectorIds.isEmpty()) {
+            vectorStore.delete(staleVectorIds.stream().map(UUID::toString).toList());
+            log.info("Deleted {} stale vector(s)", staleVectorIds.size());
+        }
+
+        if (!toEmbed.isEmpty()) {
+            List<Document> docs = toEmbed.stream()
+                    .map(w -> new Document(w.vectorId(), w.chunk().getEmbedContent(), w.chunk().getMetadata()))
+                    .toList();
+
+            log.info("Pass 4 — calling vectorStore.add({} doc(s)) across all files — one pgvector INSERT follows",
+                    docs.size());
+            long t0 = System.currentTimeMillis();
+            vectorStore.add(docs);
+            log.info("Pass 4 complete — embedded {} chunk(s) in {}ms", docs.size(), System.currentTimeMillis() - t0);
+        }
+
+        // ── Pass 5: Persist ───────────────────────────────────────────────────
+        // Build all registry rows (new + updated + deactivated) and write in ONE saveAll().
+        LocalDateTime now       = LocalDateTime.now();
+        List<KbChunkRegistry> rowsToSave = new ArrayList<>();
+
+        for (ChunkWork work : toEmbed) {
+            UUID newVectorId = UUID.fromString(work.vectorId());
+
+            if (work.existingRow() == null) {
+                // New section — create registry row
+                rowsToSave.add(KbChunkRegistry.builder()
+                        .docId(work.chunk().getDocId())
+                        .section(work.chunk().getSection())
+                        .contentHash(work.hash())
+                        .vectorId(newVectorId)
+                        .lastIngested(now)
+                        .embeddingModel(embeddingModel)
+                        .embeddingDim(embeddingDim)
+                        .active(true)
+                        .build());
+            } else {
+                // Updated section — mutate the JPA-tracked entity in-place
+                KbChunkRegistry reg = work.existingRow();
+                reg.setContentHash(work.hash());
+                reg.setVectorId(newVectorId);
+                reg.setLastIngested(now);
+                reg.setEmbeddingModel(embeddingModel);
+                reg.setEmbeddingDim(embeddingDim);
+                reg.setActive(true);
+                rowsToSave.add(reg);
+            }
+        }
+
+        // Detect sections that were removed from source files entirely:
+        // any registry row whose (docId, section) key is not in the current file set.
+        Map<String, Long> deactivatedPerDoc = new HashMap<>();
+        List<KbChunkRegistry> toDeactivate = registryIndex.values().stream()
+                .flatMap(sectionMap -> sectionMap.values().stream())
+                .filter(row -> row.isActive()
+                        && !presentChunkKeys.contains(row.getDocId() + "||" + row.getSection()))
+                .toList();
+
+        if (!toDeactivate.isEmpty()) {
+            // Batch delete their vectors
+            List<String> removedVectorIds = toDeactivate.stream()
+                    .filter(r -> r.getVectorId() != null)
+                    .map(r -> r.getVectorId().toString())
+                    .toList();
+            if (!removedVectorIds.isEmpty()) {
+                vectorStore.delete(removedVectorIds);
+            }
+
+            // Mark inactive, collect per-doc counts, add to the save batch
+            toDeactivate.forEach(row -> {
+                row.setActive(false);
+                row.setVectorId(null);
+                deactivatedPerDoc.merge(row.getDocId(), 1L, Long::sum);
+            });
+            rowsToSave.addAll(toDeactivate);
+
+            log.info("Queued {} removed section(s) for deactivation", toDeactivate.size());
+        }
+
+        // Write everything in ONE saveAll()
+        if (!rowsToSave.isEmpty()) {
+            registry.saveAll(rowsToSave);
+            log.info("Pass 5 complete — {} registry row(s) persisted in one saveAll()", rowsToSave.size());
+        }
+
+        // ── Build results ─────────────────────────────────────────────────────
+        List<IngestResult> results = orderedDocIds.stream()
+                .map(docId -> IngestResult.builder()
+                        .docId(docId)
+                        .created(createdPerDoc.getOrDefault(docId, 0))
+                        .updated(updatedPerDoc.getOrDefault(docId, 0))
+                        .skipped(skippedPerDoc.getOrDefault(docId, 0))
+                        .deactivated((int)(long) deactivatedPerDoc.getOrDefault(docId, 0L))
+                        .build())
+                .toList();
+
+        int totalCreated     = createdPerDoc.values().stream().mapToInt(i -> i).sum();
+        int totalUpdated     = updatedPerDoc.values().stream().mapToInt(i -> i).sum();
+        int totalDeactivated = toDeactivate.size();
+
+        log.info("=== Ingest complete — files={} chunks={} created={} updated={} skipped={} deactivated={} ===",
+                orderedDocIds.size(), allChunks.size(),
+                totalCreated, totalUpdated, totalSkipped, totalDeactivated);
+
+        return results;
     }
 
     // ──────────────────────────────────────────────────────────────────────────
     // Private helpers
     // ──────────────────────────────────────────────────────────────────────────
 
-    /**
-     * Sends a chunk's embed text to the vector store, which calls Ollama/bge-m3
-     * internally and stores the resulting 1024-dim vector in pgvector.
-     *
-     * <p>We generate the UUID ourselves so we can save it in {@code kb_chunk_registry.vector_id}
-     * before the transaction closes — this lets us look up and delete the vector later.
-     *
-     * @param chunk the chunk to embed
-     * @return UUID of the newly created row in {@code vector_store}
-     */
-    private UUID embedChunk(ChunkDocument chunk) {
-        String id = UUID.randomUUID().toString();
-        // Document is the Spring AI unit — content + metadata, stored together in pgvector
-        Document doc = new Document(id, chunk.getEmbedContent(), chunk.getMetadata());
-        vectorStore.add(List.of(doc));
-        return UUID.fromString(id);
-    }
-
-    /**
-     * Deletes a vector from the pgvector {@code vector_store} table by its row UUID.
-     * Called before re-embedding a changed section so stale vectors don't accumulate.
-     *
-     * @param vectorId the UUID of the row to delete; does nothing if {@code null}
-     */
-    private void deleteVector(UUID vectorId) {
-        if (vectorId != null) {
-            vectorStore.delete(List.of(vectorId.toString()));
-        }
-    }
-
-    /**
-     * Marks as inactive any registry rows for {@code docId} whose section heading
-     * is no longer present in the current version of the file.
-     * Their pgvector rows are also deleted so storage doesn't grow unboundedly.
-     *
-     * @param docId             the document being ingested
-     * @param presentSections   set of H2 headings found in the current file version
-     * @return number of rows deactivated
-     */
-    private int deactivateRemovedSections(String docId, Set<String> presentSections) {
-        List<KbChunkRegistry> allRows = registry.findByDocId(docId);
-        int count = 0;
-
-        for (KbChunkRegistry row : allRows) {
-            if (row.isActive() && !presentSections.contains(row.getSection())) {
-                deleteVector(row.getVectorId());
-                row.setActive(false);
-                row.setVectorId(null);
-                registry.save(row);
-                count++;
-                log.debug("Deactivated removed section [{} > {}]", docId, row.getSection());
-            }
-        }
-
-        return count;
-    }
-
-    /**
-     * Computes a SHA-256 hex digest of the given text.
-     * Used to fingerprint chunk content so unchanged sections can be skipped on re-ingest.
-     *
-     * @param text the string to hash
-     * @return 64-character lowercase hex string
-     */
     private static String sha256(String text) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hashBytes = digest.digest(text.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(64);
-            for (byte b : hashBytes) {
-                hex.append(String.format("%02x", b));
-            }
+            for (byte b : hashBytes) hex.append(String.format("%02x", b));
             return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            // SHA-256 is guaranteed by the Java spec — this branch is unreachable
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 
-    /**
-     * Reads the full text content of a Spring {@link Resource}.
-     * Works for both file-system resources (IDE) and classpath-in-JAR resources (production).
-     *
-     * @param resource the resource to read
-     * @return file content as a UTF-8 string
-     * @throws IOException if the resource cannot be read
-     */
     private String readResource(Resource resource) throws IOException {
         try (InputStream is = resource.getInputStream()) {
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
-    /**
-     * Extracts the path component relative to the {@code knowledge-base/} directory
-     * from a Spring Resource URI.
-     *
-     * <p>Example input URI:  {@code "file:/.../.../knowledge-base/system-configurations/foo.user-guide.md"}<br>
-     * Example output:        {@code "system-configurations/foo.user-guide.md"}
-     *
-     * @param resource the resource to extract the path from
-     * @return relative path string
-     * @throws IOException if the resource URI cannot be resolved
-     */
     private String extractRelativePath(Resource resource) throws IOException {
         String uri = resource.getURI().toString().replace("\\", "/");
         int idx = uri.indexOf("knowledge-base/");

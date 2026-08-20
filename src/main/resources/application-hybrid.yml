@@ -1,0 +1,52 @@
+# ─── Hybrid provider profile ──────────────────────────────────────────────────
+# Embedding: Ollama bge-m3 (local, 1024-dim, no quota)
+# Chat:      Google Gemini Flash (hosted, fast, free-tier eligible)
+#
+# Use this when Gemini embedding quota is exhausted or for data-residency setups
+# where only document content (sent for embedding) must stay local.
+#
+# Required env vars:
+#   GOOGLE_AI_API_KEY  — Gemini chat API key (aistudio.google.com)
+#   OLLAMA_BASE_URL    — optional, defaults to http://localhost:11434
+#
+# Switching to this profile from gemini (different embedding model/dimension):
+#   1. DROP TABLE vector_store; in PostgreSQL
+#   2. TRUNCATE TABLE kb_chunk_registry;
+#   3. Restart → Spring AI recreates vector_store at 1024-dim with HNSW index
+#   4. POST /api/v1/ai/admin/ingest?force=true
+# ──────────────────────────────────────────────────────────────────────────────
+
+spring:
+  # Must be at spring.autoconfigure.exclude — NOT spring.ai.autoconfigure.exclude.
+  # Both Ollama and Gemini starters are on the classpath; this prevents Ollama from
+  # also registering a ChatModel bean which would cause an ambiguous bean error.
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+
+  ai:
+    vectorstore:
+      pgvector:
+        index-type: HNSW   # bge-m3 is 1024-dim — safely under HNSW's 2000-dim limit
+
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      embedding:
+        model: ${AI_EMBEDDING_MODEL:bge-m3}
+
+    google:
+      genai:
+        api-key: ${GOOGLE_AI_API_KEY}
+        chat:
+          options:
+            model: ${AI_CHAT_MODEL:gemini-3.5-flash}
+
+# Provenance values — embedding is Ollama/bge-m3, chat is Gemini.
+ai:
+  embedding:
+    provider: ollama
+    model: ${AI_EMBEDDING_MODEL:bge-m3}
+    dimension: ${AI_EMBEDDING_DIMENSION:1024}
+  chat:
+    provider: gemini
+    model: ${AI_CHAT_MODEL:gemini-3.5-flash}

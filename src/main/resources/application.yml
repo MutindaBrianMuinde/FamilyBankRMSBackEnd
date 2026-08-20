@@ -12,21 +12,20 @@ server:
     access-log-enabled: true
 
 spring:
+  profiles:
+    # Production default is gemini. Override locally by setting SPRING_PROFILES_ACTIVE=ollama.
+    active: ${SPRING_PROFILES_ACTIVE:gemini}
 
-#  Spring AI
+#  Spring AI — provider-specific model config lives in application-{provider}.yml profiles.
+#  Activate with: SPRING_PROFILES_ACTIVE=gemini  (or ollama, openai, etc.)
+#  The dimension is supplied by the active profile via the ai.embedding.dimension property.
   ai:
-    ollama:
-      base-url: http://localhost:11434
-      embedding:
-        model: bge-m3
-      chat:
-        model: qwen3:4b
     vectorstore:
       pgvector:
-        initialize-schema: true          # lets Spring AI create the vector_store table on first boot
+        initialize-schema: true          # Spring AI creates vector_store on first boot if absent
         index-type: HNSW
         distance-type: COSINE_DISTANCE
-        dimensions: 1024                 # must match bge-m3 output; changing this requires full re-embed
+        dimensions: ${ai.embedding.dimension:1024}  # driven by the active provider profile
   servlet:
     multipart:
       max-file-size: 200MB
@@ -206,12 +205,16 @@ secret:
   key: ${SFTP_ENCRYPTION_KEY:8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3}
 
 
-# Custom AI properties — provider-level abstraction (never read by Spring AI directly)
+# Custom AI properties — read by AiProperties bean (NOT Spring AI).
+# Drives provenance stamping in kb_chunk_registry (embedding_model, embedding_dim)
+# and stale-chunk detection in AiAdminController.
+# Values are set by the active provider profile (application-gemini.yml, application-ollama.yml, etc.)
+# Defaults here point to Ollama so the app starts even without a profile set.
 ai:
   embedding:
-    provider: ollama
-    model: bge-m3
-    dimension: 1024
+    provider: ${AI_EMBEDDING_PROVIDER:ollama}
+    model: ${AI_EMBEDDING_MODEL:bge-m3}
+    dimension: ${AI_EMBEDDING_DIMENSION:1024}
   chat:
-    provider: ollama
-    model: qwen3:4b
+    provider: ${AI_CHAT_PROVIDER:ollama}
+    model: ${AI_CHAT_MODEL:qwen3:4b}
