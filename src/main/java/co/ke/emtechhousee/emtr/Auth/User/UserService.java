@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.Auth.User;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
+import co.ke.emtechhousee.emtr.Auth.Config.Http.HttpConfigurer;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.AuthEntityResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.InitialLoginResponse;
 import co.ke.emtechhousee.emtr.Auth.Data.Http.Response.User.LoginResponse;
@@ -48,12 +49,20 @@ import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.crossstore.ChangeSetPersister;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -62,6 +71,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -82,6 +92,8 @@ public class UserService extends BaseConfig {
     private final DraftsService draftsService;
     private final ObjectMapper objectMapper;
     private final NotificationService notificationService;
+//    @Qualifier("otpEmailExecutor")
+//    private final ExecutorService otpEmailExecutor;
     @Value("${production}")
     private boolean production;
     @Value("${jwt.otpExpiryInSeconds}")
@@ -94,6 +106,11 @@ public class UserService extends BaseConfig {
     private String applicationLink;
     @Value("${jwt.jwtExpirationMinutes}")
     private int jwtExpirationMs;
+
+
+    @Lazy
+    @Autowired
+    private UserService self;
 
     public RoleConfig validateUser(@NonNull String email) {
 
@@ -112,7 +129,7 @@ public class UserService extends BaseConfig {
     }
 
 
-    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
+    public InitialLoginResponse authenticateUser(@NonNull String email, @NonNull String password, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) throws MessagingException {
 
         User user = userRepository.findByEmail(email.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Incorrect username or password"));
@@ -169,18 +186,8 @@ public class UserService extends BaseConfig {
         log.info("OTP generated for: {} OTP IS ::::   {}", email, otp);
         setCookies(httpServletResponse, "otp_acces", token, otpExpiryTime);
 
-        CompletableFuture.runAsync(() -> {
-            try {
-                mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
-                        NotificationType.LOGIN_OTP.buildContent(Map.of(
-                                "otp", otp,
-                                "expiry", String.valueOf(otpExpiryTime / 60)
-                        )), Boolean.TRUE);
-            } catch (MessagingException e) {
-                log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
-            }
-        });
-
+      self.sendOtp(userData,otp);
+        log.info("otp fired sucessfully to {}",mask(email));
         audit.log(SYSTEM_MODULES.AUTHENTICATION, AuditEventType.LOGIN, AuditEventStatus.SUCCESS, null,
                 "OTP sent sent successfully ", email);
 
@@ -193,8 +200,51 @@ public class UserService extends BaseConfig {
                 .expat(tokenRes.expat())
                 .build();
     }
+    @Async("otpEmailExecutor")
+    @Retryable(
+            retryFor = { MessagingException.class, MailException.class },
+            maxAttempts = 3,
+            backoff = @Backoff(delay = 2000, multiplier = 10)
+    )
+    public void sendOtp(UserData userData, String otp) throws MessagingException {
+        mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
+                NotificationType.LOGIN_OTP.buildContent(Map.of(
+                        "otp", otp,
+                        "expiry", String.valueOf(otpExpiryTime / 60)
+                )), Boolean.TRUE);
+        log.info("OTP email delivered to {}", mask(userData.getEmail()));
+        // no try/catch here — let it throw so @Retryable can see it
+    }
 
+    @Recover
+    public void recoverSendOtp(Exception e, UserData userData, String otp) {
+        log.error("OTP send permanently failed after retries for {}", mask(userData.getEmail()), e);
+    }
 
+//@Async("otpEmailExecutor")
+//@Retryable(
+//        retryFor = { MessagingException.class, MailException.class },
+//        maxAttempts = 3,
+//        backoff = @Backoff(delay = 2000, multiplier = 2)   // 2s, 4s, 8s
+//)
+//    protected void sendOtp(UserData userData,String otp){
+//
+//        try {
+//            mailService.sendEmail(userData.getEmail(), NotificationType.LOGIN_OTP,
+//                    NotificationType.LOGIN_OTP.buildContent(Map.of(
+//                            "otp", otp,
+//                            "expiry", String.valueOf(otpExpiryTime / 60)
+//                    )), Boolean.TRUE);
+//            log.info("OTP email delivered to {}", mask(userData.getEmail()));
+//
+//        } catch (Exception e) {   // catch broadly — don't let anything escape silently
+//            log.error("Failed to send OTP email to {}", userData.getEmail(), e);
+//        }
+//    }
+//    @Recover
+//    public void recoverSendOtp(Exception e, UserData userData, String otp) {
+//        log.error("OTP send permanently failed after retries for {}", mask(userData.getEmail()), e);
+//    }
     public AuthEntityResponse createUser(String email, String firstName, String lastName, Long role) {
 
         if (userRepository.findByEmail(email.toLowerCase()).isPresent()) {
@@ -960,5 +1010,26 @@ public class UserService extends BaseConfig {
         user.setIsLoggedIn(0);
         userRepository.save(user);
 
+    }
+
+    private String mask(String email) {
+        if (email == null || !email.contains("@")) {
+            return email;
+        }
+
+        String[] parts = email.split("@", 2);
+        String localPart = parts[0];
+        String domain = parts[1];
+
+        String maskedLocal;
+        if (localPart.length() > 2) {
+            maskedLocal = localPart.substring(0, 2) + "***";
+        } else if (localPart.length() == 2) {
+            maskedLocal = localPart.substring(0, 1) + "***";
+        } else {
+            maskedLocal = "***";
+        }
+
+        return maskedLocal + "@" + domain;
     }
 }

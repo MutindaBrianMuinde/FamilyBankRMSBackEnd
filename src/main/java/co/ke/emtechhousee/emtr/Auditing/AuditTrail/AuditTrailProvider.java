@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.Auth.User.User;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
+
 
 import static co.ke.emtechhousee.emtr.Auth.AuthenticationModule.Security.UserRequestContext.getCurrentUser;
 
@@ -56,28 +59,28 @@ public class AuditTrailProvider {
         auditTrailRepo.save(a);
     }
 
+    @Async("auditExecutor")
     public void log(String module, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String... activity) {
-        CompletableFuture.runAsync(() -> {
-            AuditTrail a = buildBase(module, null, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
+
+        AuditTrail a = buildBase(module, null, auditEventType, auditEventStatus, metadata, Arrays.stream(activity).map(str -> Objects.isNull(str) ? "" : str).collect(Collectors.joining(" ")));
 
         auditTrailRepo.save(a);
+        try {
+            BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
+                    auditFileGranularity, pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()), nullSafe(a.getEndpoint()),
+                    nullSafe(a.getModuleType()), nullSafe(a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
+                    nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
+            writer.write(logs);
+            writer.newLine();
+            writer.flush();
+        } catch (IOException e) {
+            log.error(String.valueOf(e));
+        }
 
-
-
-            try {
-                BufferedWriter writer = Files.newBufferedWriter(determineFileToWrite(a.getTimestamp().toLocalDateTime(),
-                        auditFileGranularity, pathToLogFiles), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                String logs = String.join("\t", nullSafe(maskEmail(a.getUserEmail())), nullSafe(a.getActivity()), nullSafe(a.getEndpoint()),
-                        nullSafe(a.getModuleType()), nullSafe(a.getServiceType()), nullSafe(a.getEventType()), nullSafe(a.getStatus()),
-                        nullSafe(a.getIpAddress()), nullSafe(a.getDeviceId()), nullSafe(a.getHttpMethod()), nullSafe(a.getMetadata()));
-                writer.write(logs);
-                writer.newLine();
-                writer.flush();
-            } catch (IOException e) {
-                throw new IllegalArgumentException(e);
-            }
-        });
     }
+
+
 
     private AuditTrail buildBase(String moduleType, String serviceType, AuditEventType auditEventType, AuditEventStatus auditEventStatus, Map<String, Object> metadata, String activity) {
         AuditTrail a = new AuditTrail();

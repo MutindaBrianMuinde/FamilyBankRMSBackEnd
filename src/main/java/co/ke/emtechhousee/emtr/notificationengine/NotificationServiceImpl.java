@@ -28,6 +28,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.resource.NoResourceFoundException;
 
@@ -270,8 +271,8 @@ public class NotificationServiceImpl implements NotificationService {
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
-
-    private void dispatch(BaseNotificationRequest request, NotificationType type,
+@Async("notificationExecutor")
+     void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
@@ -280,7 +281,6 @@ public class NotificationServiceImpl implements NotificationService {
                           Boolean policyDetermined,
                           Map<String, String> vars) {
 
-        CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
                 log.info("channel type {}", channel);
                 if (policyDetermined) {
@@ -303,10 +303,11 @@ public class NotificationServiceImpl implements NotificationService {
                     pushToCache(business.getInitiatedBy(), saved);
                 }
             }
-        });
+
     }
 
-    private void dispatch(BaseNotificationRequest request, NotificationType type,
+    @Async("notificationExecutor")
+     void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
@@ -315,7 +316,6 @@ public class NotificationServiceImpl implements NotificationService {
 
                           Map<String, String> vars) {
 
-        CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
                 log.info("channel type {}", channel);
@@ -340,7 +340,7 @@ public class NotificationServiceImpl implements NotificationService {
 
                 }
             }
-        });
+
     }
 
     private NotificationEntity persist(NotificationType type,
