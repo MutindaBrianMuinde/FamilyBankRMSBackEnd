@@ -142,13 +142,6 @@ public class MonthlyReportService {
             BigDecimal totalCurrentMonth = BigDecimal.ZERO;
             BigDecimal totalMovement = BigDecimal.ZERO;
             for (Transactions debit : debits) {
-
-                // The daily/normal summary's Balance section doesn't reconstruct an as-of-date
-                // balance for its own reconDate — it just shows the debit's current live
-                // tran_amount (already fully up to date, since amortization writes straight to
-                // it). Match that exactly for the current-month column instead of using the
-                // strict "<" reconstruction, which would incorrectly exclude a movement that
-                // landed on reconDate itself.
                 BigDecimal currentMonthBalance = debit.getTranAmount();
                 currentMonthBalance = (currentMonthBalance != null ? currentMonthBalance : BigDecimal.ZERO).negate();
                 currentMonthValues.add(currentMonthBalance);
