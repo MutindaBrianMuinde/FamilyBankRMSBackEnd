@@ -34,7 +34,9 @@ public abstract class BaseMailService extends BaseEmailTemplate {
     @Value("${logo.url}")
     private String logoUrl;
     public void sendEmailFormattedList(Set<String> toEmails, String subject, String content, NotificationType notificationType) throws MessagingException {
-        Set<String> internalEmails = toEmails.stream()
+       try {
+
+       Set<String> internalEmails = toEmails.stream()
                 .filter(e -> e.endsWith("@emtechhouse.co.ke"))
                 .collect(Collectors.toSet());
 
@@ -71,27 +73,35 @@ public abstract class BaseMailService extends BaseEmailTemplate {
         log.warn("sent list of emails");
 
         mailSender.send(messages.toArray(new MimeMessage[0]));
+       }catch (Exception e){
+
+       }
     }
     public void sendEmailFormatted(String toEmail, String subject, String content, NotificationType notificationType) throws MessagingException {
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+       try {
 
-        helper.setTo(toEmail);
-        helper.setFrom(fromEmail);
-        helper.setSubject(subject);
-        if (toEmail.endsWith("@emtechhouse.co.ke"))
-        {        String formattedEmail = String.format(BASE_TEMPLATE,subject, logoUrl,buildContent(content,notificationType));
-            helper.setText(formattedEmail, true);
-        }else {
+           MimeMessage message = mailSender.createMimeMessage();
+           MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setText(
-                    applyBankLinks(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType))),
-                    true
-            );
+           helper.setTo(toEmail);
+           helper.setFrom(fromEmail);
+           helper.setSubject(subject);
+           if (toEmail.endsWith("@emtechhouse.co.ke")) {
+               String formattedEmail = String.format(BASE_TEMPLATE, subject, logoUrl, buildContent(content, notificationType));
+               helper.setText(formattedEmail, true);
+           } else {
 
-        attachLogo(helper);
-        }
-        mailSender.send(message);
+               helper.setText(
+                       applyBankLinks(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType))),
+                       true
+               );
+
+               attachLogo(helper);
+           }
+           mailSender.send(message);
+       }catch (Exception e){
+
+       }
     }
 
     private void attachLogo(MimeMessageHelper helper) {

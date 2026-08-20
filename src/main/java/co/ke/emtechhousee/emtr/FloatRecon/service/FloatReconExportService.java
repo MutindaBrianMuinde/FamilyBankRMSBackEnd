@@ -25,27 +25,14 @@ import java.util.List;
 /**
  * Generates the Float Reconciliation Excel export file.
  *
- * Each active BranchConfig produces up to 4 row groups in the sheet:
- *   1. Super-agency main row
- *   2. Super-agency EXT rows (one per superAgencyExtEntry, if any)
- *   3. Float main row  (also carries BRANCH FLOAT TOTAL and FLOAT DIFFERENCE)
- *   4. Float EXT rows  (one per floatExtEntry, if any)
+ * NEW STRUCTURE (2024):
+ * - ONE row per branch showing consolidated values
+ * - M-Pesa balances are summed (main + all EXT stores)
+ * - Core balances come directly from the consolidated CSV files
+ * - Variances are pre-calculated during reconciliation
  *
- * Balance lookup strategy (applies to both TP and Core):
- *   → Try exact reconDate first.
- *   → If nothing found, fall back to the latest available record in the DB.
- *
- * Diff calculation:
- *   → A null balance is treated as ZERO so diffs are always computed
- *     when at least one side has a value.
- *   → Only when BOTH sides are null is the diff left blank.
- *
- * Summary block (written after all data rows):
- *   → Grand totals row (bold, grey background)
- *   → Total super agent float
- *   → Total branch float
- *   → Balance as per safaricom
- *   → DIFF row (green = 0, orange = variance)
+ * Columns:
+ *   Branch Code | Branch Name | M-Pesa Float | Core Float | Float Variance | M-Pesa SA | Core SA | SA Variance
  */
 @Service
 @Slf4j
@@ -56,16 +43,15 @@ public class FloatReconExportService {
     private final FloatTpRecordRepository   floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
 
-    // ── Column indices ─────────────────────────────────────────────────────
-    private static final int COL_STORE_NO    = 0;
-    private static final int COL_BRANCH      = 1;
-    private static final int COL_BALANCE     = 2;
-    private static final int COL_SA_FLOAT    = 3;   // Super Agency Float Account
-    private static final int COL_GL_FLOAT    = 4;   // GL Branch Float Account
-    private static final int COL_FLOAT_TOTAL = 5;   // Branch Float Total
-    private static final int COL_SA_DIFF     = 6;   // SuperAgency Difference (GL – Phone)
-    private static final int COL_FLOAT_DIFF  = 7;   // Float Difference (GL – Phone)
-    private static final int COL_REMARKS     = 8;
+    // ── Column indices (NEW consolidated structure) ────────────────────────
+    private static final int COL_BRANCH_CODE     = 0;
+    private static final int COL_BRANCH_NAME     = 1;
+    private static final int COL_MPESA_FLOAT     = 2;   // Sum of all M-Pesa float stores
+    private static final int COL_CORE_FLOAT      = 3;   // Core float balance from CSV
+    private static final int COL_FLOAT_VARIANCE  = 4;   // Core + M-Pesa Float
+    private static final int COL_MPESA_SA        = 5;   // Sum of all M-Pesa SA stores
+    private static final int COL_CORE_SA         = 6;   // Core SA balance from CSV
+    private static final int COL_SA_VARIANCE     = 7;   // Core + M-Pesa SA
 
     // ── Special GL pair constants ──────────────────────────────────────────
     /** TP store code for Family Bank Limited (maps to H/O Main Float Account) */
@@ -81,15 +67,14 @@ public class FloatReconExportService {
     private static final String CORE_NAME_MPESA_CORP    = "MPesa Float For Corporates";
 
     private static final String[] HEADERS = {
-            "STORE NO",
-            "BRANCH",
-            "BALANCE",
-            "Super Agency Float Account",
-            "GL Branch Float Account",
-            "BRANCH FLOAT TOTAL",
-            "SUPERAGENCY DIFF",
-            "FLOAT DIFF",
-            "Remarks"
+            "Branch Code",
+            "Branch Name",
+            "M-Pesa Float Total",
+            "Core Float Balance",
+            "Float Variance",
+            "M-Pesa Super Agency Total",
+            "Core Super Agency Balance",
+            "Super Agency Variance"
     };
 
     // ── Totals accumulator ─────────────────────────────────────────────────
@@ -99,32 +84,21 @@ public class FloatReconExportService {
      * Collected across all BranchConfig rows during export generation.
      */
     private static class Totals {
-        BigDecimal balance     = BigDecimal.ZERO;  // COL_BALANCE    (TP / Safaricom — all)
-        BigDecimal saFloat     = BigDecimal.ZERO;  // COL_SA_FLOAT   (core SA balance)
-        BigDecimal glFloat     = BigDecimal.ZERO;  // COL_GL_FLOAT   (core GL float)
-        BigDecimal floatTotal  = BigDecimal.ZERO;  // COL_FLOAT_TOTAL
-        BigDecimal saDiff      = BigDecimal.ZERO;  // COL_SA_DIFF
-        BigDecimal floatDiff   = BigDecimal.ZERO;  // COL_FLOAT_DIFF
-        // TP totals split by side — used for the labelled summary rows
-        BigDecimal tpSaTotal   = BigDecimal.ZERO;  // SA main TP + all SA EXT TP
-        BigDecimal tpFloatTotal = BigDecimal.ZERO; // Float main TP + all float EXT TP
+        BigDecimal mpesaFloatTotal = BigDecimal.ZERO;   // Sum of all M-Pesa float stores
+        BigDecimal coreFloatTotal  = BigDecimal.ZERO;   // Sum of all core float balances
+        BigDecimal floatVariance   = BigDecimal.ZERO;   // Sum of float variances
+        BigDecimal mpesaSaTotal    = BigDecimal.ZERO;   // Sum of all M-Pesa SA stores
+        BigDecimal coreSaTotal     = BigDecimal.ZERO;   // Sum of all core SA balances
+        BigDecimal saVariance      = BigDecimal.ZERO;   // Sum of SA variances
 
-        void accumulate(BigDecimal bal, BigDecimal sa, BigDecimal gl,
-                        BigDecimal ft,  BigDecimal sad, BigDecimal fd) {
-            if (bal != null) balance    = balance.add(bal);
-            if (sa  != null) saFloat    = saFloat.add(sa);
-            if (gl  != null) glFloat    = glFloat.add(gl);
-            if (ft  != null) floatTotal = floatTotal.add(ft);
-            if (sad != null) saDiff     = saDiff.add(sad);
-            if (fd  != null) floatDiff  = floatDiff.add(fd);
-        }
-
-        void accumulateTpSa(BigDecimal tp) {
-            if (tp != null) tpSaTotal = tpSaTotal.add(tp);
-        }
-
-        void accumulateTpFloat(BigDecimal tp) {
-            if (tp != null) tpFloatTotal = tpFloatTotal.add(tp);
+        void accumulate(BigDecimal mpFloat, BigDecimal coreFloat, BigDecimal floatVar,
+                        BigDecimal mpSa, BigDecimal coreSa, BigDecimal saVar) {
+            if (mpFloat   != null) mpesaFloatTotal = mpesaFloatTotal.add(mpFloat);
+            if (coreFloat != null) coreFloatTotal  = coreFloatTotal.add(coreFloat);
+            if (floatVar  != null) floatVariance   = floatVariance.add(floatVar);
+            if (mpSa      != null) mpesaSaTotal    = mpesaSaTotal.add(mpSa);
+            if (coreSa    != null) coreSaTotal     = coreSaTotal.add(coreSa);
+            if (saVar     != null) saVariance      = saVariance.add(saVar);
         }
     }
 
@@ -179,9 +153,10 @@ public class FloatReconExportService {
                     amountStyle, textStyle, totalsRowStyle, diffGreen, diffRed, diffOrange);
 
             // Special GL comparison section (H/O Main Float + MPesa Corporate)
-            rowNum++;  // blank separator
-            rowNum = writeSpecialGlSection(sheet, rowNum, moduleTypeId, reconDate,
-                    amountStyle, textStyle, diffGreen, diffRed);
+            // COMMENTED OUT - hiding special GL accounts from report
+            // rowNum++;  // blank separator
+            // rowNum = writeSpecialGlSection(sheet, rowNum, moduleTypeId, reconDate,
+            //         amountStyle, textStyle, diffGreen, diffRed);
 
             autoSizeColumns(sheet);
 
@@ -193,156 +168,115 @@ public class FloatReconExportService {
 
     // ── Row writing ────────────────────────────────────────────────────────
 
+    /**
+     * NEW STRUCTURE (2024):
+     * - ONE row per branch with consolidated values
+     * - M-Pesa balances summed from main + all EXT stores
+     * - Core balances from FloatCoreRecord (already consolidated in CSV files)
+     * - Variances pre-calculated during reconciliation
+     */
     private int writeConfigRows(Sheet sheet, int rowNum, BranchConfig cfg,
                                 Long moduleTypeId, Date reconDate,
                                 CellStyle amountStyle, CellStyle textStyle,
                                 CellStyle diffGreen, CellStyle diffRed,
                                 Totals totals) {
 
-        // ── Determine which sides are actually configured ─────────────────
-        boolean hasSa    = hasValue(cfg.getSuperAgencyCode()) && hasValue(cfg.getSuperAgencyMpesaName());
-        boolean hasFloat = hasValue(cfg.getFloatCode())       && hasValue(cfg.getFloatMpesaName());
+        // Skip branches with no configuration
+        boolean hasFloat = hasValue(cfg.getFloatCode());
+        boolean hasSa = hasValue(cfg.getSuperAgencyCode());
+        
+        if (!hasFloat && !hasSa) {
+            return rowNum; // No M-Pesa codes configured, skip this branch
+        }
 
-        List<BranchExtEntry> floatExts = hasFloat && cfg.getFloatExtEntries()       != null ? cfg.getFloatExtEntries()       : List.of();
-        List<BranchExtEntry> saExts    = hasSa    && cfg.getSuperAgencyExtEntries() != null ? cfg.getSuperAgencyExtEntries() : List.of();
+        List<BranchExtEntry> floatExts = cfg.getFloatExtEntries() != null ? cfg.getFloatExtEntries() : List.of();
+        List<BranchExtEntry> saExts = cfg.getSuperAgencyExtEntries() != null ? cfg.getSuperAgencyExtEntries() : List.of();
 
-        // ── Resolve TP balances (only for configured sides) ───────────────
-        BigDecimal floatTpBal    = hasFloat ? getTpBalance(cfg.getFloatCode(),       moduleTypeId, reconDate) : null;
-        BigDecimal saAgencyTpBal = hasSa    ? getTpBalance(cfg.getSuperAgencyCode(), moduleTypeId, reconDate) : null;
+        // ── Sum M-Pesa Float balances (main + all EXT) ────────────────────
+        BigDecimal mpesaFloatTotal = BigDecimal.ZERO;
+        if (hasFloat) {
+            BigDecimal mainFloat = getTpBalance(cfg.getFloatCode(), moduleTypeId, reconDate);
+            if (mainFloat != null) mpesaFloatTotal = mpesaFloatTotal.add(mainFloat);
+            
+            for (BranchExtEntry ext : floatExts) {
+                if (hasValue(ext.getExtCode())) {
+                    BigDecimal extBal = getTpBalance(ext.getExtCode(), moduleTypeId, reconDate);
+                    if (extBal != null) mpesaFloatTotal = mpesaFloatTotal.add(extBal);
+                }
+            }
+        }
 
-        // Sum all float EXT TP balances
-        BigDecimal floatExtTpSum = floatExts.stream()
-                .filter(e -> hasValue(e.getExtCode()))
-                .map(e -> getTpBalance(e.getExtCode(), moduleTypeId, reconDate))
-                .filter(b -> b != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // ── Sum M-Pesa Super Agency balances (main + all EXT) ─────────────
+        BigDecimal mpesaSaTotal = BigDecimal.ZERO;
+        if (hasSa) {
+            BigDecimal mainSa = getTpBalance(cfg.getSuperAgencyCode(), moduleTypeId, reconDate);
+            if (mainSa != null) mpesaSaTotal = mpesaSaTotal.add(mainSa);
+            
+            for (BranchExtEntry ext : saExts) {
+                if (hasValue(ext.getExtCode())) {
+                    BigDecimal extBal = getTpBalance(ext.getExtCode(), moduleTypeId, reconDate);
+                    if (extBal != null) mpesaSaTotal = mpesaSaTotal.add(extBal);
+                }
+            }
+        }
 
-        // Sum all super-agency EXT TP balances
-        BigDecimal saExtTpSum = saExts.stream()
-                .filter(e -> hasValue(e.getExtCode()))
-                .map(e -> getTpBalance(e.getExtCode(), moduleTypeId, reconDate))
-                .filter(b -> b != null)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        // ── Resolve Core record (one per branch) ─────────────────────────
-        FloatCoreRecord core = getCoreRecord(cfg.getBranchName(), moduleTypeId, reconDate);
+        // ── Get Core record (consolidated values from CSV files) ──────────
+        FloatCoreRecord core = getCoreRecordByBranchCode(cfg.getBranchCode(), moduleTypeId, reconDate);
 
         BigDecimal coreFloatBal = null;
-        BigDecimal coreSaBal    = null;
+        BigDecimal coreSaBal = null;
+        BigDecimal floatVariance = null;
+        BigDecimal saVariance = null;
+
         if (core != null) {
-            if (hasFloat && cfg.getFloatCode().equals(core.getFloatRrn())) {
-                coreFloatBal = core.getFloatBalance();
-            } else if (hasFloat && core.getFloatRrn() == null) {
-                coreFloatBal = core.getFloatBalance();
-            }
-
-            if (hasSa && cfg.getSuperAgencyCode().equals(core.getSuperAgencyRrn())) {
-                coreSaBal = core.getSuperAgencyBalance();
-            } else if (hasSa && core.getSuperAgencyRrn() == null) {
-                coreSaBal = core.getSuperAgencyBalance();
-            }
-
-            log.debug("[FloatExport] branch='{}' configFloatCode='{}' coreFloatRrn='{}' coreFloatBal={} | configSaCode='{}' coreSaRrn='{}' coreSaBal={}",
-                    cfg.getBranchName(),
-                    cfg.getFloatCode(), core.getFloatRrn(), coreFloatBal,
-                    cfg.getSuperAgencyCode(), core.getSuperAgencyRrn(), coreSaBal);
+            coreFloatBal = core.getFloatBalance();
+            coreSaBal = core.getSuperAgencyBalance();
+            floatVariance = core.getFloatVariance();
+            saVariance = core.getSuperAgencyVariance();
         }
 
-        // ── Derived values ────────────────────────────────────────────────
+        // ── Write single consolidated row for this branch ─────────────────
+        Row row = sheet.createRow(rowNum);
 
-        // BRANCH FLOAT TOTAL = TP(float) + all float EXT TP balances
-        BigDecimal extTpBalForTotal = floatExts.isEmpty() ? null
-                : (floatExtTpSum.compareTo(BigDecimal.ZERO) == 0 ? null : floatExtTpSum);
-        BigDecimal branchFloatTotal = hasFloat ? computeBranchFloatTotal(floatTpBal, extTpBalForTotal) : null;
+        // Branch Code
+        Cell codeCell = row.createCell(COL_BRANCH_CODE);
+        if (cfg.getBranchCode() != null) {
+            codeCell.setCellValue(cfg.getBranchCode());
+        }
+        codeCell.setCellStyle(textStyle);
 
-        // Total SA TP (main + any EXT)
-        BigDecimal totalSaTp = saAgencyTpBal;
-        if (!saExts.isEmpty() && saExtTpSum.compareTo(BigDecimal.ZERO) != 0) {
-            totalSaTp = totalSaTp != null ? totalSaTp.add(saExtTpSum) : saExtTpSum;
-        }
+        // Branch Name
+        setText(row, COL_BRANCH_NAME, cfg.getBranchName(), textStyle);
 
-        // DIFFS — null treated as ZERO so diff is always computed when at least one side exists
-        BigDecimal saDiff    = hasSa    ? subtract(coreSaBal,    totalSaTp)        : null;
-        BigDecimal floatDiff = hasFloat ? subtract(coreFloatBal, branchFloatTotal) : null;
+        // M-Pesa Float Total
+        setAmount(row, COL_MPESA_FLOAT, mpesaFloatTotal.compareTo(BigDecimal.ZERO) != 0 ? mpesaFloatTotal : null, amountStyle);
 
-        // ── 1. Super-agency main row (skip if SA not configured) ──────────
-        if (hasSa) {
-            rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                    cfg.getSuperAgencyCode(),
-                    cfg.getSuperAgencyMpesaName(),
-                    saAgencyTpBal,
-                    coreSaBal,
-                    null, null,
-                    saDiff,
-                    null
-            );
-        }
+        // Core Float Balance
+        setAmount(row, COL_CORE_FLOAT, coreFloatBal, amountStyle);
 
-        // ── 2. Super-agency EXT rows (skip entries without code/name) ─────
-        for (BranchExtEntry saExt : saExts) {
-            if (!hasValue(saExt.getExtCode()) || !hasValue(saExt.getExtMpesaName())) continue;
-            BigDecimal saExtBal = getTpBalance(saExt.getExtCode(), moduleTypeId, reconDate);
-            rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                    saExt.getExtCode(),
-                    saExt.getExtMpesaName(),
-                    saExtBal,
-                    null, null, null, null, null
-            );
-        }
+        // Float Variance (green if 0, red if not)
+        setDiffAmount(row, COL_FLOAT_VARIANCE, floatVariance, amountStyle, diffGreen, diffRed);
 
-        // ── 3. Float main row (skip if float not configured) ──────────────
-        if (hasFloat) {
-            rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                    cfg.getFloatCode(),
-                    cfg.getFloatMpesaName(),
-                    floatTpBal,
-                    null,
-                    coreFloatBal,
-                    branchFloatTotal,
-                    null,
-                    floatDiff
-            );
-        }
+        // M-Pesa SA Total
+        setAmount(row, COL_MPESA_SA, mpesaSaTotal.compareTo(BigDecimal.ZERO) != 0 ? mpesaSaTotal : null, amountStyle);
 
-        // ── 4. Float EXT rows (skip entries without code/name) ────────────
-        for (BranchExtEntry floatExt : floatExts) {
-            if (!hasValue(floatExt.getExtCode()) || !hasValue(floatExt.getExtMpesaName())) continue;
-            BigDecimal extBal = getTpBalance(floatExt.getExtCode(), moduleTypeId, reconDate);
-            rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                    floatExt.getExtCode(),
-                    floatExt.getExtMpesaName(),
-                    extBal,
-                    null, null, null, null, null
-            );
-        }
+        // Core SA Balance
+        setAmount(row, COL_CORE_SA, coreSaBal, amountStyle);
 
-        // ── Accumulate into grand totals ──────────────────────────────────
-        // SA main: balance column = saAgencyTpBal, saFloat column = coreSaBal
-        if (hasSa) {
-            totals.accumulate(saAgencyTpBal, coreSaBal, null, null, saDiff, null);
-            totals.accumulateTpSa(saAgencyTpBal);
-        }
-        // SA EXT rows contribute to the BALANCE column and to tpSaTotal
-        for (BranchExtEntry saExt : saExts) {
-            if (!hasValue(saExt.getExtCode())) continue;
-            BigDecimal extBal = getTpBalance(saExt.getExtCode(), moduleTypeId, reconDate);
-            totals.accumulate(extBal, null, null, null, null, null);
-            totals.accumulateTpSa(extBal);
-        }
-        // Float main: balance = floatTpBal, glFloat = coreFloatBal, floatTotal = branchFloatTotal
-        if (hasFloat) {
-            totals.accumulate(floatTpBal, null, coreFloatBal, branchFloatTotal, null, floatDiff);
-            totals.accumulateTpFloat(floatTpBal);
-        }
-        // Float EXT rows contribute to the BALANCE column and to tpFloatTotal
-        for (BranchExtEntry floatExt : floatExts) {
-            if (!hasValue(floatExt.getExtCode())) continue;
-            BigDecimal extBal = getTpBalance(floatExt.getExtCode(), moduleTypeId, reconDate);
-            totals.accumulate(extBal, null, null, null, null, null);
-            totals.accumulateTpFloat(extBal);
-        }
+        // SA Variance (green if 0, red if not)
+        setDiffAmount(row, COL_SA_VARIANCE, saVariance, amountStyle, diffGreen, diffRed);
 
-        return rowNum;
+        // ── Accumulate totals ─────────────────────────────────────────────
+        totals.accumulate(
+            mpesaFloatTotal.compareTo(BigDecimal.ZERO) != 0 ? mpesaFloatTotal : null,
+            coreFloatBal,
+            floatVariance,
+            mpesaSaTotal.compareTo(BigDecimal.ZERO) != 0 ? mpesaSaTotal : null,
+            coreSaBal,
+            saVariance
+        );
+
+        return rowNum + 1;
     }
 
     /** Returns true when a string is non-null and non-blank. */
@@ -350,83 +284,48 @@ public class FloatReconExportService {
         return s != null && !s.isBlank();
     }
 
-    private int writeRow(Sheet sheet, int rowNum,
-                         CellStyle amountStyle, CellStyle textStyle,
-                         CellStyle diffGreen, CellStyle diffRed,
-                         String storeNo, String branch,
-                         BigDecimal balance,
-                         BigDecimal superAgencyFloat,
-                         BigDecimal glBranchFloat,
-                         BigDecimal branchFloatTotal,
-                         BigDecimal saAgencyDiff,
-                         BigDecimal floatDiff) {
-
-        Row row = sheet.createRow(rowNum);
-
-        setText(row,   COL_STORE_NO,    storeNo,          textStyle);
-        setText(row,   COL_BRANCH,      branch,           textStyle);
-        setAmount(row, COL_BALANCE,     balance,          amountStyle);
-        setAmount(row, COL_SA_FLOAT,    superAgencyFloat, amountStyle);
-        setAmount(row, COL_GL_FLOAT,    glBranchFloat,    amountStyle);
-        setAmount(row, COL_FLOAT_TOTAL, branchFloatTotal, amountStyle);
-        setDiffAmount(row, COL_SA_DIFF,    saAgencyDiff, amountStyle, diffGreen, diffRed);
-        setDiffAmount(row, COL_FLOAT_DIFF, floatDiff,    amountStyle, diffGreen, diffRed);
-        setText(row,   COL_REMARKS,     null,             textStyle);
-
-        return rowNum + 1;
-    }
-
     // ── Special GL comparison section ──────────────────────────────────────
 
     /**
      * Writes the two special GL comparison pairs at the very bottom of the sheet.
-     *
-     * Pair 1 — H/O Main Float Account:
-     *   Row A: STORE_NO=325000   BRANCH="FAMILY BANK LIMITED"         BALANCE=TP balance
-     *   Row B: STORE_NO=A01040005 BRANCH="H/O Main Float Account"    GL_FLOAT=core floatBalance  FLOAT_DIFF=variance
-     *
-     * Pair 2 — MPesa Float For Corporates:
-     *   Row A: STORE_NO=2135470  BRANCH="Family Bank Corporate Float Purchase"  BALANCE=TP balance
-     *   Row B: STORE_NO=A01040040 BRANCH="MPesa Float For Corporates"  GL_FLOAT=core floatBalance  FLOAT_DIFF=variance
+     * These are special accounts not tied to a branch but need to be reconciled.
      */
     private int writeSpecialGlSection(Sheet sheet, int rowNum,
                                       Long moduleTypeId, Date reconDate,
                                       CellStyle amountStyle, CellStyle textStyle,
                                       CellStyle diffGreen, CellStyle diffRed) {
 
+        // Header for special section
+        Row headerRow = sheet.createRow(rowNum++);
+        setText(headerRow, COL_BRANCH_NAME, "=== SPECIAL GL ACCOUNTS ===", textStyle);
+        rowNum++; // blank
+
         // ── Pair 1: H/O Main Float ───────────────────────────────────────
         BigDecimal tpHoMain   = getTpBalance(TP_STORE_HO_MAIN, moduleTypeId, reconDate);
         BigDecimal coreHoMain = getCoreFloatBalance(CORE_NAME_HO_MAIN, moduleTypeId, reconDate);
-        BigDecimal diffHoMain = subtract(coreHoMain, tpHoMain);
+        BigDecimal diffHoMain = addForVariance(coreHoMain, tpHoMain);
 
-        // TP row
-        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                TP_STORE_HO_MAIN, TP_NAME_HO_MAIN,
-                tpHoMain, null, null, null, null, null);
-        // Core row
-        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                CORE_GL_HO_MAIN, CORE_NAME_HO_MAIN,
-                null, null, coreHoMain, null, null, diffHoMain);
+        Row hoRow = sheet.createRow(rowNum++);
+        setText(hoRow, COL_BRANCH_CODE, TP_STORE_HO_MAIN, textStyle);
+        setText(hoRow, COL_BRANCH_NAME, CORE_NAME_HO_MAIN, textStyle);
+        setAmount(hoRow, COL_MPESA_FLOAT, tpHoMain, amountStyle);
+        setAmount(hoRow, COL_CORE_FLOAT, coreHoMain, amountStyle);
+        setDiffAmount(hoRow, COL_FLOAT_VARIANCE, diffHoMain, amountStyle, diffGreen, diffRed);
 
         log.info("[FloatExport] SpecialGL H/O Main: tpBal={} coreBal={} diff={}",
                 tpHoMain, coreHoMain, diffHoMain);
 
-        // Blank separator
-        rowNum++;
-
         // ── Pair 2: MPesa Float For Corporates ───────────────────────────
         BigDecimal tpMpesaCorp   = getTpBalance(TP_STORE_MPESA_CORP, moduleTypeId, reconDate);
         BigDecimal coreMpesaCorp = getCoreFloatBalance(CORE_NAME_MPESA_CORP, moduleTypeId, reconDate);
-        BigDecimal diffMpesaCorp = subtract(tpMpesaCorp, coreMpesaCorp);
+        BigDecimal diffMpesaCorp = addForVariance(coreMpesaCorp, tpMpesaCorp);
 
-        // TP row (Family Bank Corporate Float Purchase)
-        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                TP_STORE_MPESA_CORP, TP_NAME_MPESA_CORP,
-                tpMpesaCorp, null, null, null, null, null);
-        // Core row (MPesa Float For Corporates)
-        rowNum = writeRow(sheet, rowNum, amountStyle, textStyle, diffGreen, diffRed,
-                CORE_GL_MPESA_CORP, CORE_NAME_MPESA_CORP,
-                null, null, coreMpesaCorp, null, null, diffMpesaCorp);
+        Row corpRow = sheet.createRow(rowNum++);
+        setText(corpRow, COL_BRANCH_CODE, TP_STORE_MPESA_CORP, textStyle);
+        setText(corpRow, COL_BRANCH_NAME, CORE_NAME_MPESA_CORP, textStyle);
+        setAmount(corpRow, COL_MPESA_FLOAT, tpMpesaCorp, amountStyle);
+        setAmount(corpRow, COL_CORE_FLOAT, coreMpesaCorp, amountStyle);
+        setDiffAmount(corpRow, COL_FLOAT_VARIANCE, diffMpesaCorp, amountStyle, diffGreen, diffRed);
 
         log.info("[FloatExport] SpecialGL MPesa Corp: tpBal={} coreBal={} diff={}",
                 tpMpesaCorp, coreMpesaCorp, diffMpesaCorp);
@@ -446,16 +345,8 @@ public class FloatReconExportService {
     // ── Summary block ──────────────────────────────────────────────────────
 
     /**
-     * Writes the grand-totals row followed by the labelled summary block:
-     *
-     *   [grand totals row — bold grey]
-     *   [blank]
-     *   [blank]
-     *   Total super agent float  |  Σ SA-side TP balances (main + EXTs)  |  GL Branch Float Account − BRANCH FLOAT TOTAL
-     *   Total branch float       |  Σ float-side TP balances (main + EXTs)
-     *   Balance as per safaricom |  Σ all TP balances                    |  SUPERAGENCY DIFF + FLOAT DIFF
-     *   [blank]
-     *   DIFF  |  tpSaTotal − coreSaTotal  |  (glFloat − floatTotal) − (saDiff + floatDiff)
+     * Writes the summary section with a clean professional layout.
+     * Uses consistent table format with colored variance cells.
      */
     private int writeSummaryRows(Sheet sheet, int rowNum,
                                  Totals t,
@@ -466,66 +357,72 @@ public class FloatReconExportService {
                                  CellStyle diffRed,
                                  CellStyle diffOrange) {
 
-        // ── Grand totals row ─────────────────────────────────────────────
+        // ── Grand totals row (bold, grey background) ─────────────────────
         Row totalsRow = sheet.createRow(rowNum++);
-        totalsRow.setHeightInPoints(16);
-        // Pre-fill every cell with the totals style so borders are consistent
+        totalsRow.setHeightInPoints(18);
+        
         for (int c = 0; c < HEADERS.length; c++) {
             totalsRow.createCell(c).setCellStyle(totalsRowStyle);
         }
-        setAmountStyled(totalsRow, COL_BALANCE,     t.balance,    totalsRowStyle);
-        setAmountStyled(totalsRow, COL_SA_FLOAT,    t.saFloat,    totalsRowStyle);
-        setAmountStyled(totalsRow, COL_GL_FLOAT,    t.glFloat,    totalsRowStyle);
-        setAmountStyled(totalsRow, COL_FLOAT_TOTAL, t.floatTotal, totalsRowStyle);
-        // Show a dash (empty cell) for diff columns when zero — mirrors template behaviour
-        if (t.saDiff.compareTo(BigDecimal.ZERO) != 0) {
-            setAmountStyled(totalsRow, COL_SA_DIFF, t.saDiff, totalsRowStyle);
-        }
-        if (t.floatDiff.compareTo(BigDecimal.ZERO) != 0) {
-            setAmountStyled(totalsRow, COL_FLOAT_DIFF, t.floatDiff, totalsRowStyle);
-        }
+        
+        Cell labelCell = totalsRow.getCell(COL_BRANCH_NAME);
+        labelCell.setCellValue("GRAND TOTALS");
+        labelCell.setCellStyle(totalsRowStyle);
 
-        // ── Two blank rows ───────────────────────────────────────────────
-        rowNum++; // blank
-        rowNum++; // blank
+        setAmountStyled(totalsRow, COL_MPESA_FLOAT, t.mpesaFloatTotal, totalsRowStyle);
+        setAmountStyled(totalsRow, COL_CORE_FLOAT, t.coreFloatTotal, totalsRowStyle);
+        setDiffAmount(totalsRow, COL_FLOAT_VARIANCE, t.floatVariance, totalsRowStyle, diffGreen, diffRed);
+        setAmountStyled(totalsRow, COL_MPESA_SA, t.mpesaSaTotal, totalsRowStyle);
+        setAmountStyled(totalsRow, COL_CORE_SA, t.coreSaTotal, totalsRowStyle);
+        setDiffAmount(totalsRow, COL_SA_VARIANCE, t.saVariance, totalsRowStyle, diffGreen, diffRed);
 
-        // ── "Total super agent float" row ────────────────────────────────
-        // COL_BALANCE  = sum of all SA-side TP balances (SA main + SA EXTs)
-        // COL_GL_FLOAT = GL Branch Float Account − BRANCH FLOAT TOTAL  (t.glFloat − t.floatTotal)
-        BigDecimal glMinusFloatTotal = t.glFloat.subtract(t.floatTotal);
-        Row r1 = sheet.createRow(rowNum++);
-        setText(r1,   COL_BRANCH,  "Total super agent float", textStyle);
-        setAmount(r1, COL_BALANCE, t.tpSaTotal,               amountStyle);
-        setAmount(r1, COL_GL_FLOAT, glMinusFloatTotal,         amountStyle);
-
-        // ── "Total branch float" row ─────────────────────────────────────
-        // COL_BALANCE = sum of all float-side TP balances (float main + float EXTs)
-        Row r2 = sheet.createRow(rowNum++);
-        setText(r2,   COL_BRANCH,  "Total  branch float", textStyle);
-        setAmount(r2, COL_BALANCE, t.tpFloatTotal,        amountStyle);
-
-        // ── "Balance as per safaricom" row ───────────────────────────────
-        // COL_BALANCE  = sum of all TP (Safaricom) balances
-        // COL_GL_FLOAT = SUPERAGENCY DIFF + FLOAT DIFF  (t.saDiff + t.floatDiff)
-        BigDecimal totalDiffs = t.saDiff.add(t.floatDiff);
-        Row r3 = sheet.createRow(rowNum++);
-        setText(r3,   COL_BRANCH,  "Balance as per safaricom", textStyle);
-        setAmount(r3, COL_BALANCE, t.balance,                  amountStyle);
-        setAmount(r3, COL_GL_FLOAT, totalDiffs,                amountStyle);
-
-        // ── Blank row ────────────────────────────────────────────────────
+        // ── Blank separator ──────────────────────────────────────────────
+        rowNum++;
         rowNum++;
 
-        // ── DIFF row ─────────────────────────────────────────────────────
-        // diff1: core SA balance − tpSaTotal
-        BigDecimal diff1 = t.saFloat.subtract(t.tpSaTotal);
-        // diff2: (GL Branch Float − BRANCH FLOAT TOTAL) − (SUPERAGENCY DIFF + FLOAT DIFF)
-        BigDecimal diff2 = glMinusFloatTotal.subtract(totalDiffs);
+        // Create a clean style without borders for summary section
+        Workbook wb = sheet.getWorkbook();
+        CellStyle summaryLabelStyle = buildSummaryLabelStyle(wb);
+        CellStyle summaryAmountStyle = buildSummaryAmountStyle(wb);
 
-        Row diffRow = sheet.createRow(rowNum++);
-        setText(diffRow, COL_BRANCH, "DIFF", textStyle);
-        setDiffAmount(diffRow, COL_BALANCE,  diff1, amountStyle, diffGreen, diffOrange);
-        setDiffAmount(diffRow, COL_GL_FLOAT, diff2, amountStyle, diffGreen, diffOrange);
+        // ── FLOAT SUMMARY SECTION ────────────────────────────────────────
+        Row floatHeader = sheet.createRow(rowNum++);
+        Cell floatTitleCell = floatHeader.createCell(COL_BRANCH_NAME);
+        floatTitleCell.setCellValue("FLOAT RECONCILIATION SUMMARY");
+        floatTitleCell.setCellStyle(summaryLabelStyle);
+
+        Row r1 = sheet.createRow(rowNum++);
+        setText(r1, COL_BRANCH_NAME, "    M-Pesa Float Total", summaryLabelStyle);
+        setAmount(r1, COL_MPESA_FLOAT, t.mpesaFloatTotal, summaryAmountStyle);
+
+        Row r2 = sheet.createRow(rowNum++);
+        setText(r2, COL_BRANCH_NAME, "    Core Float Balance", summaryLabelStyle);
+        setAmount(r2, COL_CORE_FLOAT, t.coreFloatTotal, summaryAmountStyle);
+
+        Row r3 = sheet.createRow(rowNum++);
+        setText(r3, COL_BRANCH_NAME, "    Float Variance (Core + M-Pesa)", summaryLabelStyle);
+        setDiffAmount(r3, COL_FLOAT_VARIANCE, t.floatVariance, summaryAmountStyle, diffGreen, diffRed);
+
+        // ── Blank separator ──────────────────────────────────────────────
+        rowNum++;
+
+        // ── SUPER AGENCY SUMMARY SECTION ─────────────────────────────────
+        Row saHeader = sheet.createRow(rowNum++);
+        Cell saTitleCell = saHeader.createCell(COL_BRANCH_NAME);
+        saTitleCell.setCellValue("SUPER AGENCY RECONCILIATION SUMMARY");
+        saTitleCell.setCellStyle(summaryLabelStyle);
+
+        Row r4 = sheet.createRow(rowNum++);
+        setText(r4, COL_BRANCH_NAME, "    M-Pesa Super Agency Total", summaryLabelStyle);
+        setAmount(r4, COL_MPESA_SA, t.mpesaSaTotal, summaryAmountStyle);
+
+        Row r5 = sheet.createRow(rowNum++);
+        setText(r5, COL_BRANCH_NAME, "    Core Super Agency Balance", summaryLabelStyle);
+        setAmount(r5, COL_CORE_SA, t.coreSaTotal, summaryAmountStyle);
+
+        Row r6 = sheet.createRow(rowNum++);
+        setText(r6, COL_BRANCH_NAME, "    Super Agency Variance (Core + M-Pesa)", summaryLabelStyle);
+        setDiffAmount(r6, COL_SA_VARIANCE, t.saVariance, summaryAmountStyle, diffGreen, diffRed);
 
         return rowNum;
     }
@@ -581,18 +478,35 @@ public class FloatReconExportService {
                         .orElse(null));
     }
 
+    /**
+     * Returns the core record for the given branch code (NEW).
+     * This is the primary lookup method for the new CSV file structure.
+     * Tries the exact reconDate first; falls back to the most recent record in DB.
+     */
+    private FloatCoreRecord getCoreRecordByBranchCode(Integer branchCode, Long moduleTypeId, Date reconDate) {
+        if (branchCode == null) return null;
+        Date dateOnly = truncateToDay(reconDate);
+        return floatCoreRecordRepository
+                .findTopByBranchCodeAndModuleType_IdAndReconDateOrderByCreatedAtDesc(
+                        branchCode, moduleTypeId, dateOnly)
+                .orElseGet(() -> floatCoreRecordRepository
+                        .findTopByBranchCodeAndModuleType_IdOrderByReconDateDescCreatedAtDesc(
+                                branchCode, moduleTypeId)
+                        .orElse(null));
+    }
+
     // ── Calculation helpers ────────────────────────────────────────────────
 
     /**
-     * BRANCH FLOAT TOTAL = TP(float) + TP(ext) when ext exists;
-     *                      TP(float) alone when there is no ext code.
-     * null treated as ZERO — total is always computed when at least one side has a value.
+     * Returns a + b (for variance calculation where core is liability/negative).
+     * null treated as ZERO — result is always computed when at least one side has a value.
+     * Returns null only when BOTH operands are null (truly no data → blank cell).
      */
-    private BigDecimal computeBranchFloatTotal(BigDecimal floatTpBal, BigDecimal extTpBal) {
-        if (floatTpBal == null && extTpBal == null) return null;
-        BigDecimal f = floatTpBal != null ? floatTpBal : BigDecimal.ZERO;
-        BigDecimal e = extTpBal   != null ? extTpBal   : BigDecimal.ZERO;
-        return f.add(e);
+    private BigDecimal addForVariance(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) return null;
+        BigDecimal safeA = a != null ? a : BigDecimal.ZERO;
+        BigDecimal safeB = b != null ? b : BigDecimal.ZERO;
+        return safeA.add(safeB);
     }
 
     /**
@@ -676,10 +590,9 @@ public class FloatReconExportService {
         CellStyle s = wb.createCellStyle();
         Font font = wb.createFont();
         font.setBold(true);
-        font.setColor(IndexedColors.WHITE.getIndex());
         font.setFontHeightInPoints((short) 11);
         s.setFont(font);
-        s.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
+        s.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
         s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         s.setAlignment(HorizontalAlignment.CENTER);
         s.setVerticalAlignment(VerticalAlignment.CENTER);
@@ -741,5 +654,27 @@ public class FloatReconExportService {
         s.setBorderBottom(BorderStyle.THIN);
         s.setBorderLeft(BorderStyle.THIN);
         s.setBorderRight(BorderStyle.THIN);
+    }
+
+    /**
+     * Label style for summary section - no borders, clean look.
+     */
+    private CellStyle buildSummaryLabelStyle(Workbook wb) {
+        CellStyle s = wb.createCellStyle();
+        s.setAlignment(HorizontalAlignment.LEFT);
+        // No borders for clean summary look
+        return s;
+    }
+
+    /**
+     * Amount style for summary section - no borders, clean look.
+     */
+    private CellStyle buildSummaryAmountStyle(Workbook wb) {
+        CellStyle s = wb.createCellStyle();
+        DataFormat fmt = wb.createDataFormat();
+        s.setDataFormat(fmt.getFormat("#,##0.00"));
+        s.setAlignment(HorizontalAlignment.RIGHT);
+        // No borders for clean summary look
+        return s;
     }
 }

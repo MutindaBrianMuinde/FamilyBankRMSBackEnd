@@ -18,15 +18,20 @@ public class BranchConfigDTO {
 
     private Long id;
 
+    /**
+     * Branch code from core files (0=HO, 1=Kiambu, 2=Githunguri, etc.)
+     * This is the key used to match balances from the core CSV files.
+     */
+    @NotNull(message = "Branch code is required")
+    private Integer branchCode;
+
     @NotBlank(message = "Branch name is required")
     private String branchName;
 
-    /** Primary M-Pesa store code in the core file for the float/retail side. */
-    @NotBlank(message = "Float code is required")
+    /** Primary M-Pesa store code for the float/retail side. */
     private String floatCode;
 
-    /** Primary M-Pesa store code in the core file for the super-agency side. */
-    @NotBlank(message = "Super agency code is required")
+    /** Primary M-Pesa store code for the super-agency side. */
     private String superAgencyCode;
 
     /** Primary M-Pesa store name for the float/retail side. */
@@ -36,16 +41,15 @@ public class BranchConfigDTO {
     private String superAgencyMpesaName;
 
     /**
-     * Optional EXT entries for the FLOAT side (0-N).
-     * Each entry has an extCode and extMpesaName.
-     * Their balances are summed with the main float balance during reconciliation.
+     * Additional M-Pesa store codes/names for the FLOAT side.
+     * All float stores (main + EXT) are summed and compared against core balance.
      */
     @Builder.Default
     private List<BranchExtEntryDTO> floatExtEntries = new ArrayList<>();
 
     /**
-     * Optional EXT entries for the SUPER-AGENCY side (0-N).
-     * Their balances are summed with the main super-agency balance during reconciliation.
+     * Additional M-Pesa store codes/names for the SUPER-AGENCY side.
+     * All SA stores (main + EXT) are summed and compared against core balance.
      */
     @Builder.Default
     private List<BranchExtEntryDTO> superAgencyExtEntries = new ArrayList<>();

@@ -7,6 +7,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigCreateRequest;
 import co.ke.emtechhousee.emtr.Summary.DTO.SummaryConfigUpdateRequest;
+import co.ke.emtechhousee.emtr.Summary.Service.MonthlyReportService;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryConfigService;
 import co.ke.emtechhousee.emtr.Summary.Service.SummaryService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class SummaryController {
     private final ModuleTypeRepo moduleTypeRepo;
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final SummaryConfigService summaryConfigService;
+    private final MonthlyReportService monthlyReportService;
 
     @GetMapping("/get-summary-file")
     public ResponseEntity<?> geSummaryFile(
@@ -43,7 +45,8 @@ public class SummaryController {
             @RequestParam(value = "branchCode", required = false) String branchCode,
             @RequestParam(value = "layout", defaultValue = "accumulated") String layout,
             @RequestParam(value = "startDate", required = false)
-            @DateTimeFormat(pattern = "yyyy-MM-dd") Date startDate) {
+            @DateTimeFormat(pattern = "yyyy-MM-dd") Date startDate,
+            @RequestParam(value = "monthlyReport", required = false)Boolean monthlyReport ) {
         try {
 
             Long resolvedModuleTypeId = moduleTypeId;
@@ -61,8 +64,11 @@ public class SummaryController {
                 moduleName = moduleTypeRepo.findById(resolvedModuleTypeId).map(ModuleType::getModuleName).orElse(moduleName);
             }
             boolean perGlSheets = glMaintenanceId == null && "per_gl".equalsIgnoreCase(layout);
+            boolean isMonthlyReport = Boolean.TRUE.equals(monthlyReport);
             byte[] excelData;
-            if (glMaintenanceId != null) {
+            if (isMonthlyReport) {
+                excelData = monthlyReportService.generateSummaryMonthlyReport(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode);
+            } else if (glMaintenanceId != null) {
                 excelData = summaryService.generateSummaryExcelForGl(reconDate, resolvedModuleTypeId, moduleName, glMaintenanceId, sessionId, branchCode);
             } else if (perGlSheets) {
                 excelData = summaryService.generateSummaryExcelPerGlSheets(reconDate, resolvedModuleTypeId, moduleName, sessionId, branchCode);
@@ -74,7 +80,7 @@ public class SummaryController {
             String fileName;
             log.info("BRANCH {}",branchCode);
 
-            String namePrefix = perGlSheets ? "Summary_PerGL" : "Summary";
+            String namePrefix = isMonthlyReport ? "Monthly_Summary" : (perGlSheets ? "Summary_PerGL" : "Summary");
             if (branchCode != null && !branchCode.trim().isEmpty()) {
                 fileName = String.format(
                         "branch_%s_%s_%tF_Module_%s.xlsx",
