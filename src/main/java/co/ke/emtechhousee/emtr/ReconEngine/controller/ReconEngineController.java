@@ -11,11 +11,13 @@ import co.ke.emtechhousee.emtr.ReconEngine.services.outstandingonboarding.Onboar
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconProgressTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconciliationEngine;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
+import co.ke.emtechhousee.emtr.Utils.Httum.TransactionService;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.PagedResponse;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.data.domain.Page;
 import co.ke.emtechhousee.emtr.exceptions.dto.FileMissChoiceException;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +57,7 @@ public class ReconEngineController {
     private final ReconProgressTracker reconProgressTracker;
     private final ReconMgtService reconMgtService;
     private final OnboardingBatchRepository onboardingBatchRepository;
+    private final TransactionService transactionService;
 
 
     @PostMapping("/init")
@@ -310,6 +313,15 @@ public class ReconEngineController {
         response.setContentLength(batch.getFileContent().length);
         response.getOutputStream().write(batch.getFileContent());
         response.getOutputStream().flush();
+    }
+
+
+    @Operation(summary = "Endpoint to update transactions table",
+            description = "This endpoints acts as an update for transactions table specifically  as per the requirement")
+    @PutMapping("/update-transactions")
+    public ResponseEntity<ApiResponse> updateTransactions(@RequestBody TransactionDetailDto transactionDetailDto){
+        transactionService.updateTransactions(transactionDetailDto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Update successful",LocalDateTime.now().toString()));
     }
 
 

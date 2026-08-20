@@ -44,7 +44,7 @@ public class AuthHandler  {
     private final UserService userService;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) {
+    public ResponseEntity<?> login(@RequestBody LoginUserRequest body,HttpServletRequest httpServletRequest,HttpServletResponse httpServletResponse) throws MessagingException {
             InitialLoginResponse response = this.userService.authenticateUser(body.getEmail().toLowerCase(), body.getPassword(),httpServletRequest,httpServletResponse);
             return ResponseEntity.ok().body(response);
     }

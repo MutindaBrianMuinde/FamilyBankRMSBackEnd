@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend
+project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
 
 production: false
 samesite: Strict
@@ -124,57 +124,11 @@ organisation:
 
 
 sftp:
-  ssh-key-path: /home/brian-muinde/.ssh/id_ed25519
-
+  ssh-key-path: ${SFTP_KEY_PATH:/home/brian-muinde/.ssh/id_ed25519}
 
 app:
   cors:
-    allowed-origins:
-      - "http://192.168.250.137:4200"
-      - "http://localhost:4200"
-      - "http://172.16.1.44:4200"
-      - "http://192.168.1.185:4200"
-      - "http://197.155.71.138:3040"
-      - "http://localhost:3040"
-      - "https://reconmaster.emtechhouse.co.ke:3040/"
-      - "http://localhost:3000"
-      - "http://104.248.25.89:3000"
-
-
-#Cron Jobs
-files:
-  cron:
-    first: "0 30 16 * * *"
-    second: "0 7 7 * * *"
-    third: "0 50 10 * * *"
-    fourth: "0 0 14 * * *"
-    fifth: "0 0 15 * * *"
-
-#Email configs
-mm:
-  email:
-    sender: no-reply@emtechhouse.co.ke
-    port: 587
-    password: Pass123$$
-    subject: "YOUR LOGIN CREDENTIALS"
-    greetings: "<b>Dear User,</b>
-"
-    signoff: "
-
-<b>Kindly change the credentials especially password after your first sign in.</b>"
-    body1: "Your login credentials are : 
- <b>Username   :   <b>"
-    body2: "
-<b>Password   :   </b>"
-    body3: "You have requested to have your password reset for your account at Reconmaster Portal. Please visit this url to reset your password :"
-    body4: "
-<p><a href=\""
-    body5: "\">Reset Password"
-    body6: "</a></p>
-<p>If you received this email in error, you can safely ignore this email.</p>"
-    subject1: "PASSWORD RESET."
-  token:
-    url: "http://localhost:4200/reset-password"
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://192.168.250.137:4200,http://localhost:4200,http://172.16.1.44:4200,http://192.168.1.185:4200,http://197.155.71.138:3040,http://localhost:3040,https://reconmaster.emtechhouse.co.ke:3040,http://localhost:3000,http://104.248.25.89:3000}
 
 company_logo_path: /home/gathu/EMTECH/EMTECH_RECON_BE/fam-recon-master-backend/src/main/resources/templates/fam.svg
 application_link: http://127.0.0.1:4200/login
