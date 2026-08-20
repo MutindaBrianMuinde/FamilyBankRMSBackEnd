@@ -142,8 +142,7 @@ public class MonthlyReportService {
             BigDecimal totalCurrentMonth = BigDecimal.ZERO;
             BigDecimal totalMovement = BigDecimal.ZERO;
             for (Transactions debit : debits) {
-
-                BigDecimal currentMonthBalance = summaryService.resolveSectionAmount(debit, true, reconDate);
+                BigDecimal currentMonthBalance = debit.getTranAmount();
                 currentMonthBalance = (currentMonthBalance != null ? currentMonthBalance : BigDecimal.ZERO).negate();
                 currentMonthValues.add(currentMonthBalance);
                 totalCurrentMonth = totalCurrentMonth.add(currentMonthBalance);
