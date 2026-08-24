@@ -34,6 +34,8 @@ public class CreditAmortizationTracker {
             ))
     private Transactions transaction;
 
+
+
     private String status;
 
     @Temporal(TemporalType.DATE)
@@ -41,5 +43,6 @@ public class CreditAmortizationTracker {
 
     private BigDecimal tranAmount;
 
+    private BigDecimal previousAmount;
 
 }

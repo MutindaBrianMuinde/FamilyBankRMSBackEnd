@@ -10,6 +10,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
 import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -99,6 +100,7 @@ public class ReconHelperMethods {
     private final BalancerExtractor balanceExtractor;
     private final ReconTypeConfigProcessor reconTypeConfigProcessor;
     private final DynamicTransactionRecordBuilder dynamicTransactionRecordBuilder;
+    private final CreditAmortizationTrackerRepository creditAmortizationTrackerRepository;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -1471,21 +1473,36 @@ public class ReconHelperMethods {
     public void keepOutstandingStatusesOnce(Long moduleTypeId, Transactions txn, String newStatus, Date reconDate, Long sessionId) {
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
 
+
+
         if (txn.getOutstandingTrackers() == null) {
             txn.setOutstandingTrackers(new ArrayList<>());
         }
-        if (txn.getCreditAmortizationTrackers() == null) {
-            txn.setCreditAmortizationTrackers(new ArrayList<>());
-        }
+
 
         if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())){
-            log.info("+++++++++++++++CREATING AMORTIZATION TRACKER++++++++++++++++++++++++++++");
+            if (txn.getCreditAmortizationTrackers() == null) {
+                txn.setCreditAmortizationTrackers(new ArrayList<>());
+            }
+            CreditAmortizationTracker lastTrackerRecord =
+                    creditAmortizationTrackerRepository
+                            .findTopByTransactionIdAndReconDateBeforeOrderByReconDateDesc(
+                                    txn.getId(),
+                                    reconDate
+                            )
+                            .orElse(null);
+
+
+            BigDecimal previousAmount = lastTrackerRecord != null
+                    ? lastTrackerRecord.getTranAmount()
+                    : txn.getOriginalAmount();
 
             txn.getCreditAmortizationTrackers().add(
                     CreditAmortizationTracker.builder()
                             .transaction(txn)
                             .status(newStatus)
                             .reconDate(reconDate)
+                            .previousAmount(previousAmount)
                             .tranAmount(txn.getTranAmount())
                             .build()
             );
