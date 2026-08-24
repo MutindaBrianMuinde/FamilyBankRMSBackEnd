@@ -586,12 +586,12 @@ public class ReconStatusService {
 
         for (Transactions sourceRecord : sourceRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, sourceRecord);
+            createOutstandingTracker(moduleTypeId, reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, destinationRecord);
+            createOutstandingTracker(moduleTypeId, reconDate, sessionId, destinationRecord);
         }
 
         log.info("----- Done Creating Outstanding Trackers -----");
@@ -599,9 +599,9 @@ public class ReconStatusService {
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
     }
 
-    private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
+    private void createOutstandingTracker(Long moduleTypeId, Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatusesOnce(transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(moduleTypeId, transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 
