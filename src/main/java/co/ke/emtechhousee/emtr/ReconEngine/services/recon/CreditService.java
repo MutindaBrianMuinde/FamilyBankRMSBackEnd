@@ -59,9 +59,6 @@ public class CreditService {
         // Transactions.equals/hashCode is field-value-based, but we want to track the remaining balance of each debit by object identity, so use an IdentityHashMap
         Map<Transactions, BigDecimal> remainingByDebit = new IdentityHashMap<>();
         for (Transactions debit : debits) {
-            if (debit.getOriginalAmount() == null) {
-                debit.setOriginalAmount(debit.getTranAmount() != null ? debit.getTranAmount() : BigDecimal.ZERO);
-            }
             remainingByDebit.put(debit, debit.getTranAmount() != null ? debit.getTranAmount() : BigDecimal.ZERO);
         }
 
@@ -83,8 +80,13 @@ public class CreditService {
                     continue;
                 }
 
-                BigDecimal applied = remainingToApply.min(currentRemaining);
-                remainingByDebit.put(currentDebit, currentRemaining.subtract(applied));
+                // The last debit in the FIFO queue has nowhere to spill over to, so it absorbs
+                // the credit's full remainder uncapped — same as a normal debit, just its own
+                // balance can go negative (overpaid) instead of stopping at zero.
+                boolean isLastDebit = debitPointer == debits.size() - 1;
+                BigDecimal applied = isLastDebit ? remainingToApply : remainingToApply.min(currentRemaining);
+                BigDecimal debitRemainingAfter = currentRemaining.subtract(applied);
+                remainingByDebit.put(currentDebit, debitRemainingAfter);
                 remainingToApply = remainingToApply.subtract(applied);
                 touchedDebits.add(currentDebit);
                 creditApplied = true;
@@ -96,6 +98,8 @@ public class CreditService {
                             .creditRef(credit.getUniqueRef())
                             .debitRef(currentDebit.getUniqueRef())
                             .appliedAmount(applied)
+                            .previousAmount(currentRemaining)
+                            .pendingAmount(debitRemainingAfter)
                             .movementDate(processingDate)
                             .sessionId(sessionId)
                             .glMaintenance(currentDebit.getGlMaintenance())
@@ -103,25 +107,17 @@ public class CreditService {
                 } else {
                     log.warn("Credit amortization: credit RRN={} or debit RRN={} has no uniqueRef — movement-ledger link skipped for this application", credit.getRrn(), currentDebit.getRrn());
                 }
-
-                // Keep correspondingRef as a simple pointer to the first debit this credit
-                // touched, for callers that only look at a single value; the ledger is the
-                // source of truth when a credit cascades across more than one debit.
                 if (credit.getCorrespondingRef() == null || credit.getCorrespondingRef().isBlank()) {
                     credit.setCorrespondingRef(currentDebit.getUniqueRef());
                 }
 
-                if (remainingByDebit.get(currentDebit).compareTo(BigDecimal.ZERO) <= 0) {
+                if (debitRemainingAfter.compareTo(BigDecimal.ZERO) <= 0) {
                     debitPointer++;
                 }
             }
 
             if (creditApplied) {
-                String description = "Amortized against debit(s) via credit-amortization FIFO queue";
-                if (remainingToApply.compareTo(BigDecimal.ZERO) > 0) {
-                    description += "; " + remainingToApply + " unapplied (exceeds total outstanding debits in group " + groupKey + ")";
-                }
-                markAsMovement(credit, processingDate, sessionId, description);
+                markAsMovement(credit, processingDate, sessionId, "Amortized against debit(s) via credit-amortization FIFO queue");
             } else {
                 unappliedCredits.add(credit);
                 credit.setStatus(CONSTANTS.PARTIAL_MATCH);
@@ -136,16 +132,24 @@ public class CreditService {
         Set<Transactions> unresolvedDebits = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Transactions debit : debits) {
             BigDecimal debitRemaining = remainingByDebit.get(debit);
-            if (debitRemaining.compareTo(BigDecimal.ZERO) <= 0) {
+            if (debitRemaining.compareTo(BigDecimal.ZERO) == 0) {
                 debit.setTranAmount(BigDecimal.ZERO);
                 debit.setTotalAmount(BigDecimal.ZERO);
                 markAsResolved(debit, processingDate, sessionId);
+            } else if (debitRemaining.compareTo(BigDecimal.ZERO) < 0) {
+                unresolvedDebits.add(debit);
+                debit.setTranAmount(debitRemaining);
+                debit.setTotalAmount(debitRemaining);
+                debit.setStatus(CONSTANTS.PENDING);
+                debit.setMovementRecorded(true);
+                debit.setDescription("Overpaid by credits in FIFO queue; original amount " + debit.getOriginalAmount() + ", now carrying a negative (overpaid) balance of " + debitRemaining);
             } else {
                 unresolvedDebits.add(debit);
                 if (touchedDebits.contains(debit)) {
                     debit.setTranAmount(debitRemaining);
                     debit.setTotalAmount(debitRemaining);
                     debit.setStatus(CONSTANTS.PENDING);
+                    debit.setMovementRecorded(true);
                     debit.setDescription("Amortized by credits in FIFO queue; original amount " + debit.getOriginalAmount() + ", remainder " + debitRemaining + " carried forward as outstanding");
                 }
             }
@@ -170,6 +174,7 @@ public class CreditService {
             matchResult.coreToThirdParty.put("__syn_" + groupKey + "_core_" + (index++), entry.getKey());
         }
     }
+
 
     private void markAsMovement(Transactions txn, Date processingDate, Long sessionId, String description) {
         txn.setStatus(CONSTANTS.MOVEMENT);

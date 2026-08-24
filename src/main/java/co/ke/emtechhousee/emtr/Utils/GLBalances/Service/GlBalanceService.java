@@ -659,15 +659,15 @@ public class GlBalanceService {
                 if (incoming.getCurrency() != null) {
                     return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndCurrencyAndNormalizedCustomSource(
                             incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), incoming.getCurrency(),
-                            normalizeCustomSourceValue(incoming.getCustomSource())).stream().findFirst();
+                            normalizeCustomSourceValue(incoming.getCustomSource()), incoming.getFileConfig().getId()).stream().findFirst();
                 }
-                return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndNormalizedCustomSource(incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), normalizeCustomSourceValue(incoming.getCustomSource())).stream().findFirst();
+                return glBalanceRepository.findByGlAccountAndSourceTypeAndBranchAndNormalizedCustomSource(incoming.getGlAccount(), incoming.getSourceType(), incoming.getBranch(), normalizeCustomSourceValue(incoming.getCustomSource()), incoming.getFileConfig().getId()).stream().findFirst();
             }
 
             return glBalanceRepository.findByGlAccountAndSourceTypeAndNormalizedCustomSource(
                             incoming.getGlAccount(),
                             incoming.getSourceType(),
-                            normalizeCustomSourceValue(incoming.getCustomSource())
+                            normalizeCustomSourceValue(incoming.getCustomSource()), incoming.getFileConfig().getId()
                     )
                     .stream()
                     .findFirst();
@@ -675,23 +675,26 @@ public class GlBalanceService {
 
         if (incoming.getBranch() != null) {
             if (incoming.getCurrency() != null) {
-                return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranchAndCurrency(
+                return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranchAndCurrencyAndFileConfig_Id(
                         incoming.getGlAccount(),
                         incoming.getSourceType(),
                         incoming.getBranch(),
-                        incoming.getCurrency()
+                        incoming.getCurrency(),
+                        incoming.getFileConfig().getId()
                 );
             }
-            return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranch(
+            return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndBranchAndFileConfig_Id(
                     incoming.getGlAccount(),
                     incoming.getSourceType(),
-                    incoming.getBranch()
+                    incoming.getBranch(),
+                    incoming.getFileConfig().getId()
             );
         }
 
-        return glBalanceRepository.findFirstByGlAccountAndSourceType(
+        return glBalanceRepository.findFirstByGlAccountAndSourceTypeAndFileConfig_Id(
                 incoming.getGlAccount(),
-                incoming.getSourceType()
+                incoming.getSourceType(),
+                incoming.getFileConfig().getId()
         );
     }
 

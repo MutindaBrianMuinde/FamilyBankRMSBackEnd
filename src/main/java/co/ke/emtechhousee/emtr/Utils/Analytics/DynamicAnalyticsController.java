@@ -40,7 +40,7 @@ public class DynamicAnalyticsController {
     private boolean isFloatModule(Long moduleId) {
         if (moduleId == null) return false;
         return moduleTypeRepo.findById(moduleId)
-                .map(m -> ReconType.MPESA_FLOAT == m.getReconType())
+                .map(m -> ReconType.FLOAT == m.getReconType())
                 .orElse(false);
     }
 

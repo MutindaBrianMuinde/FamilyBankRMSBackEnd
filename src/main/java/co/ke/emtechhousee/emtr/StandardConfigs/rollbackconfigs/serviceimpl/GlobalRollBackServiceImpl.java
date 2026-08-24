@@ -11,6 +11,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OnboardingBatchRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.recon.CreditAmortizationRollbackService;
 import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
@@ -93,6 +94,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final KraService kraService;
     private final OnboardingBatchRepository onboardingBatchRepository;
     private final OutstandingTrackerRepository outstandingTrackerRepository;
+    private final CreditAmortizationRollbackService creditAmortizationRollbackService;
     @Autowired
     private EntityManager em;
     @Transactional
@@ -483,6 +485,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     }
 private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate, LocalDate lastRollBackDate,StringBuilder logBuilder){
     Date targetDate = Date.from(reconDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    boolean creditAmortizationEnabled = Boolean.TRUE.equals(request.getModuleType().getCreditAmortizationEnabled());
     for (Long glMaintenanceId : request.getModuleType().getGlMaintenances().stream().filter(GlMaintenance::getStatus).map(GlMaintenance::getId).toList()) {
         GlMaintenance glInfo = glMaintenanceRepository.findById(glMaintenanceId).orElseThrow(() -> new ResourceNotFoundException("GlMaintenance Record not found."));
 
@@ -495,11 +498,17 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         if (request.getSessionId() != null) {
             performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder, request.getModuleType().getId());
+            if (creditAmortizationEnabled) {
+                creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, request.getSessionId(), logBuilder);
+            }
             performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
             outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
 
         } else {
             performTransactionDeletion(glInfo, targetDate, logBuilder, request.getModuleType().getId());
+            if (creditAmortizationEnabled) {
+                creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, null, logBuilder);
+            }
             performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
             if (request.getModuleType().getHasVarianceCheck()) {
                 performVarianceCalcutionDeletion(glInfo, request.getReconDate());
@@ -815,21 +824,12 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 .stream().findFirst();
 
 
-//                .filter(ot -> targetLocalDate.equals(((java.sql.Date) ot.getLastSeenDate()).toLocalDate())
-//                        && ot.getLastSeenSessionId().equals(currentSessionId))
-//                .findFirst();
-
-
-//        log.warn("previouse outstaanding tracker get:: {}", previousOuTracker.get().toString());
-
-
         previousOuTracker.ifPresent(ot -> {
             var lastseenSetSId = ot.getLastSeenSessionId();
             ot.setLastSeenSessionId(lastseenSetSId);
             ot.setCounter(ot.getCounter() - 1);
             transaction.setLastCheckedSessionId(moduleSession.getSessionOrder().longValue()-1);
 
-//            log.warn("transactionlast checked session {} ",transaction.getLastCheckedSessionId());
         });
 
 
@@ -843,8 +843,6 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         Optional<NewOutstandingTracker> previousTracker = findTrackerForDate(transaction, previousLocalDate);
 
-//        log.warn("No-session | txnId={} | currentTrackers={} | previousTracker={}",
-//                transaction.getId(), transaction.getOutstandingTrackers(), previousTracker);
 
         previousTracker.map(NewOutstandingTracker::getStatus).ifPresent(transaction::setStatus);
 
@@ -858,59 +856,17 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//
-//        boolean removed = transaction.getOutstandingTrackers().removeIf(ot -> {
-//            boolean dateMatches = ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate);
-//            boolean sessionMatches = sessionId == null || ot.getFirstSeenDate().equals(sessionId);
-//            return dateMatches && sessionMatches;
-//        });
 
-//    }
-//
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-//        // keep the in-memory list in sync so nothing downstream in this same
-//        // request reads a stale tracker — same predicate, just also applied locally
-//        transaction.getOutstandingTrackers().removeIf(ot ->
-//                ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate));
-//    }
+    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
+        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
+                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+                .filter(ot -> sessionId == null || sessionId.equals(ot.getFirstSeenSessionId()))
+                .toList();
 
-//    private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-//        List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-//                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-//                .toList();
-//
-//        if (toRemove.isEmpty()) return;
-//
-//        outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-//
-//
-//        toRemove.forEach(em::detach);
-//
-//        transaction.getOutstandingTrackers().removeAll(toRemove);
-//    }
-private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
-    List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-            .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
-            .toList();
+        if (toRemove.isEmpty()) return;
 
-    if (toRemove.isEmpty()) return;
-
-    // Bulk-delete the DB rows directly (fast path, bypasses persistence context).
-    outstandingTrackerRepository.deleteByTransactionAndFirstSeenDate(transaction, targetLocalDate);
-
-    // Detach these entities so Hibernate stops tracking them — this alone prevents the
-    // earlier double-delete bug. We deliberately do NOT call removeAll() on the parent's
-    // managed collection: that would structurally mutate a Hibernate-tracked collection
-    // with cascade=ALL + orphanRemoval=true, which schedules a cascade REMOVE on flush —
-    // and cascading a remove onto an already-detached entity throws
-    // "Removing a detached instance". Since nothing downstream re-reads this transaction's
-    // outstandingTrackers within the same request, leaving the stale in-memory references
-    // is harmless: the underlying rows are already deleted, and because the collection's
-    // *structure* was never touched, Hibernate has nothing to cascade for it at flush time.
-    toRemove.forEach(em::detach);
-}
+        transaction.getOutstandingTrackers().removeAll(toRemove);
+    }
     /// ////////
 
     private void performReconMgtDeletion(ModuleType moduleType, Date targetDate, StringBuilder logBuilder) {

@@ -195,9 +195,6 @@ public class DynamicAnalyticsService {
         return row;
     }
 
-    /**
-     * @param anchorDate when provided, used directly as the end of the trend window
-     */
     public EntityResponse<Map<String, Object>> getModuleAnalyticsTrend(Long moduleId, int days, Date anchorDate) {
         EntityResponse<Map<String, Object>> response = new EntityResponse<>();
 
@@ -239,9 +236,6 @@ public class DynamicAnalyticsService {
 
             List<ReconMgt> reconMgtRows = reconMgtService.fetchSuccessRmgtByModuleAndDateRange(
                     moduleId, startDate, endDate);
-
-            // A module with sessions can have more than one COMPLETED run on the same date.
-            // Group by date so they get merged into a single day's figures.
             Map<String, List<ReconMgt>> reconMgtsByDateKey = reconMgtRows.stream()
                     .collect(Collectors.groupingBy(r -> dateKeyFmt.format(r.getReconDate())));
 
@@ -356,11 +350,6 @@ public class DynamicAnalyticsService {
             if (isRange) {
                 ModuleType moduleType = moduleTypeRepo.findById(moduleId)
                         .orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleId));
-                if (!moduleType.getReconType().supportsDateRange()) {
-                    throw new ResourceValidationException("Range analytics currently only supports " +
-                            ReconType.dateRangeSupportedTypes().stream().map(Enum::name).collect(Collectors.joining(", ")) +
-                            " modules.");
-                }
                 if (endDate.before(date)) {
                     throw new ResourceValidationException("Start date cannot be after end date");
                 }
@@ -382,11 +371,9 @@ public class DynamicAnalyticsService {
             Map<String, Object> payload = new LinkedHashMap<>();
 
             if (glMaintenanceId != null) {
-                // Specific GL requested → just the per-GL detail, no aggregation
                 payload.put("mode", "per_gl");
                 payload.put("glBreakdown", perGlSummaries);
             } else {
-                // All GLs for the module → module-level aggregate + per-GL breakdown
                 payload.put("mode", "module_aggregate");
                 payload.put("aggregate", buildCombinedSummary(perGlSummaries));
                 payload.put("glBreakdown", perGlSummaries);
@@ -1157,7 +1144,7 @@ public class DynamicAnalyticsService {
             List<String> cols = determineColumnsWithData(sourceTransactions, includeAge);
             createHeader(sheet.createRow(0), headerStyle, cols);
             int r = 1;
-            for (Transactions t : sourceTransactions) { populateRow(sheet.createRow(r++), t, cols); }
+            for (Transactions t : sourceTransactions) { populateRow(sheet.createRow(r++), t, cols, date); }
             adjustColumnWidths(sheet, cols);
         }
 
@@ -1166,7 +1153,7 @@ public class DynamicAnalyticsService {
             List<String> cols = determineColumnsWithData(destinationTransactions, includeAge);
             createHeader(sheet.createRow(0), headerStyle, cols);
             int r = 1;
-            for (Transactions t : destinationTransactions) { populateRow(sheet.createRow(r++), t, cols); }
+            for (Transactions t : destinationTransactions) { populateRow(sheet.createRow(r++), t, cols, date); }
             adjustColumnWidths(sheet, cols);
         }
 
@@ -1352,7 +1339,7 @@ public class DynamicAnalyticsService {
         }
     }
 
-    private void populateRow(Row row, Transactions t, List<String> cols) {
+    private void populateRow(Row row, Transactions t, List<String> cols, Date reportDate) {
         for (int i = 0; i < cols.size(); i++) {
             Cell cell = row.createCell(i);
             switch (cols.get(i)) {
@@ -1372,7 +1359,7 @@ public class DynamicAnalyticsService {
                 case "tranType"        -> cell.setCellValue(t.getTranType());
                 case "tranAmount"      -> cell.setCellValue(t.getTranAmount()  != null ? t.getTranAmount().doubleValue()  : 0);
                 case "feeAmount"       -> cell.setCellValue(t.getFeeAmount()   != null ? t.getFeeAmount().doubleValue()   : 0);
-                case "totalAmount"     -> cell.setCellValue(t.getTotalAmount() != null ? t.getTotalAmount().doubleValue() : 0);
+                case "totalAmount"     -> cell.setCellValue(resolveTotalAmountForExcel(t, reportDate));
                 case "status"          -> cell.setCellValue(t.getStatus());
                 case "phoneNumber"     -> cell.setCellValue(t.getPhoneNumber());
                 case "tranRemarks"     -> cell.setCellValue(t.getTranRemarks());
@@ -1383,6 +1370,21 @@ public class DynamicAnalyticsService {
                 case "source"          -> cell.setCellValue(t.getSource() != null ? t.getSource().name() : "");
             }
         }
+    }
+
+    // For modules with credit amortization enabled, totalAmount here is just the
+    // amortized-down remainder as of whenever this row was last touched — not useful for a
+    // report pinned to a specific recon date. Use the balance the debit carried as of that
+    // date instead; everything else (amortization disabled, or no originalAmount on this row,
+    // e.g. credits) keeps the raw totalAmount unchanged.
+    private double resolveTotalAmountForExcel(Transactions t, Date reportDate) {
+        if (t.getModuleType() != null && Boolean.TRUE.equals(t.getModuleType().getCreditAmortizationEnabled())) {
+            BigDecimal asOfDate = summaryService.computeOriginalAmountAsOf(t, reportDate);
+            if (asOfDate != null) {
+                return asOfDate.doubleValue();
+            }
+        }
+        return t.getTotalAmount() != null ? t.getTotalAmount().doubleValue() : 0;
     }
 
     // ─────────────────────────────────────────────────────────────────────────

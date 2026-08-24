@@ -1,0 +1,112 @@
+Standard Commons Logging discovery in action with spring-jcl: please remove commons-logging.jar from classpath in order to avoid potential conflicts
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.5.7)
+
+2026-08-20T11:34:49.690+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : Starting EmtReconMasterApplication v0.0.1-SNAPSHOT using Java 21.0.11 with PID 41714 (/home/gathu/Documents/projects/fam-recon-master-backend/build/libs/emt-recon-server.jar started by gathu in /home/gathu/Documents/projects/fam-recon-master-backend)
+2026-08-20T11:34:49.695+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-08-20T11:34:51.680+03:00  INFO 41714 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-08-20T11:34:52.125+03:00  INFO 41714 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 436 ms. Found 80 JPA repository interfaces.
+2026-08-20T11:34:52.446+03:00  INFO 41714 --- [           main] ptablePropertiesBeanFactoryPostProcessor : Post-processing PropertySource instances
+2026-08-20T11:34:52.447+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Skipping PropertySource configurationProperties [class org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource
+2026-08-20T11:34:52.448+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource commandLineArgs [org.springframework.core.env.SimpleCommandLinePropertySource] to EncryptableEnumerablePropertySourceWrapper
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Skipping PropertySource servletConfigInitParams [class org.springframework.core.env.PropertySource$StubPropertySource
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Skipping PropertySource servletContextInitParams [class org.springframework.core.env.PropertySource$StubPropertySource
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource systemProperties [org.springframework.core.env.PropertiesPropertySource] to EncryptableMapPropertySourceWrapper
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource systemEnvironment [org.springframework.boot.env.SystemEnvironmentPropertySourceEnvironmentPostProcessor$OriginAwareSystemEnvironmentPropertySource] to EncryptableSystemEnvironmentPropertySourceWrapper
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource random [org.springframework.boot.env.RandomValuePropertySource] to EncryptablePropertySourceWrapper
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource Config resource 'class path resource [application.yml]' via location 'optional:classpath:/' [org.springframework.boot.env.OriginTrackedMapPropertySource] to EncryptableMapPropertySourceWrapper
+2026-08-20T11:34:52.449+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource applicationInfo [org.springframework.boot.ApplicationInfoPropertySource] to EncryptableMapPropertySourceWrapper
+2026-08-20T11:34:52.896+03:00  INFO 41714 --- [           main] c.u.j.filter.DefaultLazyPropertyFilter   : Property Filter custom Bean not found with name 'encryptablePropertyFilter'. Initializing Default Property Filter
+2026-08-20T11:34:52.903+03:00  INFO 41714 --- [           main] c.u.j.r.DefaultLazyPropertyResolver      : Property Resolver custom Bean not found with name 'encryptablePropertyResolver'. Initializing Default Property Resolver
+2026-08-20T11:34:52.904+03:00  INFO 41714 --- [           main] c.u.j.d.DefaultLazyPropertyDetector      : Property Detector custom Bean not found with name 'encryptablePropertyDetector'. Initializing Default Property Detector
+2026-08-20T11:34:53.035+03:00  INFO 41714 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 3324 (http)
+2026-08-20T11:34:53.049+03:00  INFO 41714 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-08-20T11:34:53.049+03:00  INFO 41714 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.48]
+2026-08-20T11:34:53.079+03:00  INFO 41714 --- [           main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
+2026-08-20T11:34:53.080+03:00  INFO 41714 --- [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 3279 ms
+Standard Commons Logging discovery in action with spring-jcl: please remove commons-logging.jar from classpath in order to avoid potential conflicts
+2026-08-20T11:34:53.359+03:00  INFO 41714 --- [           main] o.hibernate.jpa.internal.util.LogHelper  : HHH000204: Processing PersistenceUnitInfo [name: default]
+2026-08-20T11:34:53.436+03:00  INFO 41714 --- [           main] org.hibernate.Version                    : HHH000412: Hibernate ORM core version 6.6.33.Final
+2026-08-20T11:34:53.478+03:00  INFO 41714 --- [           main] o.h.c.internal.RegionFactoryInitiator    : HHH000026: Second-level cache disabled
+2026-08-20T11:34:53.589+03:00  INFO 41714 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-08-20T11:34:53.959+03:00  INFO 41714 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@747476f1
+2026-08-20T11:34:53.961+03:00  INFO 41714 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-08-20T11:34:53.993+03:00  WARN 41714 --- [           main] org.hibernate.orm.deprecation            : HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-08-20T11:34:54.013+03:00  INFO 41714 --- [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-1)']
+	Database driver: undefined/unknown
+	Database version: 18.4
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-08-20T11:34:54.263+03:00  INFO 41714 --- [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-08-20T11:34:56.569+03:00  INFO 41714 --- [           main] o.h.e.t.j.p.i.JtaPlatformInitiator       : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-08-20T11:34:56.984+03:00  INFO 41714 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-08-20T11:34:57.284+03:00  INFO 41714 --- [           main] o.s.d.j.r.query.QueryEnhancerFactory     : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-08-20T11:35:01.368+03:00  INFO 41714 --- [           main] c.k.e.e.U.G.F.DynamicColumnMapper        : Discovered 71 unique fields in TransactionRecord
+2026-08-20T11:35:04.317+03:00  WARN 41714 --- [           main] JpaBaseConfiguration$JpaWebConfiguration : spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+2026-08-20T11:35:04.707+03:00  INFO 41714 --- [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-08-20T11:35:04.805+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon/init] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.806+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon/view] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.859+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon-management/recon-mgt-records] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.859+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon-management/recon-mgt-records/search] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.860+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon-management/latest-successful-recon-date] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.861+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/recon-management/latest-successful-recons] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.862+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/summary/config] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:04.863+03:00  WARN 41714 --- [           main] thorizationManagerRequestMatcherRegistry : One of the patterns in [api/v1/summary/config] is missing a leading slash. This is discouraged; please include the leading slash in all your request matcher patterns. In future versions of Spring Security, leaving out the leading slash will result in an exception.
+2026-08-20T11:35:05.416+03:00  INFO 41714 --- [           main] o.s.m.s.b.SimpleBrokerMessageHandler     : Starting...
+2026-08-20T11:35:05.416+03:00  INFO 41714 --- [           main] o.s.m.s.b.SimpleBrokerMessageHandler     : BrokerAvailabilityEvent[available=true, SimpleBrokerMessageHandler [org.springframework.messaging.simp.broker.DefaultSubscriptionRegistry@101cb70e]]
+2026-08-20T11:35:05.417+03:00  INFO 41714 --- [           main] o.s.m.s.b.SimpleBrokerMessageHandler     : Started.
+2026-08-20T11:35:05.426+03:00  INFO 41714 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 3324 (http) with context path '/'
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] u.j.c.RefreshScopeRefreshedEventListener : Refreshing cached encryptable property sources on ServletWebServerInitializedEvent
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source commandLineArgs refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source systemProperties refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source systemEnvironment refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source random refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source Config resource 'class path resource [application.yml]' via location 'optional:classpath:/' refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] CachingDelegateEncryptablePropertySource : Property Source applicationInfo refreshed
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Skipping PropertySource configurationProperties [class org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Skipping PropertySource servletConfigInitParams [class org.springframework.core.env.PropertySource$StubPropertySource
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource servletContextInitParams [org.springframework.web.context.support.ServletContextPropertySource] to EncryptableEnumerablePropertySourceWrapper
+2026-08-20T11:35:05.427+03:00  INFO 41714 --- [           main] c.u.j.EncryptablePropertySourceConverter : Converting PropertySource Management Server [org.springframework.boot.actuate.autoconfigure.web.server.ManagementContextAutoConfiguration$LocalManagementPortPropertySource] to EncryptableEnumerablePropertySourceWrapper
+2026-08-20T11:35:05.534+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : Started EmtReconMasterApplication in 16.893 seconds (process running for 17.462)
+2026-08-20T11:35:05.544+03:00  INFO 41714 --- [           main] .S.C.S.TransactionColumnDiscoveryService : --- Starting Transaction Column Discovery ---
+2026-08-20T11:35:05.636+03:00  INFO 41714 --- [           main] .S.C.S.TransactionColumnDiscoveryService : --- Discovery Complete. Added 0 new columns. ---
+2026-08-20T11:35:05.638+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : -------------------------init Maker
+Printing roles
+[RoleConfig(id=2, name=ADMIN CHECKER, roleDescription=checks config, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:46:33.90338, updateDate=2026-08-19 16:46:33.9034, maker=no-reply@emtechhouse.co.ke), RoleConfig(id=1, name=SUPER_USER, roleDescription=All Configs role, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:47:03.161898, updateDate=2026-08-19 16:47:03.161911, maker=SYSTEM)]
+After Printing roles
+2026-08-20T11:35:05.697+03:00  WARN 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : Role config found: Optional[RoleConfig(id=1, name=SUPER_USER, roleDescription=All Configs role, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:47:03.161898, updateDate=2026-08-19 16:47:03.161911, maker=SYSTEM)]
+2026-08-20T11:35:05.698+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : Default permissions count: 153
+2026-08-20T11:35:05.707+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : Missing permissions count: 0
+2026-08-20T11:35:05.707+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : No permissions to seed
+2026-08-20T11:35:05.731+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : SuperUser already up to date, skipping save: no-reply@emtechhouse.co.ke
+Printing roles
+[RoleConfig(id=2, name=ADMIN CHECKER, roleDescription=checks config, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:46:33.90338, updateDate=2026-08-19 16:46:33.9034, maker=no-reply@emtechhouse.co.ke), RoleConfig(id=1, name=SUPER_USER, roleDescription=All Configs role, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:47:03.161898, updateDate=2026-08-19 16:47:03.161911, maker=SYSTEM)]
+After Printing roles
+2026-08-20T11:35:05.735+03:00  WARN 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : Role config found: Optional[RoleConfig(id=1, name=SUPER_USER, roleDescription=All Configs role, status=1, approvalStatus=PENDING_UPDATE_APPROVAL, creationDate=2026-08-19 16:47:03.161898, updateDate=2026-08-19 16:47:03.161911, maker=SYSTEM)]
+2026-08-20T11:35:05.735+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : Default permissions count: 153
+2026-08-20T11:35:05.740+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : Missing permissions count: 0
+2026-08-20T11:35:05.741+03:00  INFO 41714 --- [           main] c.k.e.e.A.p.c.PermissionSeederService    : No permissions to seed
+2026-08-20T11:35:05.745+03:00  INFO 41714 --- [           main] c.k.e.emtr.EmtReconMasterApplication     : SuperUser already up to date, skipping save: recon@emtechouse.co.ke
+Initialization is okay
+2026-08-20T11:35:05.762+03:00  WARN 41714 --- [           main] c.k.e.e.F.reader.BranchConfigSeeder      : BranchConfigSeeder: Float module type (id=58) not found — skipping seed.
+2026-08-20T11:35:05.775+03:00  INFO 41714 --- [           main] c.k.e.e.S.logging.EventLog               : Application started successfully.
+2026-08-20T11:36:05.392+03:00  INFO 41714 --- [MessageBroker-1] o.s.w.s.c.WebSocketMessageBrokerStats    : WebSocketSession[0 current WS(0)-HttpStream(0)-HttpPoll(0), 0 total, 0 closed abnormally (0 connect failure, 0 send limit, 0 transport error)], stompSubProtocol[processed CONNECT(0)-CONNECTED(0)-DISCONNECT(0)], stompBrokerRelay[null], inboundChannel[pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 0], outboundChannel[pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 0], sockJsScheduler[pool size = 9, active threads = 1, queued tasks = 6, completed tasks = 2]
+2026-08-20T11:36:15.921+03:00  INFO 41714 --- [ionShutdownHook] o.s.b.w.e.tomcat.GracefulShutdown        : Commencing graceful shutdown. Waiting for active requests to complete
+2026-08-20T11:36:15.927+03:00  INFO 41714 --- [tomcat-shutdown] o.s.b.w.e.tomcat.GracefulShutdown        : Graceful shutdown complete
+2026-08-20T11:36:15.931+03:00  INFO 41714 --- [ionShutdownHook] o.s.m.s.b.SimpleBrokerMessageHandler     : Stopping...
+2026-08-20T11:36:15.931+03:00  INFO 41714 --- [ionShutdownHook] o.s.m.s.b.SimpleBrokerMessageHandler     : BrokerAvailabilityEvent[available=false, SimpleBrokerMessageHandler [org.springframework.messaging.simp.broker.DefaultSubscriptionRegistry@101cb70e]]
+2026-08-20T11:36:15.932+03:00  INFO 41714 --- [ionShutdownHook] o.s.m.s.b.SimpleBrokerMessageHandler     : Stopped.
+2026-08-20T11:36:17.984+03:00  WARN 41714 --- [ionShutdownHook] c.k.e.e.S.logging.EventLog               : Stopping application
+2026-08-20T11:36:17.994+03:00  INFO 41714 --- [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-08-20T11:36:17.995+03:00  INFO 41714 --- [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-08-20T11:36:18.003+03:00  INFO 41714 --- [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.

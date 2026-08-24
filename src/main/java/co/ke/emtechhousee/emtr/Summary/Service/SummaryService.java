@@ -806,7 +806,7 @@ public class SummaryService {
         return cells instanceof Map<?, ?> cellMap && !cellMap.isEmpty();
     }
 
-    private Optional<SummaryConfig> findSummaryConfigByScope(Long moduleId, String scope, String branchMode) {
+    protected Optional<SummaryConfig> findSummaryConfigByScope(Long moduleId, String scope, String branchMode) {
         if (moduleId == null || scope == null || scope.isBlank()) {
             return Optional.empty();
         }
@@ -821,7 +821,7 @@ public class SummaryService {
                 .findFirst();
     }
 
-    private Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId, String branchMode) {
+    public Optional<SummaryConfig> findPerGlSummaryConfig(Long moduleId, Long glMaintenanceId, String branchMode) {
         if (moduleId == null || glMaintenanceId == null) {
             return Optional.empty();
         }
@@ -849,7 +849,7 @@ public class SummaryService {
         return Optional.empty();
     }
 
-    private String resolveRequestedBranchMode(String branchCode) {
+    protected String resolveRequestedBranchMode(String branchCode) {
         return normalizeBranchMode(branchCode == null || branchCode.isBlank() ? "ACCUMULATED" : "PER_BRANCH");
     }
 
@@ -1861,7 +1861,7 @@ public class SummaryService {
         return SUMMARY_DEFAULT_COLUMN_WIDTH;
     }
 
-    private void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
+    protected void applyStatusColumnWidths(Sheet sheet, List<StatusDisplayColumn> columns) {
         for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
             StatusDisplayColumn column = columns.get(colIdx);
             int fieldWidth = COLUMN_WIDTH_BY_TRANSACTION_FIELD.getOrDefault(
@@ -2925,7 +2925,7 @@ public class SummaryService {
         }
     }
 
-    private List<StatusDisplayColumn> prependGlColumns(List<StatusDisplayColumn> columns) {
+    protected List<StatusDisplayColumn> prependGlColumns(List<StatusDisplayColumn> columns) {
         if (columns != null && !columns.isEmpty()) {
             return columns;
         }
@@ -3425,13 +3425,13 @@ public class SummaryService {
             if (configuredSection != null && "charge".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> chargeRecords = filterTransactionsByBranch(
                         findChargeBasisRecords(configuredSection, gl, reconDate), branchContext);
-                return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount);
+                return sumTransactionsByCreditDebit(chargeRecords, configuredSection.creditDebit(), false, useOriginalAmount, reconDate);
             }
 
             if (configuredSection != null && "no_movement".equalsIgnoreCase(configuredSection.statusName())) {
                 List<Transactions> noMovementRecords = filterTransactionsByBranch(
                         findNoMovementDebits(gl, configuredSection.sourceType(), sessionId), branchContext);
-                return sumTransactionsByCreditDebit(noMovementRecords, configuredSection.creditDebit(), false, useOriginalAmount);
+                return sumTransactionsByCreditDebit(noMovementRecords, configuredSection.creditDebit(), false, useOriginalAmount, reconDate);
             }
 
             SourceType sourceType = extractSourceType(normalizedKey);
@@ -3452,7 +3452,7 @@ public class SummaryService {
                         branchContext
                 );
 
-                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount);
+                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount, reconDate);
 
                 if (extractStatus.contains("charge")) {
                     if (configuredSection != null && configuredSection.usesInlineCharges()) {
@@ -3487,7 +3487,8 @@ public class SummaryService {
                     filterTransactionsByBranch(findTransactionsByStatus(extractStatus, gl, reconDate, sourceType, sessionId, false, creditDebit), branchContext),
                     creditDebit,
                     false,
-                    useOriginalAmount
+                    useOriginalAmount,
+                    reconDate
             );
         }
 
@@ -3835,7 +3836,12 @@ public class SummaryService {
                 : transactionsRepository.sumTranAmountByStatusAndSource(status, gl, reconDate, sourceType);
     }
 
-    private List<Transactions> findTransactionsByStatus(
+    // Package-private (reused by MonthlyReportService) — the exact same lookup the
+    // "status_<x>_plus_pending..._source/_destination" worksheet-key path uses, so a section
+    // built from a status key like "status_balance_plus_pending_split_credits_debits_debit_source"
+    // and a caller going straight to the underlying status/creditDebit/includePending arguments
+    // resolve to the identical outstanding-tracker-backed transaction set.
+    List<Transactions> findTransactionsByStatus(
             String status,
             GlMaintenance gl,
             Date reconDate,
@@ -3914,35 +3920,36 @@ public class SummaryService {
     }
 
     private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending) {
-        return sumTransactionsByCreditDebit(txs, creditDebit, includePending, false);
+        return sumTransactionsByCreditDebit(txs, creditDebit, includePending, false, null);
     }
 
-    private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending, boolean useOriginalAmount) {
+    private Double sumTransactionsByCreditDebit(List<Transactions> txs, String creditDebit, boolean includePending, boolean useOriginalAmount, Date reportReconDate) {
         if (txs == null || txs.isEmpty()) {
             return 0.0;
         }
         return txs.stream()
                 .map(tx -> {
                     if (creditDebit != null && !creditDebit.isBlank()) {
-                        BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
+                        BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
                         return amount != null ? amount.doubleValue() : 0.0;
                     }
                     if (includePending) {
-                        return toSignedAmount(tx, useOriginalAmount);
+                        return toSignedAmount(tx, useOriginalAmount, reportReconDate);
                     }
-                    BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount);
+                    BigDecimal amount = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
                     return amount != null ? amount.doubleValue() : 0.0;
                 })
                 .filter(Objects::nonNull)
                 .reduce(0.0, Double::sum);
     }
 
-    private BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount) {
+    protected BigDecimal resolveSectionAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
         if (tx == null) {
             return null;
         }
         if (useOriginalAmount && tx.getOriginalAmount() != null) {
-            return tx.getOriginalAmount();
+            BigDecimal asOfDate = computeOriginalAmountAsOf(tx, reportReconDate);
+            return asOfDate != null ? asOfDate : tx.getOriginalAmount();
         }
         return tx.getTranAmount();
     }
@@ -4417,7 +4424,7 @@ public class SummaryService {
         return Boolean.parseBoolean(Objects.toString(value, "false"));
     }
 
-    private List<StatusDisplayColumn> parseStatusDisplayColumns(Object columnsObj) {
+    protected List<StatusDisplayColumn> parseStatusDisplayColumns(Object columnsObj) {
         if (!(columnsObj instanceof List<?> rawColumns)) {
             return DEFAULT_STATUS_COLUMNS;
         }
@@ -5338,11 +5345,11 @@ public class SummaryService {
     }
 
     private double toSignedAmount(Transactions tx) {
-        return toSignedAmount(tx, false);
+        return toSignedAmount(tx, false, null);
     }
 
-    private double toSignedAmount(Transactions tx, boolean useOriginalAmount) {
-        BigDecimal resolved = resolveSectionAmount(tx, useOriginalAmount);
+    private double toSignedAmount(Transactions tx, boolean useOriginalAmount, Date reportReconDate) {
+        BigDecimal resolved = resolveSectionAmount(tx, useOriginalAmount, reportReconDate);
         double amount = resolved != null ? resolved.doubleValue() : 0.0;
         if ("D".equalsIgnoreCase(tx.getTranType())) {
             return -amount;
@@ -5356,11 +5363,18 @@ public class SummaryService {
                 .sum();
     }
 
-    private void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles, boolean useSignedAmounts, Date reportReconDate) {
+    public void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, SummaryExcelStyles styles, boolean useSignedAmounts, Date reportReconDate) {
+        writeStatusColumnValue(row, colIdx, column, tx, styles.amount, useSignedAmounts, reportReconDate);
+    }
+
+    // Callers with their own style bundle (e.g. MonthlyReportService, which is intentionally
+    // independent of SummaryExcelStyles) only ever need the one amount CellStyle out of this
+    // — every other branch below writes unstyled.
+    public void writeStatusColumnValue(Row row, int colIdx, StatusDisplayColumn column, Transactions tx, CellStyle amountStyle, boolean useSignedAmounts, Date reportReconDate) {
         Object value = extractStatusColumnValue(column, tx, useSignedAmounts, reportReconDate);
 
         if (isAmountStatusField(column.field()) && value instanceof Number numberValue) {
-            createAmount(row, colIdx, numberValue.doubleValue(), styles.amount);
+            createAmount(row, colIdx, numberValue.doubleValue(), amountStyle);
             return;
         }
 
@@ -5466,8 +5480,33 @@ public class SummaryService {
             case "columnY" -> tx.getColumnY();
             case "columnZ" -> tx.getColumnZ();
             case "aging" -> getAgeInDays(tx.getReconDate() != null ? tx.getReconDate() : tx.getTranDate(), reportReconDate);
+            case "originalAmount" -> resolveOriginalAmountAsOfReportDate(tx, reportReconDate);
             default -> resolveTransactionFieldValue(tx, field);
         };
+    }
+
+    // A debit's raw original_amount is an immutable snapshot from when it was first
+    // ingested — it never reflects amortization. A report for date D wants the balance the
+    // debit carried INTO D (i.e. original_amount minus everything applied strictly before D),
+    // not the untouched day-one figure. Shared by the Movement Breakdown "originalAmount"
+    // column, resolveSectionAmount() (the "Sum Using Original Amount (pre-amortization)"
+    // balance/status config toggle), and (public, called from DynamicAnalyticsService) the
+    // plain transactions Excel export's totalAmount column — one calculation, several callers.
+    public BigDecimal computeOriginalAmountAsOf(Transactions tx, Date asOfDate) {
+        if (tx == null || tx.getOriginalAmount() == null) {
+            return null;
+        }
+        if (tx.getUniqueRef() == null || tx.getUniqueRef().isBlank() || asOfDate == null) {
+            return tx.getOriginalAmount();
+        }
+        BigDecimal amortizedBeforeDate = creditAmortizationMovementRepository
+                .sumAppliedAmountForDebitBefore(tx.getUniqueRef(), asOfDate);
+        return tx.getOriginalAmount().subtract(amortizedBeforeDate != null ? amortizedBeforeDate : BigDecimal.ZERO);
+    }
+
+    private Object resolveOriginalAmountAsOfReportDate(Transactions tx, Date reportReconDate) {
+        BigDecimal value = computeOriginalAmountAsOf(tx, reportReconDate);
+        return value != null ? value : "";
     }
 
     private Object resolveTransactionFieldValue(Transactions tx, String fieldName) {
@@ -6050,7 +6089,7 @@ public class SummaryService {
         }
     }
 
-    private record StatusDisplayColumn(String field, String label, String type, String template) {}
+    public record StatusDisplayColumn(String field, String label, String type, String template) {}
 
     private record DerivedSourceSegment(String source, String operator) {}
 
