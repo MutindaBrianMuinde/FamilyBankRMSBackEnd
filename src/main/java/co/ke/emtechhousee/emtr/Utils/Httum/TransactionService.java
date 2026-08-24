@@ -9,6 +9,8 @@ import co.ke.emtechhousee.emtr.Utils.Httum.Model.TransactionParticular;
 import co.ke.emtechhousee.emtr.Utils.Httum.Repo.TransactionHeaderRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
+import co.ke.emtechhousee.emtr.globaldraft.*;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +36,8 @@ import java.util.Random;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -46,10 +50,12 @@ public class TransactionService {
 
     private final ReconMgtRepo reconMgtRepo;
     private final TransactionsRepository transactionsRepository;
+    private final DraftsService draftsService;
+    private final DraftsRepository draftsRepository;
 
     @Value("${fin.host}")
     private String host;
-    
+
     @Value("${fin.port}")
     private String port;
 
@@ -125,6 +131,7 @@ public class TransactionService {
     }
 
     private ISOChannel channel;
+
     public TransactionResponse postTransactionToCore(List<TransactionParticular> particulars, String rrn, String bankId) throws ParseException {
         if (particulars.isEmpty()) {
             throw new IllegalArgumentException("At least one particular is required");
@@ -225,21 +232,46 @@ public class TransactionService {
     }
 
 
-    public void updateTransactions(List<TransactionDetailDto> dtoList) {
+    @Transactional
+    public void approveTransactionUpdate(List<TransactionDetailDto> dtoList) {
 
         var transactionIds = dtoList.stream()
-                .map(TransactionDetailDto::getTransactionId)
+                .map(TransactionDetailDto::getId)
                 .toList();
 
         var transactions = transactionsRepository.findAllById(transactionIds);
 
+        var drafts =draftsRepository.findAllByEntityIdInAndUpdateRecordsType(transactionIds,
+                UpdateRecordsType.TRANSACTIONS
+        );
+
+        var draftsByEntityId = drafts.stream()
+                .collect(Collectors.toMap(
+                        DraftTable::getEntityId,
+                        Function.identity()
+                ));
+
         transactions.forEach(transaction -> {
-            dtoList.stream()
-                    .filter(dto -> dto.getTransactionId().equals(transaction.getId()))
-                    .findFirst()
-                    .ifPresent(dto -> transaction.setRrn(dto.getRrn()));
+
+            var draft = draftsByEntityId.get(transaction.getId());
+
+            if (draft != null) {
+                transaction.setRrn(draft.getUpdatedData());
+            }
         });
 
         transactionsRepository.saveAll(transactions);
     }
+        public void initiateUpdateTrasactions(List<TransactionDetailDto> dtoList) {
+
+            List<DraftRequest> draftRequests = dtoList.stream()
+                    .map(dto -> new DraftRequest(
+                            dto.getId(),
+                            UpdateRecordsType.TRANSACTIONS,
+                            dto.getRrn()
+                    ))
+                    .toList();
+
+            draftsService.createDraft(draftRequests);
+        }
 }

@@ -321,7 +321,7 @@ public class ReconEngineController {
             description = "This endpoints acts as an update for transactions table specifically  as per the requirement")
     @PutMapping("/update-transactions")
     public ResponseEntity<ApiResponse> updateTransactions(@RequestBody List<TransactionDetailDto> transactionDetailDtoList){
-        transactionService.updateTransactions(transactionDetailDtoList);
+        transactionService.initiateUpdateTrasactions(transactionDetailDtoList);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Update successful",LocalDateTime.now().toString()));
     }
 
