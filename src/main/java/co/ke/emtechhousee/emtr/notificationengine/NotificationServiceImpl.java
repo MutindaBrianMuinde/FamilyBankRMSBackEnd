@@ -22,6 +22,7 @@ import co.ke.emtechhousee.emtr.notificationengine.response.NotificationSearchRes
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -50,6 +51,9 @@ public class NotificationServiceImpl implements NotificationService {
     private final UserRepository userRepository;
     private final PolicyPermissionRepository policyPermissionRepository;
     private final PolicyModuleRepository policyModuleRepository;
+    @Lazy
+    @Autowired
+    private  NotificationService self;
 
     private final Map<String, List<NotificationEntity>> inAppCache = new ConcurrentHashMap<>();
 
@@ -212,7 +216,7 @@ public class NotificationServiceImpl implements NotificationService {
                 "submittedAt", Objects.toString(request.getSubmittedAt(), ""),
                 "appLink", Objects.toString(request.getAppLink(), "")
         );
-        dispatch(request, NotificationType.CHECKER, request.getChannel(),
+        self.dispatch(request, NotificationType.CHECKER, request.getChannel(),
                 request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), vars);
     }
@@ -230,7 +234,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         request.setOutcome(request.getStatus());
 
-        dispatch(request, NotificationType.MAKER, request.getChannel(),
+        self.dispatch(request, NotificationType.MAKER, request.getChannel(),
                 request.getPermissionName(), request.getModuleId(),
                 request.getEntityId(), request.getMakerName(), false, vars);
     }
@@ -266,7 +270,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
 @Async("notificationExecutor")
-     void dispatch(BaseNotificationRequest request, NotificationType type,
+ public    void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
@@ -301,7 +305,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Async("notificationExecutor")
-     void dispatch(BaseNotificationRequest request, NotificationType type,
+    public void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
