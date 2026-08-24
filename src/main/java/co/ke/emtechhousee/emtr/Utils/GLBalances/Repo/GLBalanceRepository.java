@@ -47,8 +47,11 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
 
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Date before);
 
-    Optional<GLBalance> findFirstByGlAccountAndSourceType(String glAccount, SourceType sourceType);
-
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndFileConfig_Id(
+            String glAccount,
+            SourceType sourceType,
+            Long fileConfigId
+    );
     Optional<GLBalance> findTopByGlMaintenance_IdAndSourceTypeAndFileConfig_IdAndReconDateLessThanOrderByReconDateDesc(Long glMaintenanceId, SourceType sourceType, Long fileConfigId, Date reconDate);
 
 
@@ -88,16 +91,18 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     );
 
     @Query("""
-       SELECT g FROM GLBalance g
-       WHERE g.glAccount = :glAccount
-       AND g.sourceType = :sourceType
-       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
-       ORDER BY g.reconDate DESC
-       """)
+    SELECT g FROM GLBalance g
+    WHERE g.glAccount = :glAccount
+      AND g.sourceType = :sourceType
+      AND g.fileConfig.id = :fileConfigId
+      AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
+    ORDER BY g.reconDate DESC
+    """)
     List<GLBalance> findByGlAccountAndSourceTypeAndNormalizedCustomSource(
             @Param("glAccount") String glAccount,
             @Param("sourceType") SourceType sourceType,
-            @Param("customSource") String customSource
+            @Param("customSource") String customSource,
+            @Param("fileConfigId") Long fileConfigId
     );
 
     @Query("""
@@ -163,13 +168,25 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
     Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSession_Id(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long branchId, Long currencyId, Long sessionId);
 
     Optional<GLBalance> findByGlMaintenance_IdAndReconDateAndSourceTypeAndBranch_IdAndCurrency_IdAndSessionIsNull(Long glMaintenanceId, Date reconDate, SourceType sourceType, Long branchId, Long currencyId);
-    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranch(String glAccount, SourceType sourceType, ReconBranches branch);
-    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranchAndCurrency(String glAccount, SourceType sourceType, ReconBranches branch, Currency currency);
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranchAndFileConfig_Id(
+            String glAccount,
+            SourceType sourceType,
+            ReconBranches branch,
+            Long fileConfigId
+    );
+    Optional<GLBalance> findFirstByGlAccountAndSourceTypeAndBranchAndCurrencyAndFileConfig_Id(
+            String glAccount,
+            SourceType sourceType,
+            ReconBranches branch,
+            Currency currency,
+            Long fileConfigId
+    );
     @Query("""
     SELECT g FROM GLBalance g
     WHERE g.glAccount = :glAccount
       AND g.sourceType = :sourceType
       AND g.branch = :branch
+      AND g.fileConfig.id = :fileConfigId
       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
     ORDER BY g.reconDate DESC
     """)
@@ -177,7 +194,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("glAccount") String glAccount,
             @Param("sourceType") SourceType sourceType,
             @Param("branch") ReconBranches branch,
-            @Param("customSource") String customSource
+            @Param("customSource") String customSource,
+            @Param("fileConfigId") Long fileConfigId
     );
 
     @Query("""
@@ -186,6 +204,7 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
       AND g.sourceType = :sourceType
       AND g.branch = :branch
       AND g.currency = :currency
+      AND g.fileConfig.id = :fileConfigId
       AND LOWER(REPLACE(g.customSource, ' ', '')) = LOWER(REPLACE(:customSource, ' ', ''))
     ORDER BY g.reconDate DESC
     """)
@@ -194,7 +213,8 @@ public interface GLBalanceRepository extends JpaRepository<GLBalance, Long> {
             @Param("sourceType") SourceType sourceType,
             @Param("branch") ReconBranches branch,
             @Param("currency") Currency currency,
-            @Param("customSource") String customSource
+            @Param("customSource") String customSource,
+            @Param("fileConfigId") Long fileConfigId
     );
 
 }

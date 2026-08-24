@@ -28,6 +28,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.resource.NoResourceFoundException;
 
@@ -74,21 +75,18 @@ public class NotificationServiceImpl implements NotificationService {
         var permissions = policyPermissionRepository.findAllByPoliciesConfig_IdIn(policyIds.stream().toList());
         var modules = policyModuleRepository.findAllByPoliciesConfig_IdIn(policyIds.stream().toList());
 
-        // moduleIds available per policy
         Map<Long, Set<Long>> moduleIdsByPolicy = modules.stream()
                 .collect(Collectors.groupingBy(
                         pm -> pm.getPoliciesConfig().getId(),
                         Collectors.mapping(pm -> pm.getModuleType().getId(), Collectors.toSet())
                 ));
 
-        // CONFIG permission names -> matched by name only
         Set<String> configPermissionNames = new HashSet<>();
 
-        // MODULE permission -> moduleId pairs: moduleId -> set of permission names valid for it
         Map<Long, Set<String>> moduleIdToPermissionNames = new HashMap<>();
 
         for (PolicyPermission pp : permissions) {
-            String permName = pp.getPermission().getPermissionName(); // adjust getter to your actual field
+            String permName = pp.getPermission().getPermissionName();
             if (pp.getPermission().getPermissionCategory() == PERMISSION_CATEGORY.MODULE) {
                 Long policyId = pp.getPoliciesConfig().getId();
                 Set<Long> moduleIdsForPolicy = moduleIdsByPolicy.getOrDefault(policyId, Set.of());
@@ -104,19 +102,16 @@ public class NotificationServiceImpl implements NotificationService {
 
         List<NotificationEntity> result = new ArrayList<>();
 
-        // CONFIG notifications: matched purely by permission name, no moduleId
         if (!configPermissionNames.isEmpty()) {
             result.addAll(notificationRepository.findByPermissionInAndModuleIdIsNullOrderByNotificationTimeDesc(configPermissionNames));
         }
 
-        // MODULE notifications: need permission AND moduleId to match together
         if (!moduleIdToPermissionNames.isEmpty()) {
             Set<Long> allModuleIds = moduleIdToPermissionNames.keySet();
             Set<String> allModulePermNames = moduleIdToPermissionNames.values().stream()
                     .flatMap(Set::stream)
                     .collect(Collectors.toSet());
 
-            // broad fetch, then filter exact (moduleId, permission) pairs in memory
             List<NotificationEntity> candidates =
                     notificationRepository.findByPermissionInAndModuleIdInOrderByNotificationTimeDesc(allModulePermNames, allModuleIds);
             for (NotificationEntity n : candidates) {
@@ -233,7 +228,7 @@ public class NotificationServiceImpl implements NotificationService {
         vars.put("remarks", request.getRemarks());
         vars.put("reviewedAt", request.getReviewedAt());
 
-        request.setOutcome(request.getStatus());  // persist approval outcome
+        request.setOutcome(request.getStatus());
 
         dispatch(request, NotificationType.MAKER, request.getChannel(),
                 request.getPermissionName(), request.getModuleId(),
@@ -270,8 +265,8 @@ public class NotificationServiceImpl implements NotificationService {
                 request.getEntityId(), request.getInitiatedBy(), vars);
     }
 
-
-    private void dispatch(BaseNotificationRequest request, NotificationType type,
+@Async("notificationExecutor")
+     void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
@@ -280,7 +275,6 @@ public class NotificationServiceImpl implements NotificationService {
                           Boolean policyDetermined,
                           Map<String, String> vars) {
 
-        CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
                 log.info("channel type {}", channel);
                 if (policyDetermined) {
@@ -303,10 +297,11 @@ public class NotificationServiceImpl implements NotificationService {
                     pushToCache(business.getInitiatedBy(), saved);
                 }
             }
-        });
+
     }
 
-    private void dispatch(BaseNotificationRequest request, NotificationType type,
+    @Async("notificationExecutor")
+     void dispatch(BaseNotificationRequest request, NotificationType type,
                           NotificationChannel channel,
                           String permissionName,
                           Long moduleId,
@@ -315,7 +310,6 @@ public class NotificationServiceImpl implements NotificationService {
 
                           Map<String, String> vars) {
 
-        CompletableFuture.runAsync(() -> {
             if (channel == NotificationChannel.EMAIL || channel == NotificationChannel.BOTH) {
 
                 log.info("channel type {}", channel);
@@ -340,7 +334,7 @@ public class NotificationServiceImpl implements NotificationService {
 
                 }
             }
-        });
+
     }
 
     private NotificationEntity persist(NotificationType type,
@@ -393,7 +387,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .distinct()
                 .forEach(roleName -> {
                 messagingTemplate.convertAndSend("/topic/notifications/role/" + roleName, NotificationSearchResponseDto.fromEntityToDTO(entity));
-                log.warn("/topic/notifications/role/" + roleName, entity);
+                log.info("/topic/notifications/role/{}", roleName);
                 });
     }
 

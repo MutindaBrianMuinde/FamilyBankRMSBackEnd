@@ -8,8 +8,15 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 
 /**
- * One row produced by FloatCoreFileReader — one per branch column found in the
- * treasury trial-balance file.
+ * One row produced by FloatCoreFileReader — one per branch code found in the
+ * core CSV balance files.
+ * 
+ * NEW STRUCTURE (2024):
+ * - Float file (A01040003): contains branch codes and consolidated float balances
+ * - Super Agency file (A01040007): contains branch codes and consolidated SA balances
+ * - Both files are read and merged by branch code
+ * - Key column: BRANCH_CODE (e.g., "001", "002", etc.)
+ * - Balance column: LCY_CLOSING_AMOUNT
  */
 @Data
 @Builder
@@ -17,24 +24,21 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class CoreFileRow {
 
-    /** Branch name taken from the Excel header row */
+    /** Branch code from the core file (0=HO, 1=Kiambu, 2=Githunguri, etc.) */
+    private Integer branchCode;
+
+    /** Branch name (resolved from BranchConfig using branchCode, may be null initially) */
     private String branchName;
 
-    /** GL code used for the float row (e.g. A01040003) */
+    /** GL code for float balance (A01040003) */
     private String floatGlCode;
 
-    /** Float balance for this branch */
+    /** Consolidated float balance from core file (LCY_CLOSING_AMOUNT) */
     private BigDecimal floatBalance;
 
-    /** GL code used for the super-agency row (e.g. A01040007) */
+    /** GL code for super agency balance (A01040007) */
     private String superAgencyGlCode;
 
-    /** Super-agency balance for this branch */
+    /** Consolidated super agency balance from core file (LCY_CLOSING_AMOUNT) */
     private BigDecimal superAgencyBalance;
-
-    /** Float RRN — float_code taken from float_branch_config for this branch */
-    private String floatRrn;
-
-    /** Super-agency RRN — super_agency_code taken from float_branch_config for this branch */
-    private String superAgencyRrn;
 }

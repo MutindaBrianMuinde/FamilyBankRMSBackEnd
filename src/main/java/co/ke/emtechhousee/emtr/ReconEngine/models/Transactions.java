@@ -232,6 +232,8 @@ public class Transactions {
     private LocalDate lastFlagged;
     @Builder.Default
     private Boolean isExcludedInRecon = false;
+    @Builder.Default
+    private Boolean movementRecorded = false;
 
 
     @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
