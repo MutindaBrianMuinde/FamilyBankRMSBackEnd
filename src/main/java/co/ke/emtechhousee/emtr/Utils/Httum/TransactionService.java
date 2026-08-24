@@ -225,10 +225,21 @@ public class TransactionService {
     }
 
 
-    public void updateTransactions(TransactionDetailDto transactionDetailDto) {
-       var transaction= transactionsRepository.findById(transactionDetailDto.getTransactionId())
-                .orElseThrow(()->new ResourceNotFoundException("transactions not found "));
-       transaction.setRrn(transactionDetailDto.getRrn());
-       transactionsRepository.save(transaction);
+    public void updateTransactions(List<TransactionDetailDto> dtoList) {
+
+        var transactionIds = dtoList.stream()
+                .map(TransactionDetailDto::getTransactionId)
+                .toList();
+
+        var transactions = transactionsRepository.findAllById(transactionIds);
+
+        transactions.forEach(transaction -> {
+            dtoList.stream()
+                    .filter(dto -> dto.getTransactionId().equals(transaction.getId()))
+                    .findFirst()
+                    .ifPresent(dto -> transaction.setRrn(dto.getRrn()));
+        });
+
+        transactionsRepository.saveAll(transactions);
     }
 }
