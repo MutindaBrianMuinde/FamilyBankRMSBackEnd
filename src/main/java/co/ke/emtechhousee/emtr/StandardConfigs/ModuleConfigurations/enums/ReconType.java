@@ -18,7 +18,8 @@ public enum ReconType {
     BRANCH,
     FINANCE,
     HR,
-    CREDIT;
+    CREDIT,
+    DEAL_MATCHING;
 
     private static final Set<ReconType> RANGE_SUPPORTED = Set.of(HR, FINANCE,UTILITIES);
 
