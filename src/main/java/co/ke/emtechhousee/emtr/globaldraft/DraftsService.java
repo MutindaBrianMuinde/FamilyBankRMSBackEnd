@@ -24,10 +24,7 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyModulePermis
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.ModuleRes;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.*;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
@@ -78,6 +75,7 @@ public class DraftsService {
     private final SimpMessagingTemplate messagingTemplate;
 private final RoleDetailsQueryService roleDetailsQueryService;
     private final PolicyRoleRepository policyRoleRepository;
+    private final PermissionsRepository permissionsRepository;
 
     @Value("${application_link}")
     private String applicationLink;
@@ -486,7 +484,9 @@ private final RoleDetailsQueryService roleDetailsQueryService;
                     .map(permissionId -> {
                         PolicyPermission pp = new PolicyPermission();
                         pp.setPoliciesConfig(policy);
-                        Permissions permission = new Permissions();
+//                        Permissions permission = new Permissions();
+                        Permissions permission = permissionsRepository.getReferenceById(permissionId);
+
                         permission.setId(permissionId);
                         pp.setPermission(permission);
                         return pp;
@@ -668,6 +668,9 @@ private final RoleDetailsQueryService roleDetailsQueryService;
                 roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
         );
         log.debug("sent to topic role-updates/{}", roleId);
+////        kindly remove this log for overhead
+//        log.debug("payload {}",roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+//        );
     }
 
     public void pushToWebsocketPolicy(Long policyId) {
