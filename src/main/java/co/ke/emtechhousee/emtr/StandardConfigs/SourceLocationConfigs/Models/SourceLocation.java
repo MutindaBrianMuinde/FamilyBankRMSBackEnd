@@ -172,15 +172,16 @@ public class SourceLocation {
     @Column(name = "response_data_path")
     private String responseDataPath;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private BodyType bodyType = BodyType.JSON;
     
     @Column(name = "token_path")
     private String tokenPath;
-
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private AuthType authType = AuthType.NONE;
-
+    @Builder.Default
     @Column(name = "date_offset_days")
     private Integer dateOffsetDays = 0;
 
