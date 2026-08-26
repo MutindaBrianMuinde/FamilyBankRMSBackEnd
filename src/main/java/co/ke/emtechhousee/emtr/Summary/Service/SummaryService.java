@@ -5460,16 +5460,16 @@ public class SummaryService {
     }
 
     BigDecimal resolveCreditAmortizationTrackedAmount(Transactions tx, Date asOfDate) {
-        if (tx == null) {
-            return null;
-        }
+        log.info("TRANSACTION ID {} Date {}", tx.getId(), asOfDate);
         if (tx.getId() == null || asOfDate == null) {
             return tx.getTranAmount();
         }
-        return creditAmortizationTrackerRepository
+        BigDecimal trackedAmount = creditAmortizationTrackerRepository
                 .findByTransactionIdAndReconDate(tx.getId(), asOfDate)
                 .map(CreditAmortizationTracker::getTranAmount)
                 .orElseGet(tx::getTranAmount);
+        log.info("AMOUNT {},", trackedAmount);
+        return trackedAmount;
     }
 
     private double sumTransactionAmounts(List<Transactions> transactions) {
