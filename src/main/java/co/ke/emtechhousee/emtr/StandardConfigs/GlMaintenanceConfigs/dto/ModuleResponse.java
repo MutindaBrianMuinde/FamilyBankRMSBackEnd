@@ -19,6 +19,7 @@ public class ModuleResponse {
     private String statementAccountNumber;
     private String approvalStatus;
     private Boolean status;
+    private Boolean allowFileMiss;
     private BigDecimal tolerance;
     private List<String> currencyNames;
 }
