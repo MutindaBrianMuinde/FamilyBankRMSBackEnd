@@ -263,11 +263,11 @@ public class OnboardExceptionsService {
                 String currency = currencyIdx != null ? getString(row.getCell(currencyIdx)) : null;
                 String uniqueRef = UUID.randomUUID().toString();
 
-                if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()) && derivedTranType.equalsIgnoreCase("C") && !derivedTranType.toLowerCase().startsWith("amortization")) {
-                    derivedTranType = "D";
-                    parsedAmount = parsedAmount.negate();
-
-                }
+//                if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()) && derivedTranType.equalsIgnoreCase("C") && !derivedTranType.toLowerCase().startsWith("amortization")) {
+//                    derivedTranType = "D";
+//                    parsedAmount = parsedAmount.negate();
+//
+//                }
 
 
                 SourceType source = resolveSource(sourceVal, derivedTranType);
