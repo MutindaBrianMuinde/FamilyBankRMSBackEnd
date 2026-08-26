@@ -5445,16 +5445,18 @@ public class SummaryService {
         if (tx == null || reportReconDate == null || tx.getTranType() == null) {
             return false;
         }
-        if (!"D".equalsIgnoreCase(tx.getTranType())) {
+        ModuleType moduleType = tx.getModuleType();
+        if (moduleType == null || !Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())) {
+            return false;
+        }
+        // The side being amortized down (tracked toward Resolved) is debits normally, but
+        // credits for a reversed (amortizeCredits) module — see CreditService.
+        String balanceSideType = Boolean.TRUE.equals(moduleType.getAmortizeCredits()) ? "C" : "D";
+        if (!balanceSideType.equalsIgnoreCase(tx.getTranType())) {
             return false;
         }
         String status = tx.getStatus();
-        boolean isOutstanding = status != null && (status.equalsIgnoreCase(CONSTANTS.PENDING) || status.equalsIgnoreCase("Balance"));
-        if (!isOutstanding) {
-            return false;
-        }
-        ModuleType moduleType = tx.getModuleType();
-        return moduleType != null && Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled());
+        return status != null && (status.equalsIgnoreCase(CONSTANTS.PENDING) || status.equalsIgnoreCase("Balance"));
     }
 
     BigDecimal resolveCreditAmortizationTrackedAmount(Transactions tx, Date asOfDate) {

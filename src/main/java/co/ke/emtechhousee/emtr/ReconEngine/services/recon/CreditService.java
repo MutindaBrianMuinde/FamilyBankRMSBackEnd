@@ -34,6 +34,18 @@ public class CreditService {
                                                 Date processingDate,
                                                 Long sessionId) {
 
+        // Which physical tranType is "the balance" (the debits/remainingByDebit bucket below,
+        // tracked toward Resolved) vs "the payer" (the credits bucket, applied FIFO against
+        // it) flips per module — everything downstream is unchanged either way. Derived from
+        // any transaction in the group rather than threaded as a parameter, since every group
+        // member shares the same module by construction.
+        boolean amortizeCredits = Stream.concat(coreGroup.values().stream(), thirdPartyGroup.values().stream())
+                .map(Transactions::getModuleType)
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .map(mt -> Boolean.TRUE.equals(mt.getAmortizeCredits()))
+                .orElse(false);
+
         List<Transactions> debits = new ArrayList<>();
         List<Transactions> credits = new ArrayList<>();
         Stream.concat(coreGroup.values().stream(), thirdPartyGroup.values().stream()).forEach(txn -> {
@@ -41,10 +53,20 @@ public class CreditService {
                 return;
             }
             String type = txn.getTranType().toUpperCase();
-            if (type.contains(CONSTANTS.Debit)) {
-                debits.add(txn);
-            } else if (type.contains(CONSTANTS.Credit)) {
-                credits.add(txn);
+            boolean isDebitType = type.contains(CONSTANTS.Debit);
+            boolean isCreditType = type.contains(CONSTANTS.Credit);
+            if (amortizeCredits) {
+                if (isCreditType) {
+                    debits.add(txn);
+                } else if (isDebitType) {
+                    credits.add(txn);
+                }
+            } else {
+                if (isDebitType) {
+                    debits.add(txn);
+                } else if (isCreditType) {
+                    credits.add(txn);
+                }
             }
         });
 
