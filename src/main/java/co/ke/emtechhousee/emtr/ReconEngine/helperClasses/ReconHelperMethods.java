@@ -1121,7 +1121,6 @@ public class ReconHelperMethods {
                     boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())
                             && !Boolean.TRUE.equals(moduleType.getAmortizeCredits());
                     boolean isDebit = creditAmortizationEnabled && CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType());
-                    boolean isCreditToFlip = creditAmortizationEnabled && CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()) && txn.getTranParticular() != null && !txn.getTranParticular().toLowerCase().startsWith("amortization");
                     Transactions transaction = Transactions.builder()
                             .rrn(txn.getRrn())
                             .solId(txn.getSolId())
@@ -1138,9 +1137,9 @@ public class ReconHelperMethods {
                             .tranRemarks(txn.getTranRemarks())
                             .tranParticular(txn.getTranParticular())
                             .tranParticular2(txn.getTranParticular2())
-                            .tranType(isCreditToFlip ? CONSTANTS.Debit : txn.getTranType())
-                            .tranAmount(isCreditToFlip && txn.getTranAmount() != null ? txn.getTranAmount().negate() : txn.getTranAmount())
-                            .originalAmount(isDebit ? (txn.getTranAmount() != null ? txn.getTranAmount() : BigDecimal.ZERO) : isCreditToFlip ? (txn.getTranAmount() != null ? txn.getTranAmount().negate() : BigDecimal.ZERO) : null)
+                            .tranType(txn.getTranType())
+                            .tranAmount(txn.getTranAmount())
+                            .originalAmount(txn.getTranAmount())
                             .totalAmount(txn.getTotalAmount())
                             .feeAmount(txn.getFeeAmount())
                             .refCurrency(txn.getRefCurrency())
