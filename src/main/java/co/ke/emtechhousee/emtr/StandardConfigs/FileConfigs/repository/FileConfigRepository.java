@@ -120,6 +120,13 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
             Long id
     );
 
+    boolean existsByGlMaintenanceIdAndFileNameAndFileTypeAndSessionIsNullAndIdNot(
+        Long glMaintenanceId,
+        String fileName,
+        FileType fileType,
+        Long id
+    );
+
     boolean existsByFileNameAndFileTypeAndSessionIsNull(String fileName, FileType fileType);
 
 

@@ -83,15 +83,19 @@ spring:
             required: true
 
 
+#logging:
+#  level:
+#    co:
+#      ke:
+#        emtechhousee:
+#          emtr:
+#            Utils:
+#              GlobalFileReader:
+#                XMLFileReader: DEBUG
 logging:
   level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
+    root: INFO
+    co.ke.emtechhousee.emtr: DEBUG
     org:
       hibernate:
         SQL: error

@@ -225,7 +225,8 @@ public class FileConfigService {
                     id
             );
         } else {
-            exists = fileConfigRepository.existsByFileNameAndFileTypeAndSessionIsNullAndIdNot(
+            exists = fileConfigRepository.existsByGlMaintenanceIdAndFileNameAndFileTypeAndSessionIsNullAndIdNot(
+                    dto.getGlMaintenanceId(),
                     dto.getFileName(),
                     dto.getFileType(),
                     id

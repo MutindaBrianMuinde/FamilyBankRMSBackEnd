@@ -14,7 +14,7 @@ import java.util.Date;
 @NoArgsConstructor
 @AllArgsConstructor
 public class TransactionDetailDto {
-    private Long transactionId;
+    private Long id;
     private String rrn;
     private String tranId;
     private BigDecimal tranAmount;
