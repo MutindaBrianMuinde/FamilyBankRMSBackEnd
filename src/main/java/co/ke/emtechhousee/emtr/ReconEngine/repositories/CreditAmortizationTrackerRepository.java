@@ -23,6 +23,12 @@ public interface CreditAmortizationTrackerRepository  extends JpaRepository<Cred
 
     Optional<CreditAmortizationTracker> findByTransactionIdAndReconDate(Long transactionId, Date reconDate);
 
+    // Rollback cleanup: every tracker row written for this GL on this exact date, regardless
+    // of source/status/tranType — a rolled-back day's snapshots are all invalid, not just the
+    // ones tied to a ledger movement (a record can get a tracker row on a day it was simply
+    // carried forward unchanged).
+    List<CreditAmortizationTracker> findByTransaction_GlMaintenanceAndReconDate(GlMaintenance gl, Date reconDate);
+
     // Direct total for a single credit/debit side — raw, unsigned (matches how
     // sumTransactionsByCreditDebit reads tran_amount when a creditDebit filter is active).
     @Query("SELECT COALESCE(SUM(c.tranAmount), 0) FROM CreditAmortizationTracker c " +

@@ -121,18 +121,33 @@ public class PesaConnectTransactionsReader {
 
                     String transactionType = resolveTransactionType(trnType);
 
+                    
                     String partTranType;
                     String glAccount;
+
                     if (isAlphaRef) {
-                        // Alphanumeric-refnum lines: always Debit against the default GL,
-                        // regardless of BIN or POS/CWD type.
+                        // Alphanumeric-refnum lines remain Debit against the default GL.
                         partTranType = PART_TRAN_DEBIT;
-                        glAccount    = GL_DEFAULT;
+                        glAccount = GL_DEFAULT;
+
                     } else {
                         partTranType = resolvePartTranType(bin);
-                        glAccount = PART_TRAN_CREDIT.equals(partTranType)
-                                ? GL_DEFAULT
-                                : (transactionType.equals(TX_TYPE_POS) ? GL_POS : GL_DEFAULT);
+
+                        // FBL BIN + Cash Withdrawal:
+                        // Debit the POS GL.
+                        if (TX_TYPE_CASH_WITHDRAWAL.equals(transactionType)
+                                && FBL_BINS.contains(bin)) {
+
+                            partTranType = PART_TRAN_DEBIT;
+                            glAccount = GL_POS;
+
+                        } else {
+                            glAccount = PART_TRAN_CREDIT.equals(partTranType)
+                                    ? GL_DEFAULT
+                                    : (transactionType.equals(TX_TYPE_POS)
+                                        ? GL_POS
+                                        : GL_DEFAULT);
+                        }
                     }
 
                     String transParticular = dateTimeStr + " " + pan + " " + refNum

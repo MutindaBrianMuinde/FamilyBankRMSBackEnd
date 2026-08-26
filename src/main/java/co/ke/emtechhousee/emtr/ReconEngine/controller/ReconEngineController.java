@@ -37,6 +37,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.web.multipart.MultipartFile;
@@ -319,8 +320,8 @@ public class ReconEngineController {
     @Operation(summary = "Endpoint to update transactions table",
             description = "This endpoints acts as an update for transactions table specifically  as per the requirement")
     @PutMapping("/update-transactions")
-    public ResponseEntity<ApiResponse> updateTransactions(@RequestBody TransactionDetailDto transactionDetailDto){
-        transactionService.updateTransactions(transactionDetailDto);
+    public ResponseEntity<ApiResponse> updateTransactions(@RequestBody List<TransactionDetailDto> transactionDetailDtoList){
+        transactionService.initiateUpdateTrasactions(transactionDetailDtoList);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Update successful",LocalDateTime.now().toString()));
     }
 

@@ -46,6 +46,9 @@ public class ModuleType {
     @Column(name = "credit_amortization_enabled", nullable = false, columnDefinition = "boolean default false")
     private Boolean creditAmortizationEnabled = false;
 
+    @Column(name = "amortize_credits", nullable = false, columnDefinition = "boolean default false")
+    private Boolean amortizeCredits = false;
+
     @OneToMany(mappedBy = "moduleType", fetch = FetchType.LAZY)
     private List<GlMaintenance> glMaintenances = new ArrayList<>();
 

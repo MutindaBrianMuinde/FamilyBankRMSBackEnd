@@ -114,14 +114,20 @@ public class MonthlyReportService {
             Date previousMonthEndDate = Date.from(previousMonthEndLocal.atStartOfDay(ZoneId.systemDefault()).toInstant());
             String previousMonthLabel = new SimpleDateFormat("MMMM").format(previousMonthEndDate) + " Balance";
             String currentMonthLabel = new SimpleDateFormat("MMMM").format(reconDate) + " Balance";
-            boolean includePreviousMonthColumn = moduleTypeRepo.findById(moduleId)
+            Optional<ModuleType> moduleTypeOpt = moduleTypeRepo.findById(moduleId);
+            boolean includePreviousMonthColumn = moduleTypeOpt
                     .map(moduleType -> reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousMonthEndDate, moduleType, ReconMgtStatus.COMPLETED))
                     .orElse(false);
+            // Debits are the balance being amortized normally, but credits for a reversed
+            // (amortizeCredits) module — see CreditService/ModuleType.
+            String balanceSideCreditDebit = moduleTypeOpt
+                    .map(moduleType -> Boolean.TRUE.equals(moduleType.getAmortizeCredits()) ? "credit" : "debit")
+                    .orElse("debit");
 
             List<Transactions> debits = new ArrayList<>();
             Set<Long> debitIds = new HashSet<>();
             for (GlMaintenance gl : gls) {
-                for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, reconDate, SourceType.SOURCE, sessionId, true, "debit")) {
+                for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, reconDate, SourceType.SOURCE, sessionId, true, balanceSideCreditDebit)) {
                     if (debitIds.add(debit.getId())) {
                         debits.add(debit);
                     }
@@ -137,7 +143,7 @@ public class MonthlyReportService {
             }
             if (includePreviousMonthColumn) {
                 for (GlMaintenance gl : gls) {
-                    for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, "debit")) {
+                    for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, balanceSideCreditDebit)) {
                         if (debitIds.add(debit.getId())) {
                             debits.add(debit);
                         }

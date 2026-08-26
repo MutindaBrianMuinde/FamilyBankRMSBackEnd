@@ -1,7 +1,9 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services.recon;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationMovement;
+import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationMovementRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
@@ -26,6 +28,7 @@ import java.util.List;
 public class CreditAmortizationRollbackService {
 
     private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
+    private final CreditAmortizationTrackerRepository creditAmortizationTrackerRepository;
     private final TransactionsRepository transactionsRepository;
 
     // Undoes what CreditService.processCreditAmortizationGroup() did on targetDate: each
@@ -38,6 +41,21 @@ public class CreditAmortizationRollbackService {
         List<CreditAmortizationMovement> movements = sessionId != null
                 ? creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDateAndSessionId(glInfo, targetDate, sessionId)
                 : creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDate(glInfo, targetDate);
+
+        // CreditAmortizationTracker snapshots every outstanding record touched that day, not
+        // just ones tied to a ledger movement — so this has to run even when `movements` is
+        // empty, otherwise a no-movement day's tracker rows (a debit simply carried forward
+        // unchanged) would survive the rollback and keep answering "balance as of" queries for
+        // a day that, as far as the rest of the system is concerned, never happened.
+        List<CreditAmortizationTracker> trackerEntries =
+                creditAmortizationTrackerRepository.findByTransaction_GlMaintenanceAndReconDate(glInfo, targetDate);
+        if (!trackerEntries.isEmpty()) {
+            creditAmortizationTrackerRepository.deleteAll(trackerEntries);
+            String trackerLogMsg = String.format("SUCCESS: Removed %d credit-amortization tracker snapshot(s) for GL Number: %s and Date: %s.%n",
+                    trackerEntries.size(), glInfo.getGlNumber(), targetDate);
+            log.info(trackerLogMsg);
+            logBuilder.append(trackerLogMsg);
+        }
 
         if (movements.isEmpty()) {
             return;
