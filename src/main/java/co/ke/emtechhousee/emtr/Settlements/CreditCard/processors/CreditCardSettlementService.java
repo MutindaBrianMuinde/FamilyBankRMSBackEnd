@@ -565,11 +565,12 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             for (Settlements s : annualServiceFee) {
                 String annual_service_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
                 Row row = sheet.createRow(rowNum++);
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
-                        ANNUAL_SERVICE_FEE_ACCOUNT, "000", "C", valueDate,
+                        ANNUAL_SERVICE_FEE_ACCOUNT, accountBranch, "C", valueDate,
                         "Credit card dd " + transParticularDate + " " + annual_service_fee_details,
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
