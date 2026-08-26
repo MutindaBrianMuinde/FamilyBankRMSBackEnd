@@ -115,9 +115,9 @@ private final RoleDetailsQueryService roleDetailsQueryService;
     public <T> T getDraft(Long entityId, Class<T> clazz) {
         DraftTable draftTable = draftsRepository.findByEntityId(entityId)
                 .orElseThrow(() -> new ResourceNotFoundException("Draft does not exist"));
-//        if(draftTable.getMaker().equals(getCurrentUser())) {
-//            throw new MakerCheckerFailException();
-//        }
+        if(draftTable.getMaker().equals(getCurrentUser())) {
+            throw new MakerCheckerFailException();
+        }
         try {
             return objectMapper.readValue(draftTable.getUpdatedData(), clazz);
         } catch (JsonProcessingException e) {

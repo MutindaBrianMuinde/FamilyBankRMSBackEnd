@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
+import co.ke.emtechhousee.emtr.Auth.User.User;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
@@ -55,6 +56,6 @@ public class SftpAlertService {
     private Optional<String> resolveEmail(String nameOrEmail) {
         if (nameOrEmail == null) return Optional.empty();
         if (nameOrEmail.contains("@")) return Optional.of(nameOrEmail);
-        return userRepository.findByEmail(nameOrEmail).map(u -> u.getEmail());
+        return userRepository.findByEmail(nameOrEmail).map(User::getEmail);
     }
 }

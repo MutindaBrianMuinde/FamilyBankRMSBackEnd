@@ -47,4 +47,7 @@ public class PreprocessingConfigurations {
     private Boolean engageMultiPairerResolution = false;
     @Builder.Default
     private Boolean isControlledGl = false;
+    @Builder.Default
+    private Boolean engagePredictiveMatching = false;
+
 }

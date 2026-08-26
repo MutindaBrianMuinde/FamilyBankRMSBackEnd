@@ -1005,4 +1005,10 @@ WHERE t.glMaintenance = :glMaintenance
     Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
 
     List<Transactions> findAllByGlMaintenanceAndLastFlagged(GlMaintenance glMaintenance, LocalDate lastFlagged);
+
+    List<Transactions> findByModuleTypeIdAndStatusAndMatchDateIsNotNullAndCorrespondingRefIsNotNull(Long moduleTypeId, String status);
+
+    List<Transactions> findByModuleTypeIdAndStatusAndMatchDateGreaterThanEqualAndCorrespondingRefIsNotNull(Long moduleTypeId, String status, java.util.Date sinceDate);
+
+    List<Transactions> findByModuleTypeIdAndManualMatchStatusAndCorrespondingManualMatchTransactionIdIsNotNull(Long moduleTypeId, ManualMatchStatus manualMatchStatus);
 }

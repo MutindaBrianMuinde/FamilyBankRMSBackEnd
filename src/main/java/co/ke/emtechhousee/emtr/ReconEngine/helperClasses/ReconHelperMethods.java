@@ -373,7 +373,13 @@ public class ReconHelperMethods {
                             allGlBalances.addAll(resolveMissingBranchBalances(branchBalances, gl, SourceType.SOURCE, processingDate, moduleType, session));
                         }
                         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) {
-                            coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls);
+                            Set<String> carriedForwardTranIds = allCoreRecords.stream()
+                                    .filter(Transactions::isCarriedForward)
+                                    .filter(t -> gl.equals(t.getGlMaintenance()) || t.getGlMaintenance() == null)
+                                    .map(Transactions::getTranId)
+                                    .filter(Objects::nonNull)
+                                    .collect(Collectors.toSet());
+                            coreRecords = processor.processPesalinkTransactions(coreRecords, moduleType, session, processingDate, validatedGls, carriedForwardTranIds);
                         }
                         if (!ReconType.BRANCH.equals(moduleType.getReconType())) {
                             allGlBalances.addAll(balancesMapperFromResult(fp, processingDate, SourceType.SOURCE, moduleType, gl, session));
@@ -563,7 +569,6 @@ public class ReconHelperMethods {
 
         if (hasBridgeFile) {
            List<Long> glIds = validatedGls.stream().map(GlMaintenance::getId).toList();
-            // Unnecessary where conditions- optimization
             List<Transactions> allUnusedPreviousBridge = transactionsRepository.findUnusedBridgeRecordsByGlId(glIds);
             Map<Long, List<Transactions>> unusedBridgeByGl = allUnusedPreviousBridge.stream().collect(Collectors.groupingBy(t -> t.getGlMaintenance().getId()));
 

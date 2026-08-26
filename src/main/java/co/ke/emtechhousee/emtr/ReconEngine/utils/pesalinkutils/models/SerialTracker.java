@@ -40,4 +40,11 @@ public class SerialTracker {
 
     @Temporal(TemporalType.DATE)
     private Date reconDate;
+    @Enumerated(EnumType.STRING)
+    private Tracer tracer;
+
+    public enum Tracer {
+        SETTLEMENT,
+        FALLBACK
+    }
 }

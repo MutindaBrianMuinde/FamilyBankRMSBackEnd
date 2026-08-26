@@ -22,10 +22,12 @@ import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
+import co.ke.emtechhousee.emtr.ReconEngine.services.kba.events.MatchEvent;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -71,6 +73,7 @@ public class ManualExecutionService {
     private final ReconStatusRepo reconStatusRepo;
     private final ReconMgtService reconMgtService;
     private final OutstandingTrackerRepository outstandingTrackerRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     public EntityResponse<?> getTransactionsForManualMatching(
@@ -412,6 +415,7 @@ public class ManualExecutionService {
         LocalDateTime now = LocalDateTime.now();
         Set<Long> processed = new HashSet<>();
         Set<GlAnalyticsScope> touchedScopes = new HashSet<>();
+        Set<String> manyToManyBatchesToPublish = new HashSet<>();
 
         for (Long transactionId : request.getTransactionIds()) {
 
@@ -433,19 +437,26 @@ public class ManualExecutionService {
                 applyReview(tx, request, reviewedBy, now);
                 if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.MATCH) {
                     tx.setStatus(CONSTANTS.MATCH);
-                    // Set matchDate to manualMatchReconDate
                     if (tx.getManualMatchReconDate() != null) {
                         tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
                     }
                     if (tx.getSession() != null) {
                         tx.setMatchedOnSessionId(tx.getSession().getId());
                     }
+
+                    String groupRef = getOrCreateSharedGroupRef(tx.getManualMatchBatchId());
+                    tx.setUniqueRef(groupRef);
+                    tx.setCorrespondingRef(groupRef);
+
+                    manyToManyBatchesToPublish.add(tx.getManualMatchBatchId());
+
                     clearStaleOutstandingTracker(tx);
                     touchedScopes.add(scopeOf(tx));
                 } else if (request.getDecision() == ManualMatchStatus.APPROVED && tx.getManualMatchAction() == ManualMatchAction.UNMATCH) {
                     tx.setStatus(CONSTANTS.EXCEPTION);
                     tx.setMatchDate(null);
                     tx.setMatchedOnSessionId(null);
+                    tx.setCorrespondingRef(null);
                     touchedScopes.add(scopeOf(tx));
                 }
                 transactionsRepository.save(tx);
@@ -453,7 +464,7 @@ public class ManualExecutionService {
             }
 
             Transactions counterpart = transactionsRepository.findById(counterpartId).orElseThrow(() -> new EntityNotFoundException(
-                            "Counterpart transaction not found: " + counterpartId));
+                    "Counterpart transaction not found: " + counterpartId));
             processed.add(counterpartId);
 
             if (!transactionId.equals(counterpart.getCorrespondingManualMatchTransactionId())) {
@@ -467,7 +478,6 @@ public class ManualExecutionService {
 
                 tx.setStatus(CONSTANTS.MATCH);
                 counterpart.setStatus(CONSTANTS.MATCH);
-                // Set matchDate to manualMatchReconDate for both transactions
                 if (tx.getManualMatchReconDate() != null) {
                     tx.setMatchDate(java.sql.Date.valueOf(tx.getManualMatchReconDate().toLocalDate()));
                 }
@@ -480,6 +490,18 @@ public class ManualExecutionService {
                 if (counterpart.getSession() != null) {
                     counterpart.setMatchedOnSessionId(counterpart.getSession().getId());
                 }
+                // Real 1:1 — same bidirectional cross-link as the automatic one-to-one path:
+                // each side's correspondingRef points at the other side's own uniqueRef.
+                tx.setCorrespondingRef(counterpart.getUniqueRef());
+                counterpart.setCorrespondingRef(tx.getUniqueRef());
+                Transactions manualCore = isCreditType(tx) ? tx : counterpart;
+                Transactions manualThirdParty = isCreditType(tx) ? counterpart : tx;
+                Long moduleTypeIdForManualEvent = manualCore.getGlMaintenance() != null
+                        ? manualCore.getGlMaintenance().getModuleType().getId() : manualCore.getModuleTypeId();
+                if (moduleTypeIdForManualEvent != null) {
+                    eventPublisher.publishEvent(new MatchEvent(
+                            this, manualCore, manualThirdParty, moduleTypeIdForManualEvent, "MANUAL_1TO1"));
+                }
                 clearStaleOutstandingTracker(tx);
                 clearStaleOutstandingTracker(counterpart);
                 touchedScopes.add(scopeOf(tx));
@@ -489,9 +511,11 @@ public class ManualExecutionService {
                 tx.setStatus(CONSTANTS.EXCEPTION);
                 tx.setMatchDate(null);
                 tx.setMatchedOnSessionId(null);
+                tx.setCorrespondingRef(null);
                 counterpart.setStatus(CONSTANTS.EXCEPTION);
                 counterpart.setMatchDate(null);
                 counterpart.setMatchedOnSessionId(null);
+                counterpart.setCorrespondingRef(null);
                 touchedScopes.add(scopeOf(tx));
                 touchedScopes.add(scopeOf(counterpart));
 
@@ -505,10 +529,68 @@ public class ManualExecutionService {
             transactionsRepository.save(tx);
             transactionsRepository.save(counterpart);
         }
+        for (String batchId : manyToManyBatchesToPublish) {
+            List<Transactions> batchTxs = transactionsRepository.findByManualMatchBatchIdOrderByTranAmountAsc(batchId);
+            if (batchTxs.isEmpty()) continue;
+
+            List<Transactions> credits = new ArrayList<>();
+            List<Transactions> debits = new ArrayList<>();
+            for (Transactions t : batchTxs) (isCreditType(t) ? credits : debits).add(t);
+
+            Long moduleTypeIdForBatch = batchTxs.get(0).getGlMaintenance() != null
+                    ? batchTxs.get(0).getGlMaintenance().getModuleType().getId()
+                    : batchTxs.get(0).getModuleTypeId();
+            if (moduleTypeIdForBatch == null) continue;
+
+            for (Transactions c : credits) {
+                for (Transactions d : debits) {
+                    eventPublisher.publishEvent(new MatchEvent(
+                            this, c, d, moduleTypeIdForBatch, "MANUAL_MANYTOMANY"));
+                }
+            }
+        }
 
         for (GlAnalyticsScope scope : touchedScopes) {
             reconMgtService.recomputeGlAnalytics(
                     scope.moduleTypeId(), scope.glId(), scope.reconDate(), scope.sessionId());
+        }
+    }
+
+    private boolean isCreditType(Transactions t) {
+        return t.getTranType() != null && t.getTranType().trim().toUpperCase().startsWith("C");
+    }
+
+    private String getOrCreateSharedGroupRef(String batchId) {
+        if (batchId == null || batchId.isBlank()) {
+            return UUID.randomUUID().toString();
+        }
+
+        List<Transactions> batchTxs = transactionsRepository.findByManualMatchBatchIdOrderByTranAmountAsc(batchId);
+
+        for (Transactions t : batchTxs) {
+            if (t.getUniqueRef() != null && t.getUniqueRef().equals(t.getCorrespondingRef()) && isValidUuid(t.getUniqueRef())) {
+                return t.getUniqueRef();
+            }
+        }
+
+        String newGroupRef = UUID.randomUUID().toString();
+
+        for (Transactions t : batchTxs) {
+            t.setUniqueRef(newGroupRef);
+            t.setCorrespondingRef(newGroupRef);
+            transactionsRepository.save(t);
+        }
+
+        return newGroupRef;
+    }
+
+    private boolean isValidUuid(String uuid) {
+        if (uuid == null) return false;
+        try {
+            UUID.fromString(uuid);
+            return true;
+        } catch (IllegalArgumentException i) {
+            return false;
         }
     }
 

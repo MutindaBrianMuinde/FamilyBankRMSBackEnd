@@ -191,9 +191,9 @@ public class ReconStatusService {
 
         ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
-//            throw new MakerCheckerFailException();
-//        }
+        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+            throw new MakerCheckerFailException();
+        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();

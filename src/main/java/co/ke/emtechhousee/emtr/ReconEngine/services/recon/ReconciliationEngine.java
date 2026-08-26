@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionPrefrenceRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.containslogic.PairFinder;
+import co.ke.emtechhousee.emtr.ReconEngine.services.kba.matching.Predictor;
 import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
 import co.ke.emtechhousee.emtr.ReconEngine.services.containslogic.Grams;
 import co.ke.emtechhousee.emtr.ReconEngine.utils.BatchPersister;
@@ -48,11 +49,13 @@ import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.ReconEngine.services.kba.events.MatchEvent;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -89,6 +92,7 @@ public class ReconciliationEngine {
     private final VarianceTracking varianceTracking;
     private final SubsidiaryConfigImpl subsidiaryConfigImpl;
     private final TransactionPrefrenceRepository transactionPrefenceRepository;
+    private final Predictor predicter;
     private final PreprocessingConfigurationsRepository preprocessingConfigurationsRepository;
     private final ModuleSessionRepository moduleSessionRepository;
     private final ConditionEvaluator conditionEvaluator;
@@ -101,6 +105,7 @@ public class ReconciliationEngine {
     @PersistenceContext
     private EntityManager entityManager;
     private final CreditService creditService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Grams grams = new Grams(this::getFieldValue, this::getStringForTPI, this::safeLower, this::ngrams3, this::containsLogic);
 
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
@@ -674,13 +679,15 @@ public class ReconciliationEngine {
             Set<String> matchedCoreKeys = matchResult.coreToThirdParty.keySet();
             Set<String> matchedThirdPartyKeys = new HashSet<>(matchResult.coreToThirdParty.values());
 
+            List<Transactions> finalUnmatchedCore = unmatchedCore;
             coreRrnGroups.forEach((groupKey, dupKeyToTxn) ->
                     dupKeyToTxn.forEach((dupKey, txn) -> {
-                        if (!matchedCoreKeys.contains(dupKey)) unmatchedCore.add(txn);
+                        if (!matchedCoreKeys.contains(dupKey)) finalUnmatchedCore.add(txn);
                     }));
+            List<Transactions> finalUnmatchedThirdParty = unmatchedThirdParty;
             thirdPartyRrnGroups.forEach((groupKey, dupKeyToTxn) ->
                     dupKeyToTxn.forEach((dupKey, txn) -> {
-                        if (!matchedThirdPartyKeys.contains(dupKey)) unmatchedThirdParty.add(txn);
+                        if (!matchedThirdPartyKeys.contains(dupKey)) finalUnmatchedThirdParty.add(txn);
                     }));
 
 
@@ -740,6 +747,23 @@ public class ReconciliationEngine {
             unmatchedThirdParty.addAll(thirdPartyDuplicates);
         }
 
+        List<Transactions> predicted = new ArrayList<>();
+
+        boolean predictiveMatchingEngaged = preprocessingConfigurationsRepository
+                .existsByModuleType_IdAndActiveTrueAndEngagePredictiveMatchingTrue(moduleType.getId());
+
+        if (predictiveMatchingEngaged && (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty())) {
+            Predictor.PredictionOutcome outcome = predicter.predict(
+                    moduleType.getId(), hasManyToManyMatching, unmatchedCore, unmatchedThirdParty, processingDate);
+
+            unmatchedCore = outcome.stillUnmatchedCore;
+            unmatchedThirdParty = outcome.stillUnmatchedThirdParty;
+            predicted = outcome.resolvedTransactions;
+
+            log.info("Predictive matching for module={}: {} netted, {} ML-auto-matched, {} sent to draft review",
+                    moduleType.getModuleName(), outcome.nettedCount, outcome.autoMatchedCount, outcome.draftGroupedCount);
+        }
+
         if (!unmatchedCore.isEmpty() || !unmatchedThirdParty.isEmpty()) {
             reconStatusService.classifyRecords(unmatchedCore, unmatchedThirdParty, moduleType.getId(), processingDate, Objects.isNull(session) ? null : session.getId());
         }
@@ -768,7 +792,7 @@ public class ReconciliationEngine {
             allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
         }
 
-        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
+        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords, predicted);
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
             String reconDateStr = processingDate.toInstant()
@@ -1059,6 +1083,9 @@ public class ReconciliationEngine {
                 buildMatchedTransactionOneToOne(coreTxn, correspondingRecord, getMatchingRuleName(tpis, coreTxn, correspondingRecord), processingDate, sessionId);
                 buildMatchedTransactionOneToOne(correspondingRecord, coreTxn, getMatchingRuleName(tpis, coreTxn, correspondingRecord), processingDate, sessionId);
                 trackVarianceForMatch(coreTxn, correspondingRecord, coreGl, thirdPartyGl);
+                if (coreGl != null) {
+                    eventPublisher.publishEvent(new MatchEvent(this, coreTxn, correspondingRecord, coreGl.getModuleType().getId(), "AUTO_RULE_1TO1"));
+                }
             }
         } else {
             if (failureReason != null) {
@@ -1713,20 +1740,66 @@ public class ReconciliationEngine {
             }
         }
 
+        boolean isPairwise = coreGroup.size() == 1 && thirdPartyGroup.size() == 1;
+
+        if (isPairwise) {
+            Transactions soleCore = coreGroup.values().iterator().next();
+            Transactions soleTp = thirdPartyGroup.values().iterator().next();
+            buildMatchedTransactionOneToOne(soleCore, soleTp, "MANY_TO_MANY_RRN_MATCH", processingDate, sessionId);
+            buildMatchedTransactionOneToOne(soleTp, soleCore, "MANY_TO_MANY_RRN_MATCH", processingDate, sessionId);
+
+            if (soleCore.getGlMaintenance() != null) {
+                eventPublisher.publishEvent(new MatchEvent(
+                        this, soleCore, soleTp, soleCore.getGlMaintenance().getModuleType().getId(),
+                        "AUTO_RULE_MANYTOMANY_PAIRWISE"));
+            }
+        } else {
+            String groupRef = UUID.randomUUID().toString();
+            for (Transactions core : coreGroup.values()) {
+                core.setUniqueRef(groupRef);
+                buildMatchedTransaction(core, processingDate, sessionId, groupRef);
+            }
+            for (Transactions tp : thirdPartyGroup.values()) {
+                tp.setUniqueRef(groupRef);
+                buildMatchedTransaction(tp, processingDate, sessionId, groupRef);
+            }
+            publishManyToManyEvents(coreGroup.values(), thirdPartyGroup.values());
+        }
+
         for (Transactions core : coreGroup.values()) {
-            buildMatchedTransaction(core, processingDate, sessionId);
             GlMaintenance coreGl = core.getGlMaintenance();
             if (coreGl != null && core.getTranAmount() != null && core.getTranType() != null) {
                 varianceTracking.recordMatchedTxn(coreGl, core.getTranType(), core.getTranAmount());
             }
         }
         for (Transactions tp : thirdPartyGroup.values()) {
-            buildMatchedTransaction(tp, processingDate, sessionId);
             GlMaintenance tpGl = tp.getGlMaintenance();
             if (tpGl != null && tp.getTranAmount() != null && tp.getTranType() != null) {
                 varianceTracking.recordMatchedTxn(tpGl, tp.getTranType(), tp.getTranAmount());
             }
         }
+    }
+
+    private void publishManyToManyEvents(Collection<Transactions> coreGroup, Collection<Transactions> thirdPartyGroup) {
+        List<Transactions> credits = new ArrayList<>();
+        List<Transactions> debits = new ArrayList<>();
+        for (Transactions t : coreGroup) (isCreditType(t) ? credits : debits).add(t);
+        for (Transactions t : thirdPartyGroup) (isCreditType(t) ? credits : debits).add(t);
+
+        Transactions any = !credits.isEmpty() ? credits.get(0) : (!debits.isEmpty() ? debits.get(0) : null);
+        if (any == null || any.getGlMaintenance() == null) return;
+        Long moduleTypeIdForEvent = any.getGlMaintenance().getModuleType().getId();
+
+        for (Transactions c : credits) {
+            for (Transactions d : debits) {
+                eventPublisher.publishEvent(new MatchEvent(
+                        this, c, d, moduleTypeIdForEvent, "AUTO_RULE_MANYTOMANY"));
+            }
+        }
+    }
+
+    private boolean isCreditType(Transactions t) {
+        return t.getTranType() != null && t.getTranType().trim().toUpperCase().startsWith("C");
     }
 
     private void markGroupAsPartialMatch(Collection<Transactions> coreGroup, Collection<Transactions> thirdPartyGroup) {
@@ -1784,7 +1857,7 @@ public class ReconciliationEngine {
         return combined;
     }
 
-    protected void persistResults(ModuleType moduleType, Map<String, Transactions> coreTransactionsMap, Map<String, Transactions> thirdPartyTransactionsMap, MatchResult matchResult, List<Transactions> unmatchedCore, List<Transactions> unmatchedThirdParty, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions) {
+    protected void persistResults(ModuleType moduleType, Map<String, Transactions> coreTransactionsMap, Map<String, Transactions> thirdPartyTransactionsMap, MatchResult matchResult, List<Transactions> unmatchedCore, List<Transactions> unmatchedThirdParty, List<Transactions> chargesCore, List<Transactions> chargesThirdParty, List<Transactions> bridgeTransactions, List<Transactions> predicted) {
 
 
         long persistenceStartTime = System.currentTimeMillis();
@@ -1811,7 +1884,8 @@ public class ReconciliationEngine {
                 unmatchedCore.size() +
                 unmatchedThirdParty.size() +
                 chargesCore.size() +
-                chargesThirdParty.size();
+                chargesThirdParty.size() +
+                predicted.size();
 
         List<Transactions> allTransactions = new ArrayList<>(estimatedSize);
 
@@ -1837,6 +1911,7 @@ public class ReconciliationEngine {
 
         log.info("Collected {} matched transactions", matchedTransactions.size());
         allTransactions.addAll(matchedTransactions);
+        allTransactions.addAll(predicted);
         allTransactions.addAll(unmatchedCore);
         allTransactions.addAll(unmatchedThirdParty);
         allTransactions.addAll(chargesCore);
@@ -1855,8 +1930,8 @@ public class ReconciliationEngine {
         new ReconSuccess("Reconciliation completed successfully.", "RECON_SUCCESS");
     }
 
-    private void buildMatchedTransaction(Transactions original, Date processingDate, Long sessionId) {
-        setMatchedTransactionFields(original, processingDate, "MANY_TO_MANY_RRN_MATCH", null, sessionId);
+    private void buildMatchedTransaction(Transactions original, Date processingDate, Long sessionId, String groupRef) {
+        setMatchedTransactionFields(original, processingDate, "MANY_TO_MANY_RRN_MATCH", groupRef, sessionId);
     }
 
     private void buildMatchedTransactionOneToOne(Transactions original, Transactions corresponding,
@@ -1865,23 +1940,25 @@ public class ReconciliationEngine {
     }
 
 
+    private void setMatchedTransactionFields(Transactions original, Date processingDate, String matchingRule, Transactions corresponding, Long sessionId) {
+        setMatchedTransactionFields(original, processingDate, matchingRule, corresponding != null ? corresponding.getUniqueRef() : null, sessionId);
+    }
+
     private void setMatchedTransactionFields(Transactions original, Date processingDate,
-                                             String matchingRule, Transactions corresponding, Long sessionId) {
+                                             String matchingRule, String correspondingRefValue, Long sessionId) {
 
         original.setMatchDate(processingDate);
         original.setMatchedOnSessionId(sessionId);
         original.setStatus(CONSTANTS.MATCH);
         original.setLastCheckedDate(processingDate);
 
-
         if (sessionId != null) {
             original.setLastCheckedSessionId(sessionId);
         }
 
-        if (corresponding != null) {
-            original.setCorrespondingRef(corresponding.getUniqueRef());
+        if (correspondingRefValue != null) {
+            original.setCorrespondingRef(correspondingRefValue);
         }
-
 
         boolean isNewTransaction = original.getReconDate() != null && original.getReconDate().equals(processingDate);
 
@@ -1892,10 +1969,7 @@ public class ReconciliationEngine {
         } else {
             long daysToMatch = calculateDaysBetween(original.getReconDate(), processingDate);
             desc = String.format("Matched via rule: %s | Original RRN: %s | First seen: %s | Matched after %d day(s)",
-                    matchingRule,
-                    original.getRrn(),
-                    original.getReconDate(),
-                    daysToMatch);
+                    matchingRule, original.getRrn(), original.getReconDate(), daysToMatch);
         }
         original.setDescription(desc);
     }

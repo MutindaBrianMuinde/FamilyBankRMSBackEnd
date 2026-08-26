@@ -10,7 +10,6 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Service.GlBalanceService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
-import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,7 +33,7 @@ public class DataProcessor {
     private static final String IPSL_SETTLEMENT_KEYWORD = "IPSL SETTLEMENT";
     private static final int MIN_SETTLEMENT_IN_WINDOW = 20;
 
-    public List<Transactions> processPesalinkTransactions(List<Transactions> coreRecords, ModuleType moduleType, ModuleSession session, Date processingDate, List<GlMaintenance> gls) {
+    public List<Transactions> processPesalinkTransactions(List<Transactions> coreRecords, ModuleType moduleType, ModuleSession session, Date processingDate, List<GlMaintenance> gls, Set<String> carriedForwardTranIds) {
 
         if (coreRecords == null || coreRecords.isEmpty()) {
             return coreRecords == null ? new ArrayList<>() : coreRecords;
@@ -43,7 +42,7 @@ public class DataProcessor {
         List<Transactions> newCoreRecords = prepareMutableSortedList(coreRecords);
         assignSequenceNumbers(newCoreRecords);
 
-        log.info("Pesalink: sorted {} records for session {}", newCoreRecords.size(), session.getSessionName());
+        log.info("sorted {} records for session {}", newCoreRecords.size(), session.getSessionName());
 
         Optional<SerialTracker> serialOpt = resolvePreviousSerial(moduleType, session, processingDate);
         if (serialOpt.isEmpty()) {
@@ -58,14 +57,25 @@ public class DataProcessor {
         int anchorIndex = findAnchorByTranIdAndBalance(newCoreRecords, anchorTranId, anchorBalance);
         int sliceStart = anchorIndex + 1;
 
-        if (sliceStart >= newCoreRecords.size()) {
-            log.info("Pesalink: anchor [{}] is the last record in the file — zero new transactions for session [{}]",
-                    anchorTranId, session.getSessionName());
-            return new ArrayList<>();
+
+        List<Transactions> workingSlice;
+        if (preTracking(session, previousTracker)) {
+            List<Transactions> recovered = recoverTransactions(newCoreRecords, anchorIndex, carriedForwardTranIds);
+            workingSlice = new ArrayList<>(recovered);
+            if (sliceStart < newCoreRecords.size()) {
+                workingSlice.addAll(newCoreRecords.subList(sliceStart, newCoreRecords.size()));
+            }
+        } else {
+            if (sliceStart >= newCoreRecords.size()) {
+                log.info("anchor [{}] is the last record in the file — zero new transactions for session [{}]",
+                        anchorTranId, session.getSessionName());
+                return new ArrayList<>();
+            }
+            workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
+
         }
 
-        List<Transactions> workingSlice = newCoreRecords.subList(sliceStart, newCoreRecords.size());
-        log.info("Pesalink: working slice has {} records for session {}", workingSlice.size(), session.getSessionName());
+        log.info("working slice has {} records for session {}", workingSlice.size(), session.getSessionName());
 
         int upperBoundIndex = findLastSettlementBatchEnd(workingSlice, session);
 
@@ -87,7 +97,7 @@ public class DataProcessor {
 
         Transactions confirmedBoundary;
         if (useFallBack) {
-            log.info("Pesalink: fallback boundary — skipping serialService.findBoundary(), using last transaction tranId=[{}]",
+            log.info("fallback boundary — skipping serialService.findBoundary(), using last transaction tranId=[{}]",
                     detectedBoundary.getTranId());
             confirmedBoundary = detectedBoundary;
         } else {
@@ -101,22 +111,25 @@ public class DataProcessor {
 
         final Transactions finalBoundary = resolveFullBoundaryRecord(confirmedBoundary, workingSlice);
         if (finalBoundary.getTranId().equals(anchorTranId)) {
-            log.info("Pesalink: finalBoundary [{}] equals anchor — zero new transactions for session [{}]",
+            log.info("finalBoundary [{}] equals anchor — zero new transactions for session [{}]",
                     anchorTranId, session.getSessionName());
             return new ArrayList<>();
         }
 
+        boolean finalUseFallBack = useFallBack;
+        boolean finalUseFallBack1 = useFallBack;
         serialTrackerRepository
                 .findByModuleTypeAndSessionOrderAndReconDate(
                         moduleType, session.getSessionOrder(), processingDate)
                 .ifPresentOrElse(
                         existing -> {
                             existing.setBoundaryTranId(finalBoundary.getTranId());
+                            existing.setTracer(finalUseFallBack ? SerialTracker.Tracer.FALLBACK : SerialTracker.Tracer.SETTLEMENT);
                             existing.setClosingRunningBalance(
                                     finalBoundary.getRunningBalance() == null ? null :
                                             finalBoundary.getRunningBalance().setScale(2, RoundingMode.HALF_UP));
                             serialTrackerRepository.save(existing);
-                            log.info("Pesalink: updated SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
+                            log.info("updated SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
                                     finalBoundary.getTranId(), finalBoundary.getRunningBalance(), session.getSessionName());
                         },
                         () -> {
@@ -126,11 +139,12 @@ public class DataProcessor {
                                             .session(session)
                                             .reconDate(processingDate)
                                             .boundaryTranId(finalBoundary.getTranId())
+                                            .tracer(finalUseFallBack1 ? SerialTracker.Tracer.FALLBACK : SerialTracker.Tracer.SETTLEMENT)
                                             .closingRunningBalance(
                                                     finalBoundary.getRunningBalance() == null ? null :
                                                             finalBoundary.getRunningBalance().setScale(2, RoundingMode.HALF_UP))
                                             .build());
-                            log.info("Pesalink: created SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
+                            log.info("created SerialTracker — tranId=[{}] balance=[{}] session=[{}]",
                                     finalBoundary.getTranId(), finalBoundary.getRunningBalance(), session.getSessionName());
                         });
 
@@ -146,7 +160,7 @@ public class DataProcessor {
                 ? new ArrayList<>(workingSlice.subList(0, boundaryIndexInSlice + 1))
                 : new ArrayList<>(workingSlice);
 
-        log.info("Pesalink: final slice has {} new records for session=[{}] (boundary included).",
+        log.info("final slice has {} new records for session=[{}] (boundary included).",
                 finalSlice.size(), session.getSessionName());
 
         if (!finalSlice.isEmpty() && !gls.isEmpty()) {
@@ -166,7 +180,7 @@ public class DataProcessor {
                             .openingBalance(openingBal.doubleValue())
                             .build();
                     glBalanceService.saveGlBalances(List.of(openingBalance));
-                    log.info("Pesalink: saved opening balance=[{}] for session=[{}]",
+                    log.info("saved opening balance=[{}] for session=[{}]",
                             openingBal, session.getSessionName());
                 } catch (Exception e) {
                     log.error("Failed to save opening balance for session=[{}]", session.getSessionName(), e);
@@ -185,7 +199,7 @@ public class DataProcessor {
                             .closingBalance(finalBoundary.getRunningBalance().doubleValue())
                             .build();
                     glBalanceService.saveGlBalances(List.of(closingBal));
-                    log.info("Pesalink: saved closing balance=[{}] for session=[{}]",
+                    log.info("saved closing balance=[{}] for session=[{}]",
                             finalBoundary.getRunningBalance(), session.getSessionName());
                 } catch (Exception e) {
                     log.error("Failed to save closing balance for session=[{}]", session.getSessionName(), e);
@@ -196,11 +210,24 @@ public class DataProcessor {
         return finalSlice;
     }
 
+    private boolean preTracking(ModuleSession session, SerialTracker previousTracker) {
+        return session.getSessionOrder() == 1 && previousTracker.getTracer() == SerialTracker.Tracer.FALLBACK;
+    }
+
+    private List<Transactions> recoverTransactions(List<Transactions> sortedRecords, int anchorIndex, Set<String> carriedForwardTranIds) {
+        if (carriedForwardTranIds == null || carriedForwardTranIds.isEmpty()) {
+            return List.of();
+        }
+
+        return sortedRecords.subList(0, anchorIndex + 1).stream()
+                .filter(t -> t.getTranId() != null && !carriedForwardTranIds.contains(t.getTranId()))
+                .toList();
+    }
+
 
     private int findLastSettlementBatchEnd(List<Transactions> slice, ModuleSession session) {
         if (slice.size() < 2) return -1;
 
-        String sessionName = session.getSessionName();
 
         for (int i = slice.size() - 2; i >= 0; i--) {
             Transactions current = slice.get(i);
@@ -209,30 +236,30 @@ public class DataProcessor {
             if (current.getColumnR() != null) continue;
             if (nextRow.getColumnR() == null) continue;
 
-            if (!isTimestampInSessionWindow(nextRow.getColumnR(), sessionName)) continue;
+            if (!isTimestampInSessionWindow(nextRow.getColumnR(), session)) continue;
 
             int ipslCount = countIpslSettlementInWindow(slice, i, 100);
             if (ipslCount < MIN_SETTLEMENT_IN_WINDOW) continue;
 
             log.info("SUCCESS: Settlement batch end for session [{}] at index {} | tranId={} | next DT={} | IPSL={}/100",
-                    sessionName, i, current.getTranId(), nextRow.getColumnR(), ipslCount);
+                    session.getSessionName(), i, current.getTranId(), nextRow.getColumnR(), ipslCount);
 
             return i;
         }
 
-        log.warn("No valid settlement batch end found for session [{}]", sessionName);
+        log.warn("No valid settlement batch end found for session [{}]", session.getSessionName());
         return -1;
     }
 
-    private boolean isTimestampInSessionWindow(LocalDateTime timestamp, String sessionName) {
+    private boolean isTimestampInSessionWindow(LocalDateTime timestamp, ModuleSession session) {
         if (timestamp == null) return false;
 
         int hour = timestamp.getHour();
         int minute = timestamp.getMinute();
 
-        if ("0830".equals(sessionName)) {
+        if (session.getSessionOrder() == 1) {
             return (hour == 8 && minute >= 30) || (hour > 8 && hour < 14) || (hour == 14 && minute == 0);
-        } else if ("1430".equals(sessionName)) {
+        } else if (session.getSessionOrder() == 2) {
             return (hour == 14 && minute >= 30) || (hour > 14 && hour < 18) || (hour == 18 && minute == 0);
         }
 
@@ -261,7 +288,7 @@ public class DataProcessor {
                 sorter.sort(newCoreRecords);
             }
         } catch (UnsupportedOperationException e) {
-            log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
+            log.info("coreRecords list is immutable, creating a mutable copy");
             newCoreRecords = new ArrayList<>(coreRecords);
             if (newCoreRecords.size() >= 2) {
                 sorter.sort(newCoreRecords);

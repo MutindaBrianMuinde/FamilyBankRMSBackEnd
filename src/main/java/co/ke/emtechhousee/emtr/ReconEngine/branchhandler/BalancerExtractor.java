@@ -32,6 +32,65 @@ public class BalancerExtractor {
     private final FileConfigRepository fileConfigRepository;
     private final TransactionFilePreview transactionFilePreview;
 
+    public List<GLBalance> getSummed(ModuleType moduleType, List<Transactions> transactions, SourceType sourceType, Long glId, ModuleSession session, Date reconDate) {
+
+        if (transactions == null || transactions.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<GLBalance> branchBalances = extractBalancesPerBranch(moduleType, transactions, sourceType);
+
+        if (branchBalances.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        if (glId != null) {
+            branchBalances = branchBalances.stream()
+                    .filter(balance -> balance.getGlMaintenance() != null && Objects.equals(balance.getGlMaintenance().getId(), glId)).toList();
+
+            if (branchBalances.isEmpty()) {
+                return Collections.emptyList();
+            }
+        }
+
+        Map<Long, List<GLBalance>> groupedByGl = branchBalances.stream().collect(Collectors.groupingBy(b -> b.getGlMaintenance().getId()));
+
+        List<GLBalance> results = new ArrayList<>();
+
+        for (Map.Entry<Long, List<GLBalance>> entry : groupedByGl.entrySet()) {
+            List<GLBalance> glBalances = entry.getValue();
+            GlMaintenance gl = glBalances.getFirst().getGlMaintenance();
+
+            BigDecimal totalOpening = BigDecimal.ZERO;
+            BigDecimal totalClosing = BigDecimal.ZERO;
+
+            for (GLBalance balance : glBalances) {
+                totalOpening = totalOpening.add(BigDecimal.valueOf(Optional.ofNullable(balance.getOpeningBalance()).orElse(0.0)));
+                totalClosing = totalClosing.add(BigDecimal.valueOf(Optional.ofNullable(balance.getClosingBalance()).orElse(0.0)));
+
+            }
+
+            GLBalance aggregated = GLBalance.builder()
+                    .glAccount(gl.getGlNumber())
+                    .glMaintenance(gl)
+                    .moduleType(moduleType)
+                    .session(glBalances.getFirst().getSession())
+                    .reconDate(glBalances.getFirst().getReconDate())
+                    .openingBalance(totalOpening.doubleValue())
+                    .closingBalance(totalClosing.doubleValue())
+                    .sourceType(sourceType)
+                    .fileType(glBalances.getFirst().getFileType())
+                    .tag(resolveBalanceTag(glBalances.getFirst().getFileConfig(), reconDate, session))
+                    .fileConfig(glBalances.getFirst().getFileConfig())
+                    .build();
+
+
+
+            results.add(aggregated);
+        }
+
+        return results;
+    }
     public List<GLBalance> extractBalancesPerBranch(ModuleType moduleType, List<Transactions> branchTransactions, SourceType sourceType) {
 
         List<Transactions> considerableTransactions = branchTransactions.stream()

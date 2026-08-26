@@ -168,6 +168,10 @@ dependencies {
 	implementation 'net.objecthunter:exp4j:0.4.8'
 	implementation 'com.github.pjfanning:excel-streaming-reader:5.0.2'
 
+	//predictive
+	implementation 'nz.ac.waikato.cms.weka:weka-stable:3.8.6'
+	implementation 'org.apache.commons:commons-text:1.15.0'
+
 }
 
 tasks.named('test') {
@@ -183,6 +187,8 @@ tasks.register('runCodegen', JavaExec) {
 	// Pass arguments from -Pargs
 	args project.findProperty("args")?.split(" ") ?: []
 }
+
+tasks.register('printClasspath') { doLast { println sourceSets.main.runtimeClasspath.asPath } }
 test {
 	// Configure test options if needed
 	include '**/*Tests.class' // Include only test classes with names ending in 'Test'

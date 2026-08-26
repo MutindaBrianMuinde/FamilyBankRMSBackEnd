@@ -1,4 +1,4 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend
+project-dir: /home/brian-muinde/Downloads/FamilyBankProject/fam-recon-master-backend/
 
 production: false
 samesite: Strict
@@ -56,9 +56,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: root
+    password: admin
 
 
 
@@ -192,3 +192,38 @@ recon:
     timeout-minutes: 30
 secret:
   key: ${SFTP_ENCRYPTION_KEY:8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3}
+
+
+emtr:
+  ml:
+    predictive-matching:
+      model-dir: /var/emtr/ml-models
+      auto-match-threshold: 0.92
+      draft-review-threshold: 0.65
+      negatives-per-positive: 3
+      random-seed: 42
+
+      classifier:
+        algorithm: SGD_LOG_LOSS
+#        random-forest-num-trees: 100
+#        random-forest-max-depth: 0
+        sgd-learning-rate: 0.01
+
+#      classifier:
+#        algorithm: LOGISTIC
+#        random-forest-num-trees: 100
+#        random-forest-max-depth: 0
+#        sgd-learning-rate: 0.01
+
+      blocking:
+        amount-window-percent: 0.15
+        date-window-days: 45
+        max-candidates-per-transaction: 500
+
+      continuous-learning:
+        enabled: true
+        mode: INCREMENTAL
+        min-new-matches-before-update: 25
+        max-cumulative-examples-for-full-rebuild: 5000
+        full-retrain-cron: ""
+        full-retrain-lookback-days: 180

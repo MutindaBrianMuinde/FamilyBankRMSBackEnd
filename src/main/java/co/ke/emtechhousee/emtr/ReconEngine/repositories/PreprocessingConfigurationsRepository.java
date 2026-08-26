@@ -42,4 +42,7 @@ public interface PreprocessingConfigurationsRepository extends JpaRepository<Pre
     boolean existsByModuleType_IdAndActiveTrueAndEngageMultiPairerResolutionTrue(Long moduleType_id);
 
     boolean existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(Long moduleTypeId);
+
+    boolean existsByModuleType_IdAndActiveTrueAndEngagePredictiveMatchingTrue(Long moduleTypeId);
 }
+
