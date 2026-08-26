@@ -149,7 +149,7 @@ public class MonthlyReportService {
                         }
                     }
                     for (Transactions credit : summaryService.findTransactionsByStatus(
-                            "exception", gl, reconDate, SourceType.SOURCE, sessionId, true, "credit")) {
+                            "exception", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, "credit")) {
 
                         if (debitIds.add(credit.getId())) {
                             debits.add(credit);
