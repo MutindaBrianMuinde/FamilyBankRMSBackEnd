@@ -569,7 +569,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
-                        DEBTORS_SUSPENCE_NPA_ACCOUNT, "000", "C", valueDate,
+                        ANNUAL_SERVICE_FEE_ACCOUNT, "000", "C", valueDate,
                         "Credit card dd " + transParticularDate + " " + annual_service_fee_details,
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
@@ -633,7 +633,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
-                        INSUARANCE_PREMIUM_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        INSUARANCE_PREMIUM_FEES_ACCOUNT, "000", "C", valueDate,
                         "Credit card dd " + transParticularDate + " " + insuarance_premium_details,
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
