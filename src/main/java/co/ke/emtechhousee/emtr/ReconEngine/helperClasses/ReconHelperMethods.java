@@ -1038,7 +1038,8 @@ public class ReconHelperMethods {
         return transactionRecords.stream()
                 .filter(Objects::nonNull)
                 .map(txn -> {
-                    boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled());
+                    boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())
+                            && !Boolean.TRUE.equals(moduleType.getAmortizeCredits());
                     boolean isDebit = creditAmortizationEnabled && CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType());
                     boolean isCreditToFlip = creditAmortizationEnabled && CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()) && txn.getTranParticular() != null && !txn.getTranParticular().toLowerCase().startsWith("amortization");
                     Transactions transaction = Transactions.builder()
