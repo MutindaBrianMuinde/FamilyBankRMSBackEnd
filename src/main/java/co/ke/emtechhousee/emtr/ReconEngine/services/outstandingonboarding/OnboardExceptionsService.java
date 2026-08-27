@@ -48,7 +48,6 @@ import java.security.*;
 @Slf4j
 public class OnboardExceptionsService {
 
-
     private final GlMaintenanceRepository glMaintenanceRepository;
     private final ModuleTypeRepo moduleTypeRepository;
     private static final int BATCH_SIZE = 10000;
@@ -171,7 +170,8 @@ public class OnboardExceptionsService {
             final Integer cardNoIdx      = columnMap.get("card no");
             final Integer extraDetailsIdx= getColumnIndex(columnMap, "extra_details", "extra details",
                     "tranparticular2", "details");
-            final Integer tranIdx        = getColumnIndex(columnMap, "tran id", "trn ref no", "tran_id", "tranid");
+            final Integer tranIdx        = getColumnIndex(columnMap, "tran id", "tran_id", "tranid");
+            final Integer tranRefNoIdx   = getColumnIndex(columnMap, "trn ref no", "trn_ref_no", "tranrefno");
             final Integer paymentTrackingIdx = getColumnIndex(columnMap, "payment tracking id",
                     "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx      = getColumnIndex(columnMap, "branch", "branch code");
@@ -258,6 +258,7 @@ public class OnboardExceptionsService {
                 String cardNo = cardNoIdx != null ? getString(row.getCell(cardNoIdx)) : null;
                 String extraDetails = extraDetailsIdx != null ? getString(row.getCell(extraDetailsIdx)) : null;
                 String tranId = tranIdx != null ? getString(row.getCell(tranIdx)) : null;
+                String tranRefNo = tranRefNoIdx != null ? getString(row.getCell(tranRefNoIdx)) : null;
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx)) : null;
                 String branch = branchIdx != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency = currencyIdx != null ? getString(row.getCell(currencyIdx)) : null;
@@ -285,7 +286,8 @@ public class OnboardExceptionsService {
                         cardNo,                                             // 9  card_number
                         reconDate,                                          // 10 tran_date
                         extraDetails,                                       // 11 tran_particular2
-                        tranId,                                             // 12 tran_id
+                        tranId,
+                        tranRefNo,                                             // 12 tran_id
                         paymentTrackingId,                                  // 13 payment_tracking_id
                         branch,                                             // 14 branch
                         currency,                                           // 15 transaction_currency
@@ -382,6 +384,7 @@ public class OnboardExceptionsService {
                     tran_date,
                     tran_particular2,
                     tran_id,
+                    trn_ref_no
                     payment_tracking_id,
                     branch,
                     transaction_currency,
@@ -394,7 +397,7 @@ public class OnboardExceptionsService {
                     unique_ref
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 
@@ -557,12 +560,6 @@ public class OnboardExceptionsService {
             default -> BigDecimal.ZERO;
         };
     }
-
-
-
-
-
-
 
 
 }

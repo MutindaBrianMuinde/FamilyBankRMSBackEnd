@@ -102,6 +102,7 @@ public class SchedulerConfigService {
         existing.setFrequency(updatedConfig.getFrequency());
         existing.setEnabled(updatedConfig.isEnabled());
         existing.setCustomRegex(updatedConfig.getCustomRegex());
+        existing.setSourceLocation(updatedConfig.getSourceLocation());
 
         existing.setUpdatedBy(userService.getFullNameOrEmail());
 
