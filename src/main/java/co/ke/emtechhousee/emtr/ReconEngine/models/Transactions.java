@@ -53,6 +53,7 @@ public class Transactions {
     private String accountNumber;
     @Column(length = 500)
     private String tranId;
+    private String trnRefNo;
     private String branch;
     @Temporal(TemporalType.DATE)
     private Date tranDate;
