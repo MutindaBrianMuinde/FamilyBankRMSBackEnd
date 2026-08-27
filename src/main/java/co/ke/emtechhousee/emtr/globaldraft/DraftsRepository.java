@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface DraftsRepository extends JpaRepository<DraftTable, Long> {
@@ -22,5 +23,9 @@ public interface DraftsRepository extends JpaRepository<DraftTable, Long> {
 
     Page<DraftTable> findByEntityId(@NonNull Long entityId, Pageable pageable);
 
+    List<DraftTable> findAllByEntityIdInAndUpdateRecordsType(
+            List<Long> entityIds,
+            UpdateRecordsType updateRecordsType
+    );
     void deleteByEntityId(Long entityId);
 }

@@ -400,6 +400,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
         dto.setPostVarianceCheck(moduleType.getPostVarianceCheck());
         dto.setCreditAmortizationEnabled(moduleType.getCreditAmortizationEnabled());
+        dto.setAmortizeCredits(moduleType.getAmortizeCredits());
 
         if (moduleType.getSessions() != null) {
             dto.setSessions(
@@ -427,6 +428,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                         item.setStatementAccountNumber(gl.getStatementAccountNumber());
                         item.setStatus(gl.getStatus());
                         item.setTolerance(gl.getTolerance());
+                        item.setAllowFileMiss(gl.getAllowFileMiss());
                         item.setApprovalStatus(gl.getApprovalStatus() != null ? gl.getApprovalStatus().name() : null);
                         if (gl.getCurrencies() != null) {
                             item.setCurrencyNames(gl.getCurrencies().stream()

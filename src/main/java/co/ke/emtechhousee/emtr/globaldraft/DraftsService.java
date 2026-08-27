@@ -24,11 +24,9 @@ import co.ke.emtechhousee.emtr.Auth.policies.records.requests.PolicyModulePermis
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.ModuleRes;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PermissionsResponseDTO;
 import co.ke.emtechhousee.emtr.Auth.policies.records.responses.PoliciesResponseDTO;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PoliciesRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyModuleRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyPermissionRepository;
-import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
+import co.ke.emtechhousee.emtr.Auth.policies.repositories.*;
 import co.ke.emtechhousee.emtr.MailComponent.MailService;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationService;
 import co.ke.emtechhousee.emtr.notificationengine.enums.ActionTypes;
@@ -77,6 +75,7 @@ public class DraftsService {
     private final SimpMessagingTemplate messagingTemplate;
 private final RoleDetailsQueryService roleDetailsQueryService;
     private final PolicyRoleRepository policyRoleRepository;
+    private final PermissionsRepository permissionsRepository;
 
     @Value("${application_link}")
     private String applicationLink;
@@ -111,6 +110,44 @@ private final RoleDetailsQueryService roleDetailsQueryService;
 
         return draftsRepository.save(draft);
     }
+    @Transactional
+    public List<DraftTable> createDraft(List<DraftRequest> draftRequests) {
+
+        List<DraftTable> drafts = draftRequests.stream()
+                .map(request -> {
+
+                    String serializedData;
+
+                    try {
+                        serializedData = objectMapper.writeValueAsString(request.entity());
+                    } catch (JsonProcessingException e) {
+                        throw new RuntimeException(
+                                "Failed to serialize draft entity for entityId=" + request.entityId(),
+                                e
+                        );
+                    }
+
+                    DraftTable draft = draftsRepository
+                            .findByEntityId(request.entityId())
+                            .map(existing -> {
+                                existing.setUpdatedData(serializedData);
+                                existing.setUpdateRecordsType(request.updateRecordsType());
+                                return existing;
+                            })
+                            .orElseGet(() -> DraftTable.builder()
+                                    .entityId(request.entityId())
+                                    .updateRecordsType(request.updateRecordsType())
+                                    .updatedData(serializedData)
+                                    .build());
+
+                    draft.setMaker(getCurrentUser());
+
+                    return draft;
+                })
+                .toList();
+
+        return draftsRepository.saveAll(drafts);
+    }
 
     public <T> T getDraft(Long entityId, Class<T> clazz) {
         DraftTable draftTable = draftsRepository.findByEntityId(entityId)
@@ -133,6 +170,17 @@ private final RoleDetailsQueryService roleDetailsQueryService;
     public Object getDraftById(Long id) {
         var draft = draftsRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Draft not found for id=" + id));
         return deserialize(draft.getUpdatedData(), draft.getUpdateRecordsType());
+    }
+    public List<Object> getDraftById(List<Long> ids) {
+
+        var drafts = draftsRepository.findAllById(ids);
+
+        return drafts.stream()
+                .map(draft -> deserialize(
+                        draft.getUpdatedData(),
+                        draft.getUpdateRecordsType()
+                ))
+                .toList();
     }
 
     public void approveRecordsUpdated(ApprovalConfigRequest request,
@@ -436,7 +484,9 @@ private final RoleDetailsQueryService roleDetailsQueryService;
                     .map(permissionId -> {
                         PolicyPermission pp = new PolicyPermission();
                         pp.setPoliciesConfig(policy);
-                        Permissions permission = new Permissions();
+//                        Permissions permission = new Permissions();
+                        Permissions permission = permissionsRepository.getReferenceById(permissionId);
+
                         permission.setId(permissionId);
                         pp.setPermission(permission);
                         return pp;
@@ -565,6 +615,7 @@ private final RoleDetailsQueryService roleDetailsQueryService;
             case USER -> User.class;
             case ROLE -> RoleConfig.class;
             case POLICY -> PolicyModulePermissions.class;
+            case TRANSACTIONS -> Transactions.class;
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
     }
@@ -617,6 +668,9 @@ private final RoleDetailsQueryService roleDetailsQueryService;
                 roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
         );
         log.debug("sent to topic role-updates/{}", roleId);
+////        kindly remove this log for overhead
+//        log.debug("payload {}",roleDetailsQueryService.getRoleDetailsByRoleId(roleId)
+//        );
     }
 
     public void pushToWebsocketPolicy(Long policyId) {

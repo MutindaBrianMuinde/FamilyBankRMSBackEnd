@@ -15,6 +15,17 @@ import java.util.Optional;
 
 public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
     Optional<ModuleType> findByModuleName(String moduleName);
+    
+    /**
+     * Find the first module with a specific ReconType.
+     * Used to get the FLOAT module regardless of its name.
+     */
+    Optional<ModuleType> findFirstByReconType(ReconType reconType);
+    
+    /**
+     * Find all modules with a specific ReconType.
+     */
+    List<ModuleType> findAllByReconType(ReconType reconType);
 
     @Query("SELECT s FROM ModuleType s WHERE " +
             "LOWER(s.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +

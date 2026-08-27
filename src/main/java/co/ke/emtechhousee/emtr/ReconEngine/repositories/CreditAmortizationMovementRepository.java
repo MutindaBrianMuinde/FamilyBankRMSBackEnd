@@ -18,6 +18,13 @@ public interface CreditAmortizationMovementRepository extends JpaRepository<Cred
     List<CreditAmortizationMovement> findByGlMaintenanceAndDebitRefInAndMovementDateBetweenAndSessionId(
             GlMaintenance glMaintenance, List<String> debitRefs, Date startDate, Date endDate, Long sessionId);
 
+    // Used by rollback: everything a given day's recon run applied against a debit, so it
+    // can be undone — restore the debit's balance and unmatch the credit that applied it.
+    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDate(GlMaintenance glMaintenance, Date movementDate);
+
+    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDateAndSessionId(
+            GlMaintenance glMaintenance, Date movementDate, Long sessionId);
+
     // "As of the start of beforeDate" — only applications strictly before that date count,
     // so a debit's balance for a report dated D reflects what it carried INTO D, not what
     // D's own recon run then amortized off it.

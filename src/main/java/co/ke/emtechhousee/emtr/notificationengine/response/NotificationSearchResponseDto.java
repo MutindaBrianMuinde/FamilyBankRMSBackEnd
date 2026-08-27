@@ -11,7 +11,9 @@ public record NotificationSearchResponseDto(
         String message,
         String navigation,
         String outcome,
-        String entityId
+        String entityId,
+        String entityName,
+        String initiatedBy
 ) {
     public static NotificationSearchResponseDto fromEntityToDTO(NotificationEntity entity) {
         return new NotificationSearchResponseDto(
@@ -23,7 +25,9 @@ public record NotificationSearchResponseDto(
                 entity.getNotificationType().buildUiMessage(entity),
                 entity.getNavigation(),
                 entity.getOutcome(),
-                entity.getEntityId()
+                entity.getEntityId(),
+                entity.getEntityName(),
+                entity.getInitiatedBy()
         );
     }
 }

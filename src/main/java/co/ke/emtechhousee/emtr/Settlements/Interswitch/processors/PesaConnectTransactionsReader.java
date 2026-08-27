@@ -23,8 +23,15 @@ public class PesaConnectTransactionsReader {
             "459253", "423932", "423933", "53020044"
     );
 
-    // Anchor: a valid transaction line MUST end with a 12-digit reference number.
-    private static final Pattern REFNUM_PATTERN  = Pattern.compile("(\\d{12})\\s*$");
+    // Anchor: a valid transaction line MUST end with a 12-character reference number.
+    // Was digits-only (\d{12}); widened to alphanumeric to also catch refs like
+    // "6224H686HTI8" that were previously skipped at Step 1.
+    private static final Pattern REFNUM_PATTERN  = Pattern.compile("([A-Za-z0-9]{12})\\s*$");
+
+    // A purely numeric refnum keeps the normal BIN-based classification below.
+    // Anything containing a letter is the new alphanumeric-ref category and is
+    // always forced to Debit / L50210049, regardless of BIN or POS/CWD.
+    private static final Pattern NUMERIC_REFNUM  = Pattern.compile("\\d{12}");
 
     // Masked PAN: 6 digits, 4 asterisks, 4 digits  e.g. 418087****5609
     private static final Pattern PAN_PATTERN     = Pattern.compile("(\\d{6}\\*{4}\\d{4})");
@@ -48,6 +55,9 @@ public class PesaConnectTransactionsReader {
     private static final String GL_POS             = "A20020040";
     private static final String GL_DEFAULT         = "L50210049";
 
+    private static final String PART_TRAN_DEBIT  = "D";
+    private static final String PART_TRAN_CREDIT = "C";
+
 
     public List<Settlements> readTransactionFile(File pesaConnectFile, Date settlementDate) {
         List<Settlements> settlements = new ArrayList<>();
@@ -61,11 +71,12 @@ public class PesaConnectTransactionsReader {
                     String line = rawLine.trim();
                     if (line.isEmpty()) continue;
 
-                    // ── Step 1: anchor on REFNUM at end of line
+                    // ── Step 1: anchor on REFNUM at end of line (now alphanumeric-aware)
                     Matcher refMatcher = REFNUM_PATTERN.matcher(line);
                     if (!refMatcher.find()) continue;
                     String refNum    = refMatcher.group(1);
                     int    refStart  = refMatcher.start();
+                    boolean isAlphaRef = !NUMERIC_REFNUM.matcher(refNum).matches();
 
                     // ── Step 2: masked PAN must be present
                     Matcher panMatcher = PAN_PATTERN.matcher(line);
@@ -106,18 +117,45 @@ public class PesaConnectTransactionsReader {
                     // ── Step 7: terminal is everything before the PAN
                     String terminal = panStart > 0 ? line.substring(0, panStart).trim() : "";
 
-                    // ── Build settlement object                 
+                    // ── Build settlement object
 
                     String transactionType = resolveTransactionType(trnType);
-                    String partTranType    = resolvePartTranType(bin);
+
+                    
+                    String partTranType;
+                    String glAccount;
+
+                    if (isAlphaRef) {
+                        // Alphanumeric-refnum lines remain Debit against the default GL.
+                        partTranType = PART_TRAN_DEBIT;
+                        glAccount = GL_DEFAULT;
+
+                    } else {
+                        partTranType = resolvePartTranType(bin);
+
+                        // FBL BIN + Cash Withdrawal:
+                        // Debit the POS GL.
+                        if (TX_TYPE_CASH_WITHDRAWAL.equals(transactionType)
+                                && FBL_BINS.contains(bin)) {
+
+                            partTranType = PART_TRAN_DEBIT;
+                            glAccount = GL_POS;
+
+                        } else {
+                            glAccount = PART_TRAN_CREDIT.equals(partTranType)
+                                    ? GL_DEFAULT
+                                    : (transactionType.equals(TX_TYPE_POS)
+                                        ? GL_POS
+                                        : GL_DEFAULT);
+                        }
+                    }
+
                     String transParticular = dateTimeStr + " " + pan + " " + refNum
                             + " Amount " + amountStr + " TID " + terminal;
+                    if (GL_POS.equals(glAccount)) {
+                        transParticular = "DOMESTIC " + transParticular;
+                    }
                     BigDecimal settlementAmount = new BigDecimal(amountStr.replace(",", ""));
-
-                    String glAccount = "C".equals(partTranType)
-                            ? GL_DEFAULT
-                            : (transactionType.equals(TX_TYPE_POS) ? GL_POS : GL_DEFAULT);
-
 
                     settlements.add(Settlements.builder()
                             .transactionType(transactionType)
@@ -133,7 +171,7 @@ public class PesaConnectTransactionsReader {
                             .currency("KES")
                             .partTranType(partTranType)
                             .transParticular(transParticular)
-                            .build()); 
+                            .build());
                 }
             }
 
@@ -163,7 +201,7 @@ public class PesaConnectTransactionsReader {
     }
 
     private String resolvePartTranType(String bin) {
-        return FBL_BINS.contains(bin) ? "D" : "C";
+        return FBL_BINS.contains(bin) ? PART_TRAN_DEBIT : PART_TRAN_CREDIT;
     }
 
     private String extractBin(String pan) {
