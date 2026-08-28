@@ -1163,7 +1163,7 @@ public class NostroFileReader {
         if (field30T != null && field30T.getDate() != null) {
             try {
                 Date tradeDate = inputFormat.parse(field30T.getDate().trim());
-                if (!tradeDate.equals(reconDate)) {
+                if (!dateFormat.format(tradeDate).equals(reconDateString)) {
                     fileIsForTheGivenReconDate = false;
                     // Add to filesToMove for relocation
                     String key = dateFormat.format(tradeDate) + "~" + filename + "~" + glId;
@@ -1387,7 +1387,7 @@ public class NostroFileReader {
             if (field30T != null && field30T.getDate() != null) {
                 try {
                     Date tradeDate = inputFormat.parse(field30T.getDate().trim());
-                    if (!tradeDate.equals(reconDate)) {
+                    if (!dateFormat.format(tradeDate).equals(reconDateString)) {
                         fileIsForTheGivenReconDate = false;
                         String key = dateFormat.format(tradeDate) + "~" + filename + "~" + glId;
                         filesToMove.put(key, sourcePath);
