@@ -420,13 +420,9 @@ public class NostroFileReader {
                             ));
 
                             if (Objects.equals(sm.getType(), "300")) {
-                                result = mt300Processor(
-                                        message, file.getName(), fileTransactionsByGl, glId, sourceType
-                                );
+                                    result = mt300Processor(message, file.getName(), fileTransactionsByGl, glId, sourceType, reconDate, file.toPath(), filesToMove);
                             } else if (Objects.equals(sm.getType(), "320")) {
-                                result = mt320Processor(
-                                        message, file.getName(), fileTransactionsByGl, glId, sourceType
-                                );
+                                    result = mt320Processor(message, file.getName(), fileTransactionsByGl, glId, sourceType, reconDate, file.toPath(), filesToMove);
                             }
                         }
 
@@ -1120,14 +1116,19 @@ public class NostroFileReader {
     }
 
     public NostroStmtFileReaderResult mt300Processor(
-        MtSwiftMessage message,
-        String filename,
-        Map<Long, List<TransactionRecord>> fileTransactionsByGl,
-        Long glId,
-        SourceType sourceType
+            MtSwiftMessage message,
+            String filename,
+            Map<Long, List<TransactionRecord>> fileTransactionsByGl,
+            Long glId,
+            SourceType sourceType,
+            String reconDateString,
+            Path sourcePath,
+            Map<String, Path> filesToMove
     ) throws ParseException {
 
         MT300 mt = MT300.parse(message);
+        SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
         // ---------------------------------------------------------
         // Determine SOURCE / DESTINATION via 87A
@@ -1151,9 +1152,37 @@ public class NostroFileReader {
             return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
         }
 
-        SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
+    // ---------------------------------------------------------
+        // Date validation & file moving (based on 30T)
+        // ---------------------------------------------------------
+        Date reconDate = dateFormat.parse(reconDateString);
+        boolean fileIsForTheGivenReconDate = true;
+
+        Field30T field30T = mt.getField30T();
+        if (field30T != null && field30T.getDate() != null) {
+            try {
+                Date tradeDate = inputFormat.parse(field30T.getDate().trim());
+                if (!dateFormat.format(tradeDate).equals(reconDateString)) {
+                    fileIsForTheGivenReconDate = false;
+                    // Add to filesToMove for relocation
+                    String key = dateFormat.format(tradeDate) + "~" + filename + "~" + glId;
+                    filesToMove.put(key, sourcePath);
+                    log.info("MT300 file {} has trade date {}, not recon date {}. Will move and skip.",
+                            filename, dateFormat.format(tradeDate), reconDateString);
+                }
+            } catch (ParseException e) {
+                log.warn("Failed to parse 30T date in MT300 file {}: {}", filename, e.getMessage());
+            }
+        } else {
+            log.warn("MT300 file {} has no 30T field; cannot validate trade date. Will process anyway.", filename);
+        }
+
+        if (!fileIsForTheGivenReconDate) {
+            return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+
+       
         TransactionRecord transaction = new TransactionRecord();
 
         // ---------------------------------------------------------
@@ -1191,7 +1220,7 @@ public class NostroFileReader {
         if (mt.getField82A() != null) {
             String bic = mt.getField82A().getComponent3();
             if (bic != null) {
-                transaction.setTranParticular(bic.trim());
+                transaction.setTranParticular(normalizeBic(bic));
             } else {
                 log.warn("Field 82A (Party A BIC) has null component3 in MT300 file: {}", filename);
             }
@@ -1202,7 +1231,7 @@ public class NostroFileReader {
         if (mt.getField87A() != null) {
             String bic = mt.getField87A().getComponent3();
             if (bic != null) {
-                transaction.setTranParticular2(bic.trim());
+                transaction.setTranParticular2(normalizeBic(bic));
             } else {
                 log.warn("Field 87A (Party B BIC) has null component3 in MT300 file: {}", filename);
             }
@@ -1260,7 +1289,6 @@ public class NostroFileReader {
         // ---------------------------------------------------------
         // Transaction Date & Value Date
         // ---------------------------------------------------------
-        Field30T field30T = mt.getField30T();
         if (field30T != null && field30T.getDate() != null) {
             try {
                 Date tranDate = inputFormat.parse(field30T.getDate().trim());
@@ -1292,272 +1320,299 @@ public class NostroFileReader {
         for (Field57A f57 : fields57A) {
             if (f57 == null) continue;
             String bic = f57.getComponent3();
-            if (bic == null || bic.isBlank()) continue;
-            bic = bic.trim();
-            if (idx == 0) {
-                transaction.setTranRemarks(bic);
-            } else if (idx == 1) {
-                transaction.setTranEventCode(bic);
-                break;
+            if (bic != null && !bic.isBlank()) {
+                bic = normalizeBic(bic);
+                if (idx == 0) {
+                    transaction.setTranRemarks(bic);
+                } else if (idx == 1) {
+                    transaction.setTranEventCode(bic);
+                    break;
+                }
+                idx++;
             }
-            idx++;
         }
 
         // ---------------------------------------------------------
         // Add transaction
         // ---------------------------------------------------------
-        fileTransactionsByGl
-                .computeIfAbsent(glId, k -> new ArrayList<>())
-                .add(transaction);
+        fileTransactionsByGl.computeIfAbsent(glId, k -> new ArrayList<>()).add(transaction);
 
         return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
     }
 
     public NostroStmtFileReaderResult mt320Processor(
-        MtSwiftMessage message,
-        String filename,
-        Map<Long, List<TransactionRecord>> fileTransactionsByGl,
-        Long glId,
-        SourceType sourceType
+            MtSwiftMessage message,
+            String filename,
+            Map<Long, List<TransactionRecord>> fileTransactionsByGl,
+            Long glId,
+            SourceType sourceType,
+            String reconDateString,
+            Path sourcePath,
+            Map<String, Path> filesToMove
     ) throws ParseException {
 
-        MT320 mt = MT320.parse(message);
+            MT320 mt = MT320.parse(message);
+            SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
+            SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
-        // ---------------------------------------------------------
-        // Determine SOURCE / DESTINATION via 87A
-        // ---------------------------------------------------------
-        String field87A = null;
-        if (mt.getField87A() != null) {
-            String comp3 = mt.getField87A().getComponent3();
-            if (comp3 != null) {
-                field87A = comp3.trim();
+            // ---------------------------------------------------------
+            // Determine SOURCE / DESTINATION via 87A
+            // ---------------------------------------------------------
+            String field87A = null;
+            if (mt.getField87A() != null) {
+                String comp3 = mt.getField87A().getComponent3();
+                if (comp3 != null) {
+                    field87A = comp3.trim();
+                }
             }
-        }
 
-        boolean isOurConfirmation = field87A != null
-                && field87A.toUpperCase().contains("FABLKENA");
+            boolean isOurConfirmation = field87A != null
+                    && field87A.toUpperCase().contains("FABLKENA");
 
-        boolean sourceMatches =
-                (Objects.equals(sourceType, SourceType.SOURCE) && isOurConfirmation)
-                || (Objects.equals(sourceType, SourceType.DESTINATION) && !isOurConfirmation);
+            boolean sourceMatches =
+                    (Objects.equals(sourceType, SourceType.SOURCE) && isOurConfirmation)
+                    || (Objects.equals(sourceType, SourceType.DESTINATION) && !isOurConfirmation);
 
-        if (!sourceMatches) {
-            return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
-        }
-
-        SimpleDateFormat inputFormat = new SimpleDateFormat("yyyyMMdd");
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-
-        TransactionRecord transaction = new TransactionRecord();
-
-        // ---------------------------------------------------------
-        // TranType: SOURCE -> D, DESTINATION -> C
-        // ---------------------------------------------------------
-        transaction.setTranType(isOurConfirmation ? "D" : "C");
-
-        // ---------------------------------------------------------
-        // Basic File / Message Information
-        // ---------------------------------------------------------
-        transaction.setColumnF(filename);
-        transaction.setColumnG(mt.getMessageType());
-
-        if (mt.getField20() != null && mt.getField20().getValue() != null) {
-            transaction.setColumnH(mt.getField20().getValue().trim());
-        } else {
-            log.warn("Field 20 (File Ref) missing in MT320 file: {}", filename);
-            transaction.setColumnH("N/A");
-        }
-
-        transaction.setColumnI(mt.getSender());
-        transaction.setColumnJ(mt.getReceiver());
-
-        if (mt.getField22A() != null && mt.getField22A().getValue() != null) {
-            transaction.setColumnW(mt.getField22A().getValue().trim());
-        } else {
-            log.warn("Field 22A (Operation) missing in MT320 file: {}", filename);
-        }
-
-        // ---------------------------------------------------------
-        // Currencies & Amounts
-        // ---------------------------------------------------------
-        Field32B field32B = mt.getField32B();
-        if (field32B != null) {
-            if (field32B.getCurrency() != null) {
-                transaction.setTransactionCurrency(field32B.getCurrency().trim());
+            if (!sourceMatches) {
+                return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
             }
-            transaction.setTranAmount(parseNumericString(field32B.getAmount()));
-        } else {
-            log.warn("Field 32B (Principal Amount/Currency) missing in MT320 file: {}", filename);
-        }
 
-        // Interest Amount / Currency - Field 34E
-        Field34E field34E = mt.getField34E();
-        if (field34E != null) {
-            if (field34E.getCurrency() != null) {
-                transaction.setAccountCurrency(field34E.getCurrency().trim());
-            }
-            transaction.setFeeAmount(parseNumericString(field34E.getAmount()));
-        } else {
-            log.warn("Field 34E (Interest Amount/Currency) missing in MT320 file: {}", filename);
-        }
+            // ---------------------------------------------------------
+            // Date validation & file moving (based on 30T)
+            // ---------------------------------------------------------
+            Date reconDate = dateFormat.parse(reconDateString);
+            boolean fileIsForTheGivenReconDate = true;
 
-        // ---------------------------------------------------------
-        // Interest Rate - Field 37G
-        // ---------------------------------------------------------
-        if (mt.getField37G() != null) {
-            transaction.setRate(parseNumericString(mt.getField37G().getRate()));
-        } else {
-            log.warn("Field 37G (Interest Rate) missing in MT320 file: {}", filename);
-        }
-
-        // ---------------------------------------------------------
-        // Reference Number / RRN
-        // ---------------------------------------------------------
-        String refNum;
-        Field22C field22C = mt.getField22C();
-        if (field22C != null && field22C.getValue() != null && !field22C.getValue().isBlank()) {
-            refNum = field22C.getValue().trim();
-        } else {
-            refNum = (mt.getField20() != null && mt.getField20().getValue() != null)
-                    ? mt.getField20().getValue().trim()
-                    : "N/A";
-        }
-        transaction.setRefNum(refNum);
-        transaction.setRrn(refNum);
-
-        // ---------------------------------------------------------
-        // Dates
-        // ---------------------------------------------------------
-        // 30T – Transaction Date
-        Field30T field30T = mt.getField30T();
-        if (field30T != null && field30T.getDate() != null) {
-            try {
-                Date tranDate = inputFormat.parse(field30T.getDate().trim());
-                transaction.setTranDate(dateFormat.format(tranDate));
-            } catch (ParseException e) {
-                log.warn("Failed to parse Field 30T date in MT320 file: {}", filename, e);
-            }
-        } else {
-            log.warn("Field 30T (Transaction Date) missing in MT320 file: {}", filename);
-        }
-
-        // 30V – Value Date
-        Field30V field30V = mt.getField30V();
-        if (field30V != null && field30V.getDate() != null) {
-            try {
-                Date valueDate = inputFormat.parse(field30V.getDate().trim());
-                transaction.setValueDate(dateFormat.format(valueDate));
-            } catch (ParseException e) {
-                log.warn("Failed to parse Field 30V date in MT320 file: {}", filename, e);
-            }
-        } else {
-            log.warn("Field 30V (Value Date) missing in MT320 file: {}", filename);
-        }
-
-        // 30P – Maturity Date
-        Field30P field30P = mt.getField30P();
-        if (field30P != null && field30P.getDate() != null) {
-            try {
-                Date maturityDate = inputFormat.parse(field30P.getDate().trim());
-                transaction.setColumnX(dateFormat.format(maturityDate));
-            } catch (ParseException e) {
-                log.warn("Failed to parse Field 30P date in MT320 file: {}", filename, e);
-            }
-        } else {
-            log.warn("Field 30P (Maturity Date) missing in MT320 file: {}", filename);
-        }
-
-        // 30X – Next Interest Due Date
-        Field30X field30X = mt.getField30X();
-        if (field30X != null && field30X.getDate() != null) {
-            try {
-                Date nextInterestDueDate = inputFormat.parse(field30X.getDate().trim());
-                transaction.setColumnY(dateFormat.format(nextInterestDueDate));
-            } catch (ParseException e) {
-                log.warn("Failed to parse Field 30X date in MT320 file: {}", filename, e);
-            }
-        } else {
-            log.warn("Field 30X (Next Interest Due Date) missing in MT320 file: {}", filename);
-        }
-
-        // ---------------------------------------------------------
-        // Party A / Party B BICs
-        // ---------------------------------------------------------
-        if (mt.getField82A() != null) {
-            String bic = mt.getField82A().getComponent3();
-            if (bic != null) {
-                transaction.setTranParticular(bic.trim());
+            Field30T field30T = mt.getField30T();
+            if (field30T != null && field30T.getDate() != null) {
+                try {
+                    Date tradeDate = inputFormat.parse(field30T.getDate().trim());
+                    if (!dateFormat.format(tradeDate).equals(reconDateString)) {
+                        fileIsForTheGivenReconDate = false;
+                        String key = dateFormat.format(tradeDate) + "~" + filename + "~" + glId;
+                        filesToMove.put(key, sourcePath);
+                        log.info("MT320 file {} has trade date {}, not recon date {}. Will move and skip.",
+                                filename, dateFormat.format(tradeDate), reconDateString);
+                    }
+                } catch (ParseException e) {
+                    log.warn("Failed to parse 30T date in MT320 file {}: {}", filename, e.getMessage());
+                }
             } else {
-                log.warn("Field 82A (Party A BIC) has null component3 in MT320 file: {}", filename);
+                log.warn("MT320 file {} has no 30T field; cannot validate trade date. Will process anyway.", filename);
             }
-        } else {
-            log.warn("Field 82A (Party A BIC) missing in MT320 file: {}", filename);
-        }
 
-        if (mt.getField87A() != null) {
-            String bic = mt.getField87A().getComponent3();
-            if (bic != null) {
-                transaction.setTranParticular2(bic.trim());
+            if (!fileIsForTheGivenReconDate) {
+                return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
+            }       
+
+            TransactionRecord transaction = new TransactionRecord();
+
+            // ---------------------------------------------------------
+            // TranType: SOURCE -> D, DESTINATION -> C
+            // ---------------------------------------------------------
+            transaction.setTranType(isOurConfirmation ? "D" : "C");
+
+            // ---------------------------------------------------------
+            // Basic File / Message Information
+            // ---------------------------------------------------------
+            transaction.setColumnF(filename);
+            transaction.setColumnG(mt.getMessageType());
+
+            if (mt.getField20() != null && mt.getField20().getValue() != null) {
+                transaction.setColumnH(mt.getField20().getValue().trim());
             } else {
-                log.warn("Field 87A (Party B BIC) has null component3 in MT320 file: {}", filename);
+                log.warn("Field 20 (File Ref) missing in MT320 file: {}", filename);
+                transaction.setColumnH("N/A");
             }
-        } else {
-            log.warn("Field 87A (Party B BIC) missing in MT320 file: {}", filename);
-        }
 
-        // ---------------------------------------------------------
-        // Receiving Agent BICs - Field 57A
-        // ---------------------------------------------------------
-        List<Field57A> fields57A = mt.getField57A();
-        int idx = 0;
-        for (Field57A f57 : fields57A) {
-            if (f57 == null) continue;
-            String bic = f57.getComponent3();
-            if (bic == null || bic.isBlank()) continue;
-            bic = bic.trim();
-            if (idx == 0) {
-                transaction.setTranRemarks(bic);
-            } else if (idx == 1) {
-                transaction.setTranEventCode(bic);
-                break;
+            transaction.setColumnI(mt.getSender());
+            transaction.setColumnJ(mt.getReceiver());
+
+            if (mt.getField22A() != null && mt.getField22A().getValue() != null) {
+                transaction.setColumnW(mt.getField22A().getValue().trim());
+            } else {
+                log.warn("Field 22A (Operation) missing in MT320 file: {}", filename);
             }
-            idx++;
-        }
 
-        // ---------------------------------------------------------
-        // Day Count Fraction - Field 14D
-        // ---------------------------------------------------------
-        if (mt.getField14D() != null && mt.getField14D().getDayCountFraction() != null) {
-            transaction.setColumnZ(mt.getField14D().getDayCountFraction().trim());
-        } else {
-            log.warn("Field 14D (Day Count Fraction) missing or has null value in MT320 file: {}", filename);
-        }
+            // ---------------------------------------------------------
+            // Currencies & Amounts
+            // ---------------------------------------------------------
+            Field32B field32B = mt.getField32B();
+            if (field32B != null) {
+                if (field32B.getCurrency() != null) {
+                    transaction.setTransactionCurrency(field32B.getCurrency().trim());
+                }
+                transaction.setTranAmount(parseNumericString(field32B.getAmount()));
+            } else {
+                log.warn("Field 32B (Principal Amount/Currency) missing in MT320 file: {}", filename);
+            }
 
-        // ---------------------------------------------------------
-        // Beneficiary Institution BIC - Field 58A
-        // ---------------------------------------------------------
-        mt.getField58A()
+            // Interest Amount / Currency - Field 34E
+            Field34E field34E = mt.getField34E();
+            if (field34E != null) {
+                if (field34E.getCurrency() != null) {
+                    transaction.setAccountCurrency(field34E.getCurrency().trim());
+                }
+                transaction.setFeeAmount(parseNumericString(field34E.getAmount()));
+            } else {
+                log.warn("Field 34E (Interest Amount/Currency) missing in MT320 file: {}", filename);
+            }
+
+            // ---------------------------------------------------------
+            // Interest Rate - Field 37G
+            // ---------------------------------------------------------
+            if (mt.getField37G() != null) {
+                transaction.setRate(parseNumericString(mt.getField37G().getRate()));
+            } else {
+                log.warn("Field 37G (Interest Rate) missing in MT320 file: {}", filename);
+            }
+
+            // ---------------------------------------------------------
+            // Reference Number / RRN
+            // ---------------------------------------------------------
+            String refNum;
+            Field22C field22C = mt.getField22C();
+            if (field22C != null && field22C.getValue() != null && !field22C.getValue().isBlank()) {
+                refNum = field22C.getValue().trim();
+            } else {
+                refNum = (mt.getField20() != null && mt.getField20().getValue() != null)
+                        ? mt.getField20().getValue().trim()
+                        : "N/A";
+            }
+            transaction.setRefNum(refNum);
+            transaction.setRrn(refNum);
+
+            // ---------------------------------------------------------
+            // Dates
+            // ---------------------------------------------------------
+            // 30T – Transaction Date
+            if (field30T != null && field30T.getDate() != null) {
+                try {
+                    Date tranDate = inputFormat.parse(field30T.getDate().trim());
+                    transaction.setTranDate(dateFormat.format(tranDate));
+                } catch (ParseException e) {
+                    log.warn("Failed to parse Field 30T date in MT320 file: {}", filename, e);
+                }
+            } else {
+                log.warn("Field 30T (Transaction Date) missing in MT320 file: {}", filename);
+            }
+
+            // 30V – Value Date
+            Field30V field30V = mt.getField30V();
+            if (field30V != null && field30V.getDate() != null) {
+                try {
+                    Date valueDate = inputFormat.parse(field30V.getDate().trim());
+                    transaction.setValueDate(dateFormat.format(valueDate));
+                } catch (ParseException e) {
+                    log.warn("Failed to parse Field 30V date in MT320 file: {}", filename, e);
+                }
+            } else {
+                log.warn("Field 30V (Value Date) missing in MT320 file: {}", filename);
+            }
+
+            // 30P – Maturity Date
+            Field30P field30P = mt.getField30P();
+            if (field30P != null && field30P.getDate() != null) {
+                try {
+                    Date maturityDate = inputFormat.parse(field30P.getDate().trim());
+                    transaction.setColumnX(dateFormat.format(maturityDate));
+                } catch (ParseException e) {
+                    log.warn("Failed to parse Field 30P date in MT320 file: {}", filename, e);
+                }
+            } else {
+                log.warn("Field 30P (Maturity Date) missing in MT320 file: {}", filename);
+            }
+
+            // 30X – Next Interest Due Date
+            Field30X field30X = mt.getField30X();
+            if (field30X != null && field30X.getDate() != null) {
+                try {
+                    Date nextInterestDueDate = inputFormat.parse(field30X.getDate().trim());
+                    transaction.setColumnY(dateFormat.format(nextInterestDueDate));
+                } catch (ParseException e) {
+                    log.warn("Failed to parse Field 30X date in MT320 file: {}", filename, e);
+                }
+            } else {
+                log.warn("Field 30X (Next Interest Due Date) missing in MT320 file: {}", filename);
+            }
+
+            // ---------------------------------------------------------
+            // Party A / Party B BICs
+            // ---------------------------------------------------------
+            if (mt.getField82A() != null) {
+                String bic = mt.getField82A().getComponent3();
+                if (bic != null) {
+                    transaction.setTranParticular(normalizeBic(bic));
+                } else {
+                    log.warn("Field 82A (Party A BIC) has null component3 in MT320 file: {}", filename);
+                }
+            } else {
+                log.warn("Field 82A (Party A BIC) missing in MT320 file: {}", filename);
+            }
+
+            if (mt.getField87A() != null) {
+                String bic = mt.getField87A().getComponent3();
+                if (bic != null) {
+                    transaction.setTranParticular2(normalizeBic(bic));
+                } else {
+                    log.warn("Field 87A (Party B BIC) has null component3 in MT320 file: {}", filename);
+                }
+            } else {
+                log.warn("Field 87A (Party B BIC) missing in MT320 file: {}", filename);
+            }
+
+            // ---------------------------------------------------------
+            // Receiving Agent BICs - Field 57A
+            // ---------------------------------------------------------
+            List<Field57A> fields57A = mt.getField57A();
+            int idx = 0;
+            for (Field57A f57 : fields57A) {
+                if (f57 == null) continue;
+                String bic = f57.getComponent3();
+                if (bic != null && !bic.isBlank()) {
+                    bic = normalizeBic(bic);
+                    if (idx == 0) {
+                        transaction.setTranRemarks(bic);
+                    } else if (idx == 1) {
+                        transaction.setTranEventCode(bic);
+                        break;
+                    }
+                    idx++;
+                }
+            }
+
+            // ---------------------------------------------------------
+            // Day Count Fraction - Field 14D
+            // ---------------------------------------------------------
+            if (mt.getField14D() != null && mt.getField14D().getDayCountFraction() != null) {
+                transaction.setColumnZ(mt.getField14D().getDayCountFraction().trim());
+            } else {
+                log.warn("Field 14D (Day Count Fraction) missing or has null value in MT320 file: {}", filename);
+            }
+
+            // ---------------------------------------------------------
+            // Beneficiary Institution BIC - Field 58A
+            // ---------------------------------------------------------
+            mt.getField58A()
                 .stream()
                 .findFirst()
                 .ifPresent(field58A -> {
                     if (field58A != null) {
                         String bic = field58A.getComponent3();
                         if (bic != null && !bic.isBlank()) {
-                            transaction.setConsumerId(bic.trim());
-                        } else {
-                            log.warn("Field 58A (Beneficiary BIC) has null/blank component3 in MT320 file: {}", filename);
-                        }
+                            transaction.setConsumerId(normalizeBic(bic));
                     }
-                });
+                }
+            });
 
-        // ---------------------------------------------------------
-        // Add transaction to GL
-        // ---------------------------------------------------------
-        fileTransactionsByGl
-                .computeIfAbsent(glId, k -> new ArrayList<>())
-                .add(transaction);
+            // ---------------------------------------------------------
+            // Add transaction to GL
+            // ---------------------------------------------------------
+            fileTransactionsByGl
+                    .computeIfAbsent(glId, k -> new ArrayList<>())
+                    .add(transaction);
 
-        return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
+            return new NostroStmtFileReaderResult(false, false, glId, BigDecimal.ZERO, BigDecimal.ZERO);
     }
 
     public NostroStmtFileReaderResult readXml(
@@ -2401,6 +2456,15 @@ public class NostroFileReader {
         }
         if (negative) cleaned = "-" + cleaned;
         return new BigDecimal(cleaned);
+    }
+
+    private String normalizeBic(String bic) {
+        if (bic == null) return null;
+        bic = bic.trim();
+        if (bic.length() > 8) {
+            bic = bic.substring(0, 8);
+        }
+        return bic;
     }
 
 }

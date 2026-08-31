@@ -89,8 +89,8 @@ public class DynamicExportSchedulerService {
 
                         ScheduledFuture<?> future = taskScheduler.schedule(task, new CronTrigger(cron));
                         scheduledTasks.put(configId, future);
-                        log.info("Scheduled export for source ID: {} (config ID: {}) with cron: {}",
-                                sourceId, configId, cron);
+                        /*log.info("Scheduled export for source ID: {} (config ID: {}) with cron: {}",
+                                sourceId, configId, cron);*/
 
                     } catch (Exception e) {
                         log.error("Failed to schedule config ID: {} for source ID: {} with cron: {}: {}",
