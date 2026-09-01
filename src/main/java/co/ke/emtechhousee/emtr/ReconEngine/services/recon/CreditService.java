@@ -27,6 +27,10 @@ public class CreditService {
 
     private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
 
+    // Buffered per-thread so ledger entries accumulate across the whole matching loop and are
+    // written with a single saveAll() instead of one flush/commit per matched pair — see flushLedgerEntries().
+    private static final ThreadLocal<List<CreditAmortizationMovement>> pendingLedgerEntries = ThreadLocal.withInitial(ArrayList::new);
+
     public void processCreditAmortizationGroup(Map<String, Transactions> coreGroup,
                                                 Map<String, Transactions> thirdPartyGroup,
                                                 ReconciliationEngine.MatchResult matchResult,
@@ -142,7 +146,7 @@ public class CreditService {
         }
 
         if (!ledgerEntries.isEmpty()) {
-            creditAmortizationMovementRepository.saveAll(ledgerEntries);
+            pendingLedgerEntries.get().addAll(ledgerEntries);
         }
 
         Set<Transactions> unresolvedDebits = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -212,5 +216,23 @@ public class CreditService {
             txn.setLastCheckedSessionId(sessionId);
         }
         txn.setDescription("Fully amortized by credits on " + processingDate);
+    }
+
+    /**
+     * Persists all ledger entries buffered by processCreditAmortizationGroup() calls on this thread
+     * in one saveAll(). Must be called once after the matching loop for a reconciliation run completes —
+     * calling saveAll() per match instead forces a full Hibernate dirty-check flush of the entire
+     * persistence context on every match, which is quadratic in the number of matches.
+     */
+    public void flushLedgerEntries() {
+        List<CreditAmortizationMovement> entries = pendingLedgerEntries.get();
+        if (!entries.isEmpty()) {
+            creditAmortizationMovementRepository.saveAll(entries);
+            entries.clear();
+        }
+    }
+
+    public void cleanUp() {
+        pendingLedgerEntries.remove();
     }
 }

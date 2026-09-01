@@ -123,6 +123,8 @@ public class MonthlyReportService {
             String balanceSideCreditDebit = moduleTypeOpt
                     .map(moduleType -> Boolean.TRUE.equals(moduleType.getAmortizeCredits()) ? "credit" : "debit")
                     .orElse("debit");
+            String exceptionSideCreditDebit =
+                    "credit".equals(balanceSideCreditDebit) ? "debit" : "credit";
 
             List<Transactions> debits = new ArrayList<>();
             Set<Long> debitIds = new HashSet<>();
@@ -133,7 +135,7 @@ public class MonthlyReportService {
                     }
                 }
                 for (Transactions credit : summaryService.findTransactionsByStatus(
-                        "exception", gl, reconDate, SourceType.SOURCE, sessionId, true, "credit")) {
+                        "exception", gl, reconDate, SourceType.SOURCE, sessionId, true, exceptionSideCreditDebit)) {
 
                     if (debitIds.add(credit.getId())) {
                         debits.add(credit);
@@ -149,7 +151,7 @@ public class MonthlyReportService {
                         }
                     }
                     for (Transactions credit : summaryService.findTransactionsByStatus(
-                            "exception", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, "credit")) {
+                            "exception", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, exceptionSideCreditDebit)) {
 
                         if (debitIds.add(credit.getId())) {
                             debits.add(credit);

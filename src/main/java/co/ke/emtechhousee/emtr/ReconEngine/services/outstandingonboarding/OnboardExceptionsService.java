@@ -266,13 +266,6 @@ public class OnboardExceptionsService {
                 String accountNumber = accountNumberIdx != null ? getString(row.getCell(accountNumberIdx)) : null;
                 String uniqueRef = UUID.randomUUID().toString();
 
-//                if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()) && derivedTranType.equalsIgnoreCase("C") && !derivedTranType.toLowerCase().startsWith("amortization")) {
-//                    derivedTranType = "D";
-//                    parsedAmount = parsedAmount.negate();
-//
-//                }
-
-
                 SourceType source = resolveSource(sourceVal, derivedTranType);
 
                 // Build argument array for JDBC batch
@@ -382,14 +375,15 @@ public class OnboardExceptionsService {
                     is_verified, unique_ref, account_number
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 
         jdbcTemplate.batchUpdate(sql, batchArgs);
     }
 
-    
+
 
     private String computeSha256(byte[] data) {
         try {
