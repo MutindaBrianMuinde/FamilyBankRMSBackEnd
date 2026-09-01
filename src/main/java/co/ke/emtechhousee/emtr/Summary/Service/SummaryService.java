@@ -633,9 +633,6 @@ public class SummaryService {
                     if (item.outputName != null && !item.outputName.isBlank()) {
                         registerOutputValue(computedValues, item.outputName, value);
                     }
-                    // Keyed by id, not getGlNumber() — a module can have multiple GL rows sharing
-                    // the same GL number (e.g. one per currency), which would otherwise silently
-                    // collide into a single map entry and drop every GL but the last one processed.
                     valuesByGl.put(String.valueOf(gl.getId()), value);
                 }
                 rows.add(new SummaryPreviewRow(label, valuesByGl));
@@ -3359,10 +3356,10 @@ public class SummaryService {
         BigDecimal sum;
         if (creditDebit != null && !creditDebit.isBlank()) {
             String tranType = "credit".equalsIgnoreCase(creditDebit) ? "C" : "D";
-            sum = creditAmortizationTrackerRepository.sumTranAmountByGlAndSourceAndTranTypeAndReconDateAndStatuses(
+            sum = creditAmortizationTrackerRepository.sumTranAmountByGlAndSourceAndTranTypeAndReconDateWindowAndStatuses(
                     gl, sourceType, tranType, reconDate, statuses);
         } else {
-            sum = creditAmortizationTrackerRepository.sumSignedTranAmountByGlAndSourceAndReconDateAndStatuses(
+            sum = creditAmortizationTrackerRepository.sumSignedTranAmountByGlAndSourceAndReconDateWindowAndStatuses(
                     gl, sourceType, reconDate, statuses);
         }
         return sum != null ? sum.doubleValue() : 0.0;
@@ -3931,27 +3928,22 @@ public class SummaryService {
             String creditDebit,
             boolean outstandingOnly
     ) {
-        // Credit-amortization-enabled modules: the record listing for a status/date comes
-        // straight off CreditAmortizationTracker instead of Transactions/the outstanding
-        // tracker — neither of those reliably reflects "which records held this status on this
-        // date" for these modules (a debit's own recon_date column only reflects its ingestion
-        // date, not every later date it was carried forward as outstanding).
+
+        // Credit-amortization-enabled modules: the record listing comes off
+        // CreditAmortizationTracker's window (firstSeenDate..lastSeenDate) regardless of
+        // includePending — a plain (non-"_plus_pending") status key needs this exactly as much
+        // as a composite one, since a tracker row's window can now span many days past its own
+        // reconDate (the amount-unchanged compaction), which the plain
+        // findByStatusIgnoreCaseAndGlAndDateAndSource path below knows nothing about.
         if (gl != null && gl.getModuleType() != null && Boolean.TRUE.equals(gl.getModuleType().getCreditAmortizationEnabled())
                 && status != null && !status.isBlank() && reconDate != null) {
-            List<String> statuses = includePending
-                    ? List.of(status.toLowerCase(Locale.ROOT), CONSTANTS.PENDING.toLowerCase(Locale.ROOT))
-                    : List.of(status.toLowerCase(Locale.ROOT));
-            String tranType = creditDebit == null || creditDebit.isBlank()
-                    ? null
-                    : ("credit".equalsIgnoreCase(creditDebit) ? "C" : "D");
-            List<Transactions> txs = creditAmortizationTrackerRepository
-                    .findTransactionsByGlAndSourceAndReconDateAndStatuses(gl, sourceType, reconDate, statuses, tranType);
+            List<Transactions> txs = transactionsRepository.findByOutstandingStatusAtReconDateAndSourceCreditAmortization(status, gl, reconDate, sourceType);
             if (outstandingOnly) {
                 txs = txs.stream()
                         .filter(tx -> tx.getReconDate() == null || !tx.getReconDate().equals(reconDate))
                         .toList();
             }
-            return filterTransactionsByBranch(txs, null);
+            return filterTransactionsByBranch(filterTransactionsByCreditDebit(txs, creditDebit), null);
         }
 
         if (includePending) {
@@ -5466,7 +5458,7 @@ public class SummaryService {
         }
 
         return creditAmortizationTrackerRepository
-                .findByTransactionIdAndReconDate(tx.getId(), asOfDate)
+                .findByTransactionIdAndReconDateBetween(tx.getId(), asOfDate)
                 .map(CreditAmortizationTracker::getTranAmount)
                 .orElse(BigDecimal.ZERO);
     }
@@ -5630,7 +5622,7 @@ public class SummaryService {
             return null;
         }
         return creditAmortizationTrackerRepository
-                .findByTransactionIdAndReconDate(tx.getId(), reportReconDate)
+                .findByTransactionIdAndReconDateBetween(tx.getId(), reportReconDate)
                 .map(CreditAmortizationTracker::getPreviousAmount)
                 .orElse(null);
     }
