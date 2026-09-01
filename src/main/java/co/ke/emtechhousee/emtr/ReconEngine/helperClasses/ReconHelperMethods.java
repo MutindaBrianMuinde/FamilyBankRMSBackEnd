@@ -226,6 +226,84 @@ public class ReconHelperMethods {
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
 
+       if (ReconType.DEAL_MATCHING.equals(moduleType.getReconType())) {
+            log.info("DEAL_MATCHING detected. Routing directly to NostroFileReader.");
+
+            // Determine expected message type from module name (FX → 300, MM → 320)
+            String moduleName = moduleType.getModuleName().toUpperCase();
+            String expectedMsgType;
+            if (moduleName.contains("FX")) {
+                expectedMsgType = "300";
+            } else if (moduleName.contains("MM")) {
+                expectedMsgType = "320";
+            } else {
+                // Fallback – process both (should not happen if modules are correctly named)
+                log.warn("Module '{}' does not contain 'FX' or 'MM' – will process all message types.", moduleType.getModuleName());
+                expectedMsgType = null; // means all
+            }
+
+            Map<Long, GlMaintenance> glMap = validatedGls.stream()
+                    .collect(Collectors.toMap(GlMaintenance::getId, gl -> gl));
+            Set<Long> glIds = glMap.keySet();
+
+            // 1st call: SOURCE
+            NostroStmtReaderOutput sourceOutput = nostroFileReader.processNostroFiles(
+                    validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.SOURCE
+            );
+
+            // 2nd call: DESTINATION
+            NostroStmtReaderOutput destOutput = nostroFileReader.processNostroFiles(
+                    validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.DESTINATION
+            );
+
+            // Fetch preprocessing configs for both sides
+            List<PreprocessingConfigurations> coreConfigs = preprocessingConfigurationsRepository
+                    .findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.SOURCE);
+            List<PreprocessingConfigurations> tpConfigs = preprocessingConfigurationsRepository
+                    .findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.DESTINATION);
+
+            for (Long glId : glIds) {
+                GlMaintenance gl = glMap.get(glId);
+
+                // SOURCE → allCoreRecords
+                List<TransactionRecord> srcRecords = sourceOutput.transactionsByGl().getOrDefault(glId, Collections.emptyList());
+                List<Transactions> coreRecords = transactionsMapper(
+                        srcRecords, processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session
+                );
+
+                // Filter by message type if expectedMsgType is set
+                if (expectedMsgType != null) {
+                    coreRecords = coreRecords.stream()
+                            .filter(t -> expectedMsgType.equals(t.getColumnG()))
+                            .collect(Collectors.toList());
+                    log.debug("Filtered SOURCE records for GL {} to {} transactions of type {}", 
+                            gl.getGlName(), coreRecords.size(), expectedMsgType);
+                }
+                allCoreRecords.addAll(coreRecords);
+
+                // DESTINATION → allThirdPartyRecords
+                List<TransactionRecord> destRecords = destOutput.transactionsByGl().getOrDefault(glId, Collections.emptyList());
+                List<Transactions> tpRecords = transactionsMapper(
+                        destRecords, processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session
+                );
+
+                if (expectedMsgType != null) {
+                    tpRecords = tpRecords.stream()
+                            .filter(t -> expectedMsgType.equals(t.getColumnG()))
+                            .collect(Collectors.toList());
+                    log.debug("Filtered DESTINATION records for GL {} to {} transactions of type {}", 
+                            gl.getGlName(), tpRecords.size(), expectedMsgType);
+                }
+                allThirdPartyRecords.addAll(tpRecords);
+
+                // (Optional) Balances – not used for DEAL_MATCHING, but can be skipped.
+            }
+
+            log.info("DEAL_MATCHING completed: Core={}, ThirdParty={}", 
+                    allCoreRecords.size(), allThirdPartyRecords.size());
+            return; // skip the rest of getRecords
+        }
+
         Long moduleTypeId = moduleType.getId();
         Long sessionId = session != null ? session.getId() : null;
 
@@ -406,6 +484,8 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)) {
+
+            
             Map<Long, GlMaintenance> glMap = validatedGls.stream().collect(Collectors.toMap(GlMaintenance::getId, g -> g));
             Set<Long> glIds = glMap.keySet();
             List<Transactions> tempTxns = new ArrayList<>();

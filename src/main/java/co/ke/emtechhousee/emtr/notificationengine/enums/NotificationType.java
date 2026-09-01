@@ -3,7 +3,6 @@ package co.ke.emtechhousee.emtr.notificationengine.enums;
 import co.ke.emtechhousee.emtr.notificationengine.NotificationEntity;
 import co.ke.emtechhousee.emtr.notificationengine.config.BankProperties;
 
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 public enum NotificationType {
@@ -30,9 +29,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "A one-time password (OTP) was generated for your login at " + timeOf(entity)
-                    + ". Enter it on the login screen to continue. "
-                    + "If you did not request this, ignore this notification and secure your account immediately.";
+            return "Enter the one-time password on the login screen to continue. "
+                    + "If you did not request this, secure your account immediately.";
         }
     },
 
@@ -81,9 +79,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "Your account was created and a temporary password was issued on " + timeOf(entity)
-                    + ". Go to the login screen, sign in with the temporary password, "
-                    + "and you will be prompted to set a permanent password before you can continue.";
+            return "Your account was created. Sign in with the temporary password from your email, "
+                    + "then set a permanent password to continue.";
         }
     },
 
@@ -109,10 +106,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "An administrator reset your password on " + timeOf(entity)
-                    + ". Go to the login screen and sign in with the new password sent to your email; "
-                    + "you will be required to set a new password immediately. "
-                    + "If you did not expect this, contact support right away.";
+            return "An administrator reset your password. Sign in with the new password from your email, "
+                    + "then set a new one. If you did not expect this, contact support right away.";
         }
     },
 
@@ -139,8 +134,7 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "A password reset was requested for your account on " + timeOf(entity)
-                    + ". Check your email for the OTP and enter it on the password reset screen to continue. "
+            return "Check your email for the OTP and enter it on the password reset screen to continue. "
                     + "If you did not request this, contact support immediately.";
         }
     },
@@ -165,9 +159,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "The scheduled SFTP pull for \"" + nameOf(entity) + "\" failed on " + timeOf(entity)
-                    + ". Go to the SFTP / Data Retrieval module, locate this resource, "
-                    + "check the connection and file path settings, and trigger a manual retry.";
+            return "The scheduled SFTP pull failed. Check the connection and file path settings, "
+                    + "then trigger a manual retry.";
         }
     },
     CHECKER {
@@ -211,11 +204,7 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "A " + actionOf(entity) + " action on \"" + nameOf(entity)
-                    + "\" was submitted by " + safe(entity.getInitiatedBy()) + " on " + timeOf(entity)
-                    + " and is waiting for your review. "
-                    + "Go to Approvals > Pending Approvals, open this request, "
-                    + "and approve or reject it to complete the workflow.";
+            return "Waiting for your review.";
         }
     },
 
@@ -245,14 +234,10 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            String outcome = entity.getOutcome();
-            boolean approved = "APPROVED".equalsIgnoreCase(outcome);
-            String result = outcome != null ? outcome : "reviewed";
-            return "Your " + actionOf(entity) + " submission on \"" + nameOf(entity)
-                    + "\" was " + result.toLowerCase() + " on " + timeOf(entity) + "."
-                    + (approved
-                        ? " The changes have been applied successfully."
-                        : " Please review any remarks and resubmit if needed.");
+            boolean approved = "APPROVED".equalsIgnoreCase(entity.getOutcome());
+            return approved
+                    ? "The changes have been applied successfully."
+                    : "Review the checker's remarks and resubmit if needed.";
         }
     },
 
@@ -277,9 +262,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "Reconciliation for \"" + nameOf(entity) + "\" completed on " + timeOf(entity)
-                    + ". Go to Reconciliation > Results and open this run to review matched records, "
-                    + "unmatched items, and exceptions. Unmatched items and exceptions may need manual resolution.";
+            return "Reconciliation completed. Open Reconciliation > Results to review matched records, "
+                    + "unmatched items, and exceptions.";
         }
     },
     ROLLBACK {
@@ -303,9 +287,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "The rollback request for \"" + nameOf(entity) + "\" completed on " + timeOf(entity)
-                    + ". Go to Reconciliation > History and open this record to confirm the previous state "
-                    + "was restored correctly before resuming any dependent processes.";
+            return "The rollback request completed. Open Reconciliation > History to confirm the previous "
+                    + "state was restored correctly.";
         }
     },
     REPORTS {
@@ -329,8 +312,7 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "Your report request for \"" + nameOf(entity) + "\" completed on " + timeOf(entity)
-                    + ". Go to Reports > Generated Reports to view or download it.";
+            return "Your report is ready. Open Reports > Generated Reports to view or download it.";
         }
     },
 
@@ -355,8 +337,8 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "Data retrieval for \"" + nameOf(entity) + "\" completed successfully on " + timeOf(entity)
-                    + ". Go to Data Retrieval > History to view the retrieved records or download the file.";
+            return "Data retrieval completed successfully. Open Data Retrieval > History to view the "
+                    + "records or download the file.";
         }
     },
 
@@ -381,8 +363,7 @@ public enum NotificationType {
 
         @Override
         public String buildUiMessage(NotificationEntity entity) {
-            return "An outstanding variance was detected for your branch on " + timeOf(entity)
-                    + ". Please review the reconciliation results and resolve the variance.";
+            return "An outstanding variance was detected. Review the reconciliation results and resolve it.";
         }
     },;
 
@@ -429,9 +410,6 @@ public enum NotificationType {
             "color:#2A5CAA;" +
                     "text-decoration:none;" +
                     "font-weight:500;";
-
-    private static final DateTimeFormatter UI_TIME_FORMAT =
-            DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm");
 
     // =========================
     // TEMPLATE HELPERS
@@ -729,30 +707,9 @@ public enum NotificationType {
                 .replace(">", "&gt;");
     }
 
-    // =========================
-    // UI MESSAGE HELPERS
-    // =========================
-
-    private static String timeOf(NotificationEntity entity) {
-        return entity.getNotificationTime() == null
-                ? "an unknown time"
-                : entity.getNotificationTime().format(UI_TIME_FORMAT);
-    }
-
-
-    private static String actionOf(NotificationEntity entity) {
-        return entity.getActionType() == null
-                ? "an"
-                : entity.getActionType();
-    }
-
-
-    private static String nameOf(NotificationEntity entity) {
-        if (entity.getEntityName() != null && !entity.getEntityName().isBlank()) {
-            return safe(entity.getEntityName());
-        }
-        return entity.getEntityId() != null ? safe(entity.getEntityId()) : "this item";
-    }
+    // UI messages are now kept short and free of fields tracked separately
+    // (actionType, entityName, outcome, notificationTime). The frontend composes
+    // the headline "ACTION - ENTITY" and status from those deconstructed fields.
 
     public abstract String getSubject();
 

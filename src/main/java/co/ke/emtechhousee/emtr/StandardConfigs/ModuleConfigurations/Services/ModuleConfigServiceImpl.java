@@ -428,6 +428,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                         item.setStatementAccountNumber(gl.getStatementAccountNumber());
                         item.setStatus(gl.getStatus());
                         item.setTolerance(gl.getTolerance());
+                        item.setAllowFileMiss(gl.getAllowFileMiss());
                         item.setApprovalStatus(gl.getApprovalStatus() != null ? gl.getApprovalStatus().name() : null);
                         if (gl.getCurrencies() != null) {
                             item.setCurrencyNames(gl.getCurrencies().stream()

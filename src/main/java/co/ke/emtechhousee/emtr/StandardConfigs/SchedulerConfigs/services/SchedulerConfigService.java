@@ -18,6 +18,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.List;
 
 @Service
@@ -57,20 +60,31 @@ public class SchedulerConfigService {
         return SchedulerConfigMapper.toDTO(config);
     }
 
-    public List<SchedulerConfigDTO> getAllSchedulerConfigs() {
+    
+    public Page<SchedulerConfigDTO> getAllSchedulerConfigs(Pageable pageable) {
 
-        return schedulerConfigRepository.findAll()
-                .stream()
-                .map(SchedulerConfigMapper::toDTO)
-                .toList();
+        return schedulerConfigRepository.findAll(pageable)
+                .map(SchedulerConfigMapper::toDTO);
     }
 
-    public List<SchedulerConfigDTO> getSchedulerConfigsBySourceId(Long sourceLocationId) {
+    public Page<SchedulerConfigDTO> searchSchedulerConfigs(String search, Pageable pageable) {
 
-        return schedulerConfigRepository.findBySourceLocationId(sourceLocationId)
-                .stream()
-                .map(SchedulerConfigMapper::toDTO)
-                .toList();
+        return schedulerConfigRepository.search(search, pageable)
+            .map(SchedulerConfigMapper::toDTO);
+    }
+
+    
+
+    public Page<SchedulerConfigDTO> getSchedulerConfigsBySourceId(Long sourceLocationId, Pageable pageable) {
+
+        return schedulerConfigRepository.findBySourceLocationId(sourceLocationId, pageable)
+                .map(SchedulerConfigMapper::toDTO);
+    }
+
+    public Page<SchedulerConfigDTO> searchSchedulerConfigsBySourceId(Long sourceLocationId, String search, Pageable pageable) {
+
+        return schedulerConfigRepository.searchBySourceLocationId(sourceLocationId, search, pageable)
+                .map(SchedulerConfigMapper::toDTO);
     }
 
     @Transactional
@@ -88,6 +102,7 @@ public class SchedulerConfigService {
         existing.setFrequency(updatedConfig.getFrequency());
         existing.setEnabled(updatedConfig.isEnabled());
         existing.setCustomRegex(updatedConfig.getCustomRegex());
+        existing.setSourceLocation(updatedConfig.getSourceLocation());
 
         existing.setUpdatedBy(userService.getFullNameOrEmail());
 

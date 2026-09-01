@@ -165,23 +165,23 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
         }
         request.setVerifierRemarks(verifyRollbackRequestDto.getRemarks());
         var gr = globalRollbackRequestRepository.save(request);
-//        MakerRequest makerRequest = new MakerRequest();
-//
-//        makerRequest.setChannel(NotificationChannel.BOTH);
-//
-//
-//        makerRequest.setEntityId(request.getId().toString());
-//        makerRequest.setEntityType(EntityType.ROLLBACK);
-//        makerRequest.setInitiatedBy(request.getRequestedBy());
-//
-//        makerRequest.setMakerName(request.getRequestedBy());
-//        makerRequest.setStatus(request.getRequestStatus().toString());
-//        makerRequest.setActionType("RECONCILIATION ROLLBACK");
-//        makerRequest.setEntityName(moduleType.getModuleName());
-//        makerRequest.setRemarks(request.getReason());
-//        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+        MakerRequest makerRequest = new MakerRequest();
 
-//        notificationService.notifyMaker(makerRequest);
+        makerRequest.setChannel(NotificationChannel.IN_APP);
+
+
+        makerRequest.setEntityId(request.getId().toString());
+        makerRequest.setEntityType(EntityType.ROLLBACK);
+        makerRequest.setInitiatedBy(request.getRequestedBy());
+
+        makerRequest.setMakerName(request.getRequestedBy());
+        makerRequest.setStatus(request.getRequestStatus().toString());
+        makerRequest.setActionType("RECONCILIATION ROLLBACK");
+        makerRequest.setEntityName(moduleType.getModuleName());
+        makerRequest.setRemarks(request.getReason());
+        makerRequest.setReviewedAt(LocalDateTime.now().toString());
+//
+        notificationService.notifyMaker(makerRequest);
         return gr;
     }
 

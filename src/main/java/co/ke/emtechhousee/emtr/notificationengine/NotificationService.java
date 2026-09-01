@@ -1,9 +1,13 @@
 package co.ke.emtechhousee.emtr.notificationengine;
 
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationChannel;
+import co.ke.emtechhousee.emtr.notificationengine.enums.NotificationType;
 import co.ke.emtechhousee.emtr.notificationengine.requests.*;
 import co.ke.emtechhousee.emtr.notificationengine.response.NotificationSearchResponseDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
+import java.util.Map;
 
 public interface NotificationService {
      Page<NotificationSearchResponseDto> searchNotificationByUserId(String email, Pageable pageable);
@@ -28,5 +32,20 @@ public interface NotificationService {
     void notifyReconciliation(ReconciliationRequest request);
 
     void notifyDataRetrieval(DataRetrievalRequest request);
+    public    void dispatch(BaseNotificationRequest request, NotificationType type,
+                            NotificationChannel channel,
+                            String permissionName,
+                            Long moduleId,
+                            String entityId,
+                            String initiatedBy,
+                            Boolean policyDetermined,
+                            Map<String, String> vars);
+    public void dispatch(BaseNotificationRequest request, NotificationType type,
+                         NotificationChannel channel,
+                         String permissionName,
+                         Long moduleId,
+                         String entityId,
+                         String initiatedBy,
 
+                         Map<String, String> vars);
 }
