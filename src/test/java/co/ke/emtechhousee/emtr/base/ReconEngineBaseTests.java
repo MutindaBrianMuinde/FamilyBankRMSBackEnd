@@ -125,7 +125,7 @@ public abstract class ReconEngineBaseTests {
         doNothing().when(audit).log(any(), any(), any(), any(), any());
 
         // helperMethods — void stubs
-        doNothing().when(helperMethods).keepOutstandingStatusesOnce(any(), any(), any(), any());
+        doNothing().when(helperMethods).keepOutstandingStatusesOnce(any(), any(), any(), any(), any());
         when(helperMethods.isAmountColumn(any())).thenAnswer(inv -> {
             String col = inv.getArgument(0);
             return col != null && col.toLowerCase().contains("amount");

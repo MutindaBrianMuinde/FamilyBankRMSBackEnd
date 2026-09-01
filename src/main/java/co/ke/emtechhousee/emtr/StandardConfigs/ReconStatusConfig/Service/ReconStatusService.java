@@ -584,14 +584,18 @@ public class ReconStatusService {
 
         log.info("----- Creating Outstanding Trackers -----");
 
+        // Resolved once instead of once per record — keepOutstandingStatusesOnce used to
+        // re-fetch this by ID on every single call (60,000+ times for a large run).
+        ModuleType trackerModuleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+
         for (Transactions sourceRecord : sourceRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(moduleTypeId, reconDate, sessionId, sourceRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(moduleTypeId, reconDate, sessionId, destinationRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, destinationRecord);
         }
 
         log.info("----- Done Creating Outstanding Trackers -----");
@@ -599,9 +603,9 @@ public class ReconStatusService {
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
     }
 
-    private void createOutstandingTracker(Long moduleTypeId, Date reconDate, Long sessionId, Transactions transaction) {
+    private void createOutstandingTracker(ModuleType moduleType, Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatusesOnce(moduleTypeId, transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(moduleType, transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 

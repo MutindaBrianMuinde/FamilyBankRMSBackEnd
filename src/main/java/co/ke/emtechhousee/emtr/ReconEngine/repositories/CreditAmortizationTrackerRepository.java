@@ -18,19 +18,23 @@ import java.util.Optional;
 public interface CreditAmortizationTrackerRepository  extends JpaRepository<CreditAmortizationTracker, Long> {
     Optional<CreditAmortizationTracker> findTopByTransactionIdAndReconDateBeforeOrderByReconDateDesc(Long transactionId, Date reconDate);
 
-    Optional<CreditAmortizationTracker> findTopByTransactionIdAndReconDateLessThanEqualOrderByReconDateDesc(Long transactionId, Date asOfDate);
+    @Query("""
+    SELECT c
+    FROM CreditAmortizationTracker c
+    WHERE c.transaction.id = :transactionId
+      AND :reconDate >= c.firstSeenDate
+      AND :reconDate <= c.lastSeenDate
+    """)
+    Optional<CreditAmortizationTracker> findByTransactionIdAndReconDateBetween(
+            @Param("transactionId") Long transactionId,
+            @Param("reconDate") Date reconDate
+    );
 
-
-    Optional<CreditAmortizationTracker> findByTransactionIdAndReconDate(Long transactionId, Date reconDate);
-
-    // Rollback cleanup: every tracker row written for this GL on this exact date, regardless
-    // of source/status/tranType — a rolled-back day's snapshots are all invalid, not just the
-    // ones tied to a ledger movement (a record can get a tracker row on a day it was simply
-    // carried forward unchanged).
     List<CreditAmortizationTracker> findByTransaction_GlMaintenanceAndReconDate(GlMaintenance gl, Date reconDate);
 
-    // Direct total for a single credit/debit side — raw, unsigned (matches how
-    // sumTransactionsByCreditDebit reads tran_amount when a creditDebit filter is active).
+    Optional<CreditAmortizationTracker> findByTransactionIdAndLastSeenDate(Long transactionId, Date lastSeenDate);
+
+
     @Query("SELECT COALESCE(SUM(c.tranAmount), 0) FROM CreditAmortizationTracker c " +
             "WHERE c.transaction.glMaintenance = :gl AND c.transaction.source = :sourceType " +
             "AND c.transaction.tranType = :tranType AND c.reconDate = :reconDate AND LOWER(c.status) IN :statuses")
@@ -42,8 +46,7 @@ public interface CreditAmortizationTrackerRepository  extends JpaRepository<Cred
             @Param("statuses") List<String> statuses
     );
 
-    // Combined credit+debit total, sign-flipped per row (debits negative) — matches
-    // toSignedAmount's convention for the no-creditDebit-filter case.
+
     @Query("SELECT COALESCE(SUM(CASE WHEN c.transaction.tranType = 'D' THEN -c.tranAmount ELSE c.tranAmount END), 0) " +
             "FROM CreditAmortizationTracker c " +
             "WHERE c.transaction.glMaintenance = :gl AND c.transaction.source = :sourceType " +
@@ -55,9 +58,32 @@ public interface CreditAmortizationTrackerRepository  extends JpaRepository<Cred
             @Param("statuses") List<String> statuses
     );
 
-    // The actual record listing for a rendered section — the transactions behind whichever
-    // tracker rows match, instead of querying Transactions/the outstanding tracker directly.
-    // tranType is optional (pass null for both credit and debit).
+
+    @Query("SELECT COALESCE(SUM(c.tranAmount), 0) FROM CreditAmortizationTracker c " +
+            "WHERE c.transaction.glMaintenance = :gl AND c.transaction.source = :sourceType " +
+            "AND c.transaction.tranType = :tranType " +
+            "AND :reconDate >= c.firstSeenDate AND :reconDate <= c.lastSeenDate " +
+            "AND LOWER(c.status) IN :statuses")
+    BigDecimal sumTranAmountByGlAndSourceAndTranTypeAndReconDateWindowAndStatuses(
+            @Param("gl") GlMaintenance gl,
+            @Param("sourceType") SourceType sourceType,
+            @Param("tranType") String tranType,
+            @Param("reconDate") Date reconDate,
+            @Param("statuses") List<String> statuses
+    );
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN c.transaction.tranType = 'D' THEN -c.tranAmount ELSE c.tranAmount END), 0) " +
+            "FROM CreditAmortizationTracker c " +
+            "WHERE c.transaction.glMaintenance = :gl AND c.transaction.source = :sourceType " +
+            "AND :reconDate >= c.firstSeenDate AND :reconDate <= c.lastSeenDate " +
+            "AND LOWER(c.status) IN :statuses")
+    BigDecimal sumSignedTranAmountByGlAndSourceAndReconDateWindowAndStatuses(
+            @Param("gl") GlMaintenance gl,
+            @Param("sourceType") SourceType sourceType,
+            @Param("reconDate") Date reconDate,
+            @Param("statuses") List<String> statuses
+    );
+
     @Query("SELECT c.transaction FROM CreditAmortizationTracker c " +
             "WHERE c.transaction.glMaintenance = :gl AND c.transaction.source = :sourceType " +
             "AND c.reconDate = :reconDate AND LOWER(c.status) IN :statuses " +
