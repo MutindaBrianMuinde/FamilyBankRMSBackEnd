@@ -13,7 +13,7 @@ last_updated: 2026-08-12
 > Base URL: `/api/v1/currencies`
 
 ## Overview {#overview}
-
+changed.
 The Currency resource defines monetary units referenced by GL accounts, reconciliation contexts, and balance entries. All write operations are audit-logged via `AuditTrailProvider`. Deletion is a soft delete — `status` is set to `false`; the row is never removed from the database. The frontend list component applies a client-side `status === true` filter, so inactive currencies are excluded from the UI even though the `/api/v1/currencies` endpoint returns all records.
 
 ---
@@ -87,7 +87,7 @@ Creates a new currency.
 ---
 
 ## PUT `/api/v1/currencies/{id}` — Update currency {#update}
-
+changed
 Updates an existing currency.
 
 **Path param:** `id` (Long)  

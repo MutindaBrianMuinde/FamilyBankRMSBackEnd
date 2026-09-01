@@ -10,6 +10,8 @@ server:
   port: 3324
   tomcat:
     access-log-enabled: true
+    max-http-form-post-size: 200MB
+    max-swallow-size: 200MB
 
 spring:
   profiles:
@@ -70,7 +72,7 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recondb4
+    url: jdbc:postgresql://localhost:5432/famrecondb
     username: recon
     password:
 

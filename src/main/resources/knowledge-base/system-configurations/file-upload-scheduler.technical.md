@@ -14,7 +14,7 @@ last_updated: 2026-08-12
 ## Entity model — SchedulerConfig {#entity}
 
 **Table:** `scheduler_configs`
-
+change
 | Field | Java type | Column | Constraints | Notes |
 |---|---|---|---|---|
 | `id` | `Long` | `id` | PK, auto-increment | — |

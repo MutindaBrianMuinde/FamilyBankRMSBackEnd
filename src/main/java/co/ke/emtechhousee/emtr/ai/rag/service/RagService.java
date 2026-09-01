@@ -1,11 +1,11 @@
 package co.ke.emtechhousee.emtr.ai.rag.service;
 
+import co.ke.emtechhousee.emtr.ai.adminconfig.resolver.ModelResolver;
 import co.ke.emtechhousee.emtr.ai.config.AiProperties;
 import co.ke.emtechhousee.emtr.ai.rag.model.ChunkSource;
 import co.ke.emtechhousee.emtr.ai.rag.model.RagContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.model.StreamingChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -19,15 +19,21 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+/**
+ * Retrieval-Augmented Generation (RAG) service.
+ *
+ * <p>Uses the {@link ModelResolver} to dynamically resolve chat and embedding models
+ * from the database registry. This enables runtime model switching via the admin UI
+ * without restarting the application.
+ */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class RagService {
 
     private final VectorStore vectorStore;
-    private final StreamingChatModel chatModel;
-    private final EmbeddingModel embeddingModel;
     private final AiProperties aiProperties;
+    private final ModelResolver modelResolver;
 
     private static final int TOP_K = 5;
     private static final double SIMILARITY_THRESHOLD = 0.5;
@@ -38,8 +44,12 @@ public class RagService {
 
     public RagContext retrieveContext(String question, String docType) {
         long tTotal = System.currentTimeMillis();
-        String ep = aiProperties.getEmbedding().getProvider();
-        String em = aiProperties.getEmbedding().getModel();
+        
+        // Resolve embedding model from registry (falls back to wired if no default)
+        EmbeddingModel embeddingModel = modelResolver.embeddingModel();
+        String embeddingName = modelResolver.defaultEmbeddingName();
+        String ep = embeddingName != null ? "registry" : aiProperties.getEmbedding().getProvider();
+        String em = embeddingName != null ? embeddingName : aiProperties.getEmbedding().getModel();
         int dim  = aiProperties.getEmbedding().getDimension();
 
         log.info("┌── RAG RETRIEVE ─────────────────────────────────────────────────────");
@@ -141,8 +151,10 @@ public class RagService {
     // ──────────────────────────────────────────────────────────────────────────
 
     public Flux<String> streamAnswer(RagContext context, String question) {
-        String cp = aiProperties.getChat().getProvider();
-        String cm = aiProperties.getChat().getModel();
+        // Resolve chat model from registry (falls back to wired if no default)
+        String chatName = modelResolver.defaultChatName();
+        String cp = chatName != null ? "registry" : aiProperties.getChat().getProvider();
+        String cm = chatName != null ? chatName : aiProperties.getChat().getModel();
         String prompt = buildPrompt(question, context.getContextText());
 
         long tStream = System.currentTimeMillis();
@@ -161,7 +173,7 @@ public class RagService {
         // (connection + server acknowledgement), not Reactor subscription overhead.
         long tApiCall = System.currentTimeMillis();
         log.info("│  [api-call]   start — opening stream to {}/{}", cp, cm);
-        var rawStream = chatModel.stream(new Prompt(prompt));
+        var rawStream = modelResolver.streamingChat().stream(new Prompt(prompt));
         long apiCallMs = System.currentTimeMillis() - tApiCall;
         log.info("│  [api-call]   {}ms — Flux returned (SDK eagerly connected={})",
                 apiCallMs, apiCallMs > 100);

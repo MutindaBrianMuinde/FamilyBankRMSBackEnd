@@ -185,6 +185,9 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.POST, "/api/v1/ai/admin/ingest").access(p.configPolicy("MANAGE_AI_KB"))
                                 .requestMatchers(HttpMethod.GET,  "/api/v1/ai/admin/kb-status").access(p.configPolicy("MANAGE_AI_KB"))
 
+                                // AI Configuration Layer (Phase 1.5) — runtime/index profiles, documents, audit, tuning
+                                .requestMatchers("/api/v1/ai/admin/config/**").access(p.configPolicy("MANAGE_AI_KB"))
+
                                 .anyRequest().authenticated()
 
                 );

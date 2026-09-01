@@ -72,6 +72,7 @@ public class KbIngestionService {
     private final AiProperties aiProperties;
     private final MarkdownChunker chunker;
     private final ApplicationContext applicationContext;
+    private final co.ke.emtechhousee.emtr.ai.adminconfig.resolver.ModelResolver modelResolver;
 
     // ──────────────────────────────────────────────────────────────────────────
     // Record used internally to carry work items through the pipeline
@@ -102,6 +103,10 @@ public class KbIngestionService {
      * @throws IOException if the classpath scan fails
      */
     public List<IngestResult> ingestAll(boolean force) throws IOException {
+        // Gate on the registry's default embedding (Section 10.5): refuse to ingest unless a
+        // default embedding model is configured and dimension-compatible with the live index.
+        modelResolver.ingestionVectorStore();
+
         Resource[] resources = applicationContext.getResources("classpath:knowledge-base/**/*.md");
         log.info("=== Ingest start — {} file(s) found, force={} ===", resources.length, force);
 

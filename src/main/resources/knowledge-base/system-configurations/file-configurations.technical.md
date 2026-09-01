@@ -23,6 +23,8 @@ last_updated: 2026-08-12
 **Entity:** `FileConfig`  
 **Table:** `file_config`
 
+
+
 | Column | Java type | JPA / Constraint | Notes |
 |---|---|---|---|
 | `id` | `Long` | `@Id`, `@GeneratedValue(IDENTITY)` | PK |
@@ -134,7 +136,7 @@ last_updated: 2026-08-12
 ---
 
 ## PUT `/api/v1/file-configs/{id}` — Update {#update}
-
+changed
 **Path param:** `id` (Long)  
 **Request body:** `FileConfigDTO` (JSON, `@Valid`)
 
@@ -153,6 +155,8 @@ last_updated: 2026-08-12
 
 ## DELETE `/api/v1/file-configs/{id}` — Delete {#delete}
 
+
+change
 > This is a **hard delete** — the row is permanently removed from the database.
 
 **Path param:** `id` (Long)
