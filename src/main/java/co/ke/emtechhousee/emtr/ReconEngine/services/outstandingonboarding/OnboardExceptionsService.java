@@ -362,36 +362,17 @@ public class OnboardExceptionsService {
     }
 
 
-    private void insertBatch(List<Object[]> batchArgs) {
+   private void insertBatch(List<Object[]> batchArgs) {
         if (batchArgs.isEmpty()) return;
 
-        String sql = """
+        final String sql = """
                 INSERT INTO transactions (
-                    id,
-                    recon_date,
-                    value_date,
-                    rrn,
-                    tran_particular,
-                    gl_maintenance_id,
-                    module_type_id,
-                    status,
-                    processed_date,
-                    card_number,
-                    tran_date,
-                    tran_particular2,
-                    tran_id,
-                    trn_ref_no,
-                    payment_tracking_id,
-                    branch,
-                    transaction_currency,
-                    tran_type,
-                    tran_amount,
-                    total_amount,
-                    original_amount,
-                    source,
-                    is_verified,
-                    unique_ref,
-                    account_number
+                    id, recon_date, value_date, rrn, tran_particular,
+                    gl_maintenance_id, module_type_id, status, processed_date,
+                    card_number, tran_date, tran_particular2, tran_id, trn_ref_no,
+                    payment_tracking_id, branch, transaction_currency, tran_type,
+                    tran_amount, total_amount, original_amount, source,
+                    is_verified, unique_ref, account_number
                 ) VALUES (
                     nextval('transactions_seq'),
                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
@@ -401,6 +382,8 @@ public class OnboardExceptionsService {
 
         jdbcTemplate.batchUpdate(sql, batchArgs);
     }
+
+
 
     private String computeSha256(byte[] data) {
         try {
