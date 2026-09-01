@@ -266,13 +266,6 @@ public class OnboardExceptionsService {
                 String accountNumber = accountNumberIdx != null ? getString(row.getCell(accountNumberIdx)) : null;
                 String uniqueRef = UUID.randomUUID().toString();
 
-//                if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()) && derivedTranType.equalsIgnoreCase("C") && !derivedTranType.toLowerCase().startsWith("amortization")) {
-//                    derivedTranType = "D";
-//                    parsedAmount = parsedAmount.negate();
-//
-//                }
-
-
                 SourceType source = resolveSource(sourceVal, derivedTranType);
 
                 // Build argument array for JDBC batch
@@ -387,7 +380,7 @@ public class OnboardExceptionsService {
                     tran_date,
                     tran_particular2,
                     tran_id,
-                    trn_ref_no
+                    trn_ref_no,
                     payment_tracking_id,
                     branch,
                     transaction_currency,
@@ -401,8 +394,8 @@ public class OnboardExceptionsService {
                     account_number
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 

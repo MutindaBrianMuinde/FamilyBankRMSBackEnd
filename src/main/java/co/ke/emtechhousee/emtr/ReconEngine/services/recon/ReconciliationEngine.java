@@ -531,6 +531,7 @@ public class ReconciliationEngine {
             persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
                     success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
             varianceTracking.cleanUp();
+            creditService.cleanUp();
         }
     }
 
@@ -685,6 +686,7 @@ public class ReconciliationEngine {
 
 
         } else if (hasManyToManyMatching) {
+
             allCoreTransactionsByDupKey = new ConcurrentHashMap<>(uniqueCoreTransactions);
             Map<String, Transactions> finalAllCoreTransactionsByDupKey = allCoreTransactionsByDupKey;
             AtomicInteger coreDupCounter = new AtomicInteger();
@@ -768,6 +770,7 @@ public class ReconciliationEngine {
             allThirdPartyTransactionsByDupKey = new ConcurrentHashMap<>(uniqueThirdPartyTransactions);
         }
 
+        creditService.flushLedgerEntries();
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
@@ -864,6 +867,7 @@ public class ReconciliationEngine {
                 tpis, rules, glNumberMatchWithStatementAccount, processingDate, tpKeyFn,
                 isStreamEnabled, isMultiPairerResolution, sessionId, creditAmortizationEnabled);
 
+
         Set<String> matchedCoreKeys = oneToOneResult.coreToThirdParty.keySet();
         Set<String> matchedThirdPartyKeys = new HashSet<>(oneToOneResult.coreToThirdParty.values());
 
@@ -875,7 +879,9 @@ public class ReconciliationEngine {
 
         BigDecimal tolerance = resolveTolerance(rules, coreMap);
 
+
         MatchResult manyToManyResult = findManyToManyMatches(engineResult.coreGroups, engineResult.thirdPartyGroups, processingDate, tolerance, sessionId, creditAmortizationEnabled);
+        log.info("DONE MANY TO MANY MATCHING");
 
         return combineMatchResults(oneToOneResult, manyToManyResult);
     }
