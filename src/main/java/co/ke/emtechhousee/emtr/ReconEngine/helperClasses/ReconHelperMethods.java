@@ -1085,13 +1085,19 @@ public class ReconHelperMethods {
 
     private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, ModuleSession session) {
         List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
+        boolean creditAmortizationEnabled = moduleTypeRepo.existsByIdAndCreditAmortizationEnabledTrue(moduleTypeId);
         if (outstandingStatuses.isEmpty()) {
             return Collections.emptyList();
+        }
+        if(creditAmortizationEnabled){
+            return transactionsRepository.findOutstandingItemsByModuleAndStatusesForCreditAmortization(
+                    moduleTypeId, outstandingStatuses, processingDate);
         }
         if (session != null) {
             return transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
                     moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder());
         }
+
         return transactionsRepository.findOutstandingItemsByModuleAndStatuses(
                 moduleTypeId, outstandingStatuses, processingDate);
     }
@@ -1118,9 +1124,6 @@ public class ReconHelperMethods {
         return transactionRecords.stream()
                 .filter(Objects::nonNull)
                 .map(txn -> {
-                    boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())
-                            && !Boolean.TRUE.equals(moduleType.getAmortizeCredits());
-                    boolean isDebit = creditAmortizationEnabled && CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType());
                     Transactions transaction = Transactions.builder()
                             .rrn(txn.getRrn())
                             .solId(txn.getSolId())
@@ -1550,66 +1553,66 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(reconDate, moduleType, ReconMgtStatus.COMPLETED);
     }
 
-    public void keepOutstandingStatusesOnce(Long moduleTypeId, Transactions txn, String newStatus, Date reconDate, Long sessionId) {
-        ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
 
+    public void keepOutstandingStatusesOnce(ModuleType moduleType, Transactions txn, String newStatus, Date reconDate, Long sessionId) {
+        if (Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())) {
 
-
-        if (txn.getOutstandingTrackers() == null) {
-            txn.setOutstandingTrackers(new ArrayList<>());
-        }
-
-
-        if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())){
             if (txn.getCreditAmortizationTrackers() == null) {
                 txn.setCreditAmortizationTrackers(new ArrayList<>());
             }
-            CreditAmortizationTracker lastTrackerRecord =
-                    creditAmortizationTrackerRepository
-                            .findTopByTransactionIdAndReconDateBeforeOrderByReconDateDesc(
-                                    txn.getId(),
-                                    reconDate
-                            )
-                            .orElse(null);
+            CreditAmortizationTracker tracker = txn.getCreditAmortizationTrackers().stream()
+                    .filter(t -> Objects.equals(txn.getTranAmount(), t.getTranAmount()))
+                    .findFirst()
+                    .orElse(null);
+            
+            if (tracker != null){
+                tracker.setCounter(tracker.getCounter() + 1);
+                tracker.setLastSeenDate(reconDate);
 
+            } else {
+                BigDecimal previousAmount = txn.getCreditAmortizationTrackers().isEmpty() ? txn.getOriginalAmount() : txn.getCreditAmortizationTrackers().getFirst().getTranAmount();
+                txn.getCreditAmortizationTrackers().add(
+                        CreditAmortizationTracker.builder()
+                                .firstSeenDate(reconDate)
+                                .lastSeenDate(reconDate)
+                                .counter(1)
+                                .transaction(txn)
+                                .previousAmount(previousAmount)
+                                .status(newStatus)
+                                .reconDate(reconDate)
+                                .tranAmount(txn.getTranAmount())
+                                .build()
+                );
+            }
 
-            BigDecimal previousAmount = lastTrackerRecord != null
-                    ? lastTrackerRecord.getTranAmount()
-                    : txn.getOriginalAmount();
-
-            txn.getCreditAmortizationTrackers().add(
-                    CreditAmortizationTracker.builder()
-                            .transaction(txn)
-                            .status(newStatus)
-                            .reconDate(reconDate)
-                            .previousAmount(previousAmount)
-                            .tranAmount(txn.getTranAmount())
-                            .build()
-            );
-
+        }else{
+            if (txn.getOutstandingTrackers() == null) {
+                txn.setOutstandingTrackers(new ArrayList<>());
+            }
+            NewOutstandingTracker tracker = txn.getOutstandingTrackers().stream()
+                    .filter(t -> newStatus.equals(t.getStatus()))
+                    .findFirst()
+                    .orElse(null);
+            if (tracker != null) {
+                tracker.setCounter(tracker.getCounter() + 1);
+                tracker.setLastSeenDate(reconDate);
+                tracker.setLastSeenSessionId(sessionId);
+            } else {
+                txn.getOutstandingTrackers().add(
+                        NewOutstandingTracker.builder()
+                                .transaction(txn)
+                                .status(newStatus)
+                                .firstSeenDate(reconDate)
+                                .lastSeenDate(reconDate)
+                                .lastSeenSessionId(sessionId)
+                                .firstSeenSessionId(sessionId)
+                                .counter(1)
+                                .build()
+                );
+            }
         }
 
-        NewOutstandingTracker tracker = txn.getOutstandingTrackers().stream()
-                .filter(t -> newStatus.equals(t.getStatus()))
-                .findFirst()
-                .orElse(null);
-        if (tracker != null) {
-            tracker.setCounter(tracker.getCounter() + 1);
-            tracker.setLastSeenDate(reconDate);
-            tracker.setLastSeenSessionId(sessionId);
-        } else {
-            txn.getOutstandingTrackers().add(
-                    NewOutstandingTracker.builder()
-                            .transaction(txn)
-                            .status(newStatus)
-                            .firstSeenDate(reconDate)
-                            .lastSeenDate(reconDate)
-                            .lastSeenSessionId(sessionId)
-                            .firstSeenSessionId(sessionId)
-                            .counter(1)
-                            .build()
-            );
-        }
+
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {

@@ -45,4 +45,13 @@ public class CreditAmortizationTracker {
 
     private BigDecimal previousAmount;
 
+    @Temporal(TemporalType.DATE)
+    private Date firstSeenDate;
+
+    @Temporal(TemporalType.DATE)
+    private Date lastSeenDate;
+
+    @Builder.Default
+    private Integer counter = 1;
+
 }

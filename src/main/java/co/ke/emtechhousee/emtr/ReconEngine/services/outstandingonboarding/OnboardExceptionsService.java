@@ -176,6 +176,7 @@ public class OnboardExceptionsService {
                     "payment_tracking_id", "paymentTrackingId");
             final Integer branchIdx      = getColumnIndex(columnMap, "branch", "branch code");
             final Integer currencyIdx    = columnMap.get("currency");
+            final Integer accountNumberIdx = getColumnIndex(columnMap, "account number", "account_number", "acct no", "acct_no");
 
             // ── Batch structures 
             List<Object[]> batchArgs = new ArrayList<>(BATCH_SIZE);
@@ -262,14 +263,8 @@ public class OnboardExceptionsService {
                 String paymentTrackingId = paymentTrackingIdx != null ? getString(row.getCell(paymentTrackingIdx)) : null;
                 String branch = branchIdx != null ? helperMethods.formatBranch(getString(row.getCell(branchIdx))) : null;
                 String currency = currencyIdx != null ? getString(row.getCell(currencyIdx)) : null;
+                String accountNumber = accountNumberIdx != null ? getString(row.getCell(accountNumberIdx)) : null;
                 String uniqueRef = UUID.randomUUID().toString();
-
-//                if(Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled()) && derivedTranType.equalsIgnoreCase("C") && !derivedTranType.toLowerCase().startsWith("amortization")) {
-//                    derivedTranType = "D";
-//                    parsedAmount = parsedAmount.negate();
-//
-//                }
-
 
                 SourceType source = resolveSource(sourceVal, derivedTranType);
 
@@ -296,8 +291,9 @@ public class OnboardExceptionsService {
                         parsedAmount,                                       // 18 total_amount
                         parsedAmount,                                       // 19 original_amount
                         source != null ? source.name() : null,              // 20 source
-                        Boolean.FALSE,                                       // 21 is_verified
-                        uniqueRef
+                        Boolean.FALSE,                                      // 21 is_verified
+                        uniqueRef,
+                        accountNumber
                 };
 
                 batchArgs.add(args);
@@ -366,43 +362,28 @@ public class OnboardExceptionsService {
     }
 
 
-    private void insertBatch(List<Object[]> batchArgs) {
+   private void insertBatch(List<Object[]> batchArgs) {
         if (batchArgs.isEmpty()) return;
 
-        String sql = """
+        final String sql = """
                 INSERT INTO transactions (
-                    id,
-                    recon_date,
-                    value_date,
-                    rrn,
-                    tran_particular,
-                    gl_maintenance_id,
-                    module_type_id,
-                    status,
-                    processed_date,
-                    card_number,
-                    tran_date,
-                    tran_particular2,
-                    tran_id,
-                    trn_ref_no
-                    payment_tracking_id,
-                    branch,
-                    transaction_currency,
-                    tran_type,
-                    tran_amount,
-                    total_amount,
-                    original_amount,
-                    source,
-                    is_verified,
-                    unique_ref
+                    id, recon_date, value_date, rrn, tran_particular,
+                    gl_maintenance_id, module_type_id, status, processed_date,
+                    card_number, tran_date, tran_particular2, tran_id, trn_ref_no,
+                    payment_tracking_id, branch, transaction_currency, tran_type,
+                    tran_amount, total_amount, original_amount, source,
+                    is_verified, unique_ref, account_number
                 ) VALUES (
                     nextval('transactions_seq'),
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """;
 
         jdbcTemplate.batchUpdate(sql, batchArgs);
     }
+
+
 
     private String computeSha256(byte[] data) {
         try {
