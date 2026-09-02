@@ -694,27 +694,33 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long currentSessionId, Long moduleId) {
+    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long sessionId, Long moduleId) {
         LocalDate targetLocalDate = toLocalDate(targetDate);
         long tStart = System.currentTimeMillis();
 
+
+        Integer currentSessionOrder=moduleSessionRepository.findById(sessionId)
+                .orElseThrow(()->new ResourceNotFoundException("Module Session not found")).getSessionOrder();
 
 
         Integer maxModuleSession=null;
 
         ModuleSession currentModuleSession=null;
-        if (currentSessionId != null) {
+
+        if (sessionId != null) {
              maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
                     .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
             log.warn("max session id is {}",maxModuleSession);
-            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
+//            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
+            currentModuleSession  = moduleSessionRepository.findById(sessionId).orElseThrow(()->new ResourceNotFoundException("Module session not found")    );
+
             log.warn("current module session {}",currentModuleSession);
         }
 
         for (Transactions transaction : transactions) {
             long tTxn = System.currentTimeMillis();
 
-            if (currentSessionId == null || currentSessionId == 1) {
+            if (currentSessionOrder == null || currentSessionOrder == 1) {
                 transaction.setLastCheckedDate(previousDate);
 
             }
@@ -728,7 +734,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 }
 
                 assert currentModuleSession != null;
-                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
+                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, Long.valueOf(currentSessionOrder),currentModuleSession, Long.valueOf(maxModuleSession));
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
             }
@@ -772,7 +778,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //        log.warn("Current session order :: {} ", sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousDate,maxModuleSession)
-                : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId,moduleSession);
+                : resolveStatusFromPreviousSession(transaction, targetLocalDate,moduleSession);
 //        log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
 //                transaction.getId(), transaction.getOutstandingTrackers(), previousStatus);
 
@@ -817,7 +823,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 .orElse(null);
     }
 
-    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId,ModuleSession moduleSession) {
+    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, ModuleSession moduleSession) {
         var previousOuTracker = transaction.getOutstandingTrackers().stream()
                 .max(Comparator.comparing(NewOutstandingTracker::getLastSeenDate))
                 .stream().max(Comparator.comparingLong(NewOutstandingTracker::getLastSeenSessionId))
