@@ -307,7 +307,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
                 if (requestSession.getSessionOrder().compareTo(expectedSessionOrder) < 0) {
-                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed");
+                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed. Make sure you select the most recent session");
                 }
             }
             log.warn("starting roll back ");
@@ -699,28 +699,35 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         long tStart = System.currentTimeMillis();
 
 
-        Integer currentSessionOrder=moduleSessionRepository.findById(sessionId)
-                .orElseThrow(()->new ResourceNotFoundException("Module Session not found")).getSessionOrder();
-
+        Integer currentSessionOrder=null;
 
         Integer maxModuleSession=null;
+
+
+        Long maxModuleSessionId=null;
 
         ModuleSession currentModuleSession=null;
 
         if (sessionId != null) {
              maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
                     .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
-            log.warn("max session id is {}",maxModuleSession);
+
+
+            maxModuleSessionId = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
+                    .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getId();
+            log.warn("max session order is {}",maxModuleSession);
+            log.warn("max module session id is {}",maxModuleSessionId);
 //            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
             currentModuleSession  = moduleSessionRepository.findById(sessionId).orElseThrow(()->new ResourceNotFoundException("Module session not found")    );
 
-            log.warn("current module session {}",currentModuleSession);
+            currentSessionOrder=currentModuleSession.getSessionOrder();
+            log.warn("current session order {}",currentSessionOrder);
         }
 
         for (Transactions transaction : transactions) {
             long tTxn = System.currentTimeMillis();
 
-            if (currentSessionOrder == null || currentSessionOrder == 1) {
+            if (sessionId == null || currentSessionOrder == 1) {
                 transaction.setLastCheckedDate(previousDate);
 
             }
@@ -734,7 +741,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 }
 
                 assert currentModuleSession != null;
-                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, Long.valueOf(currentSessionOrder),currentModuleSession, Long.valueOf(maxModuleSession));
+                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate,sessionId,currentModuleSession,maxModuleSessionId);
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
             }
@@ -775,7 +782,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     private void handleSessionAwareTransaction(Transactions transaction, Date previousDate, LocalDate targetLocalDate, Long currentSessionId,ModuleSession moduleSession,Long maxModuleSession) {
 
         int sessionOrder = moduleSession.getSessionOrder();
-//        log.warn("Current session order :: {} ", sessionOrder);
+        log.warn("Current session order :: {} ", sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousDate,maxModuleSession)
                 : resolveStatusFromPreviousSession(transaction, targetLocalDate,moduleSession);
