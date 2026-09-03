@@ -782,7 +782,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     private void handleSessionAwareTransaction(Transactions transaction, Date previousDate, LocalDate targetLocalDate, Long currentSessionId,ModuleSession moduleSession,Long maxModuleSession) {
 
         int sessionOrder = moduleSession.getSessionOrder();
-        log.warn("Current session order :: {} ", sessionOrder);
+//        log.warn("Current session order :: {} ", sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousDate,maxModuleSession)
                 : resolveStatusFromPreviousSession(transaction, targetLocalDate,moduleSession);
