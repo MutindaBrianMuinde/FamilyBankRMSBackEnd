@@ -239,6 +239,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         Path path = Path.of(Paths.get(userLogs) + "/" + fileName);
 
         try {
+            // FileWriter does not create missing parent directories — ensure they exist first.
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             if (Files.exists(path)) {
                 FileWriter writer = new FileWriter(path.toFile(), true);
                 writer.write("\n" + "method: " + method + " uri: " + uri + " queryString: " + queryString + " " +
