@@ -10,9 +10,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * A named, reusable chunking strategy (Section 10.x). Where {@link IndexProfile} used to
- * carry chunking configuration inline, a strategy is now a first-class, named entity so it
- * can be authored once and referenced by many {@link RagProfile}s.
+ * A named, reusable chunking strategy (Section 10.x). A strategy is a first-class, named
+ * entity so it can be authored once and referenced by many {@link RagProfile}s.
  *
  * <p>The {@code type} follows the same vocabulary the chunk-preview endpoint understands:
  * {@code HEADING | FIXED_LENGTH | DELIMITER | RECURSIVE | REGEX}. Type-specific parameters

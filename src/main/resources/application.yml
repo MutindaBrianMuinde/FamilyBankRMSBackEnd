@@ -1,4 +1,8 @@
-project-dir: /home/manu/code/new_recon/fam-recon-master-backend
+# Base directory for runtime file resources (logs, certs, etc.).
+# Must end with a trailing slash — properties below concatenate directly (e.g. ${project-dir}src/...).
+# Relative "./" resolves to the process working directory (the backend module root) and works on
+# both Windows and Linux. Override with an absolute path per environment if needed.
+project-dir: ./
 
 production: false
 samesite: Strict
@@ -14,20 +18,40 @@ server:
     max-swallow-size: 200MB
 
 spring:
-  profiles:
-    # Production default is gemini. Override locally by setting SPRING_PROFILES_ACTIVE=ollama.
-    active: ${SPRING_PROFILES_ACTIVE:gemini}
+  # ── AI boot configuration ────────────────────────────────────────────────────
+  # The app boots with a single, deterministic embedding model: Ollama bge-m3 (1024-dim,
+  # local, no API key/quota). This is the ONLY thing wired at startup — it exists solely so
+  # Spring AI's PgVectorStore auto-config has exactly one EmbeddingModel bean and can create
+  # the 1024-dim `vector_store` table on first boot.
+  #
+  # Everything else (chat models, alternate embedding providers like Gemini/OpenAI, RAG
+  # profiles, chunking) is configured by the admin AT RUNTIME through the app's admin UI and
+  # persisted in the AiModelConfig registry. ModelResolver builds those on demand; there is
+  # no need for provider-specific Spring profiles anymore.
+  #
+  # Provider starters (Ollama, Google GenAI) are all on the classpath, so several model
+  # auto-configs would activate and create competing beans. We exclude everything except the
+  # one Ollama embedding auto-config to keep boot unambiguous:
+  #   - OllamaChatAutoConfiguration            → chat is runtime-resolved, no boot bean needed
+  #   - GoogleGenAi chat + embedding autoconfig → added at runtime by the admin, not at boot
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiTextEmbeddingAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiEmbeddingConnectionAutoConfiguration
 
-#  Spring AI — provider-specific model config lives in application-{provider}.yml profiles.
-#  Activate with: SPRING_PROFILES_ACTIVE=gemini  (or ollama, openai, etc.)
-#  The dimension is supplied by the active profile via the ai.embedding.dimension property.
   ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      embedding:
+        model: ${AI_EMBEDDING_MODEL:bge-m3}   # 1024-dim boot embedding
     vectorstore:
       pgvector:
         initialize-schema: true          # Spring AI creates vector_store on first boot if absent
-        index-type: HNSW
+        index-type: HNSW                  # bge-m3 is 1024-dim — safely under HNSW's 2000-dim limit
         distance-type: COSINE_DISTANCE
-        dimensions: ${ai.embedding.dimension:1024}  # driven by the active provider profile
+        dimensions: ${ai.embedding.dimension:1024}
   servlet:
     multipart:
       max-file-size: 200MB
@@ -72,7 +96,7 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecondb
+    url: jdbc:postgresql://localhost:5432/famrecondb_2
     username: recon
     password:
 
@@ -209,16 +233,27 @@ secret:
   key: ${SFTP_ENCRYPTION_KEY:8aa57d4a85333c6dee98947ba9b5d3cd3debc1ca3e8910b22fea22749bacacf3}
 
 
-# Custom AI properties — read by AiProperties bean (NOT Spring AI).
-# Drives provenance stamping in kb_chunk_registry (embedding_model, embedding_dim)
-# and stale-chunk detection in AiAdminController.
-# Values are set by the active provider profile (application-gemini.yml, application-ollama.yml, etc.)
-# Defaults here point to Ollama so the app starts even without a profile set.
+# Custom AI properties — read by the AiProperties bean (NOT Spring AI).
+# These seed the AiModelConfig registry on first boot (AiConfigSeeder) and drive provenance
+# stamping in kb_chunk_registry (embedding_model, embedding_dim).
+#
+# Embedding is fixed at boot to Ollama bge-m3 / 1024-dim (matches the wired boot bean and the
+# vector_store table dimension). Chat has no boot bean — the admin configures the chat model at
+# runtime via the admin UI; the values below are only the initial seed for the registry and can
+# be changed in-app without a restart.
 ai:
   embedding:
-    provider: ${AI_EMBEDDING_PROVIDER:ollama}
+    provider: ollama
     model: ${AI_EMBEDDING_MODEL:bge-m3}
+    # Boot/default embedding dimension. bge-m3 is 1024-dim (under HNSW's 2000 cap). The seeder
+    # uses this as the default embedding model. Hosted models (e.g. gemini) are added at runtime
+    # via the admin UI; ingestion/query resolve the ACTIVE profile's table + dimension at runtime.
     dimension: ${AI_EMBEDDING_DIMENSION:1024}
   chat:
     provider: ${AI_CHAT_PROVIDER:ollama}
     model: ${AI_CHAT_MODEL:qwen3:4b}
+  # Persistent knowledge-base file store. MUST live outside the repo/deployment artifact on a
+  # durable, backed-up volume — uploaded source docs are kept here so the corpus can be
+  # re-chunked / re-embedded on a chunking or embedding-model change without user re-upload.
+  kb:
+    storage-dir: ${AI_KB_DIR:C:/Users/X1 Carbon/Documents/EMTECH PROJECTS/ReconMaster/kb-store}

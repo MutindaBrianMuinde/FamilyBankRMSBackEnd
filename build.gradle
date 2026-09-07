@@ -70,10 +70,11 @@ dependencies {
 	// Ollama: local embedding (bge-m3) + optional local chat
 	// Renamed in Spring AI 1.1.x: spring-ai-ollama-spring-boot-starter → spring-ai-starter-model-ollama
 	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
-	// Gemini: hosted chat model (gemini-2.0-flash)
-	// The Gemini embedding starter is NOT included — quota issues; using Ollama for embedding.
-	// To re-enable Gemini embeddings later: add spring-ai-starter-model-google-genai-embedding
+	// Gemini: hosted chat model (gemini-2.0-flash) + embedding (gemini-embedding-2)
 	implementation 'org.springframework.ai:spring-ai-starter-model-google-genai'
+	// Gemini embeddings (gemini-embedding-2, text-embedding-004)
+	// Supports standard real-time API and optional Batch API for high-throughput scenarios
+	implementation 'org.springframework.ai:spring-ai-starter-model-google-genai-embedding'
 
 	// ── OpenAI (future alternative) ──────────────────────────────────────────
 	// implementation 'org.springframework.ai:spring-ai-openai-spring-boot-starter'

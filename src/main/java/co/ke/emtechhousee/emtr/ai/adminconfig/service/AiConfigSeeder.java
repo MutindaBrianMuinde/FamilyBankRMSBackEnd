@@ -2,15 +2,13 @@ package co.ke.emtechhousee.emtr.ai.adminconfig.service;
 
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ChunkingStrategy;
-import co.ke.emtechhousee.emtr.ai.adminconfig.entity.IndexProfile;
-import co.ke.emtechhousee.emtr.ai.adminconfig.entity.IndexProfileStatus;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelType;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfile;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfileBuildStatus;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RuntimeProfile;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.AiModelConfigRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.ChunkingStrategyRepository;
-import co.ke.emtechhousee.emtr.ai.adminconfig.repository.IndexProfileRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.RagProfileRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.RuntimeProfileRepository;
 import co.ke.emtechhousee.emtr.ai.config.AiProperties;
@@ -33,7 +31,6 @@ import java.time.LocalDateTime;
 public class AiConfigSeeder {
 
     private final RuntimeProfileRepository runtimeRepo;
-    private final IndexProfileRepository indexRepo;
     private final AiModelConfigRepository modelRepo;
     private final ChunkingStrategyRepository chunkingRepo;
     private final RagProfileRepository ragProfileRepo;
@@ -75,48 +72,9 @@ public class AiConfigSeeder {
             log.info("Seeded default runtime profile (v1)");
         }
 
-        if (indexRepo.count() == 0) {
-            IndexProfile ip = IndexProfile.builder()
-                    .name(aiProperties.getEmbedding().getModel() + " " + aiProperties.getEmbedding().getDimension() + " / heading split")
-                    .status(IndexProfileStatus.ACTIVE)
-                    .embeddingProvider(aiProperties.getEmbedding().getProvider())
-                    .embeddingModel(aiProperties.getEmbedding().getModel())
-                    .embeddingBaseUrl("")
-                    .dimension(aiProperties.getEmbedding().getDimension())
-                    .batchSize(100)
-                    .chunkingStrategy("HEADING")
-                    .chunkingParams("{\"headingLevel\":2}")
-                    .chunkCount(0)
-                    .createdBy("system")
-                    .createdAt(LocalDateTime.now())
-                    .promotedAt(LocalDateTime.now())
-                    .build();
-            IndexProfile saved = indexRepo.save(ip);
-            saved.setVectorTable("vector_store"); // Phase-1 uses Spring AI's default table
-            indexRepo.save(saved);
-            log.info("Seeded active index profile: {}", saved.getName());
-        }
-
         if (modelRepo.count() == 0) {
-            // Seed the currently-wired LLM + embedding models so the registry reflects reality on day one.
-            modelRepo.save(AiModelConfig.builder()
-                    .modelType(ModelType.LLM)
-                    .provider(toModelProvider(aiProperties.getChat().getProvider()))
-                    .name(aiProperties.getChat().getModel())
-                    .baseUrl("")
-                    .apiKey("")
-                    .temperature(0.2)
-                    .maxOutputTokens(2048)
-                    .contextWindow(32000L)
-                    .supportsTools(true)
-                    .supportsJsonSchema(true)
-                    .supportsStreaming(true)
-                    .isDefault(true)
-                    .active(true)
-                    .createdBy("system")
-                    .createdAt(LocalDateTime.now())
-                    .build());
-
+            // Seed ONLY the default embedding model (bge-m3 via Ollama). The LLM and any hosted
+            // embedding (e.g. Gemini) are created by the admin at runtime through the UI.
             modelRepo.save(AiModelConfig.builder()
                     .modelType(ModelType.EMBEDDING)
                     .provider(toModelProvider(aiProperties.getEmbedding().getProvider()))
@@ -131,7 +89,9 @@ public class AiConfigSeeder {
                     .createdAt(LocalDateTime.now())
                     .build());
 
-            log.info("Seeded default LLM + embedding models into the registry");
+            log.info("Seeded default embedding model ({}/{} {}d) into the registry",
+                    aiProperties.getEmbedding().getProvider(), aiProperties.getEmbedding().getModel(),
+                    aiProperties.getEmbedding().getDimension());
         }
 
         // Seed a default named chunking strategy so RAG profiles have something to reference.
@@ -148,37 +108,8 @@ public class AiConfigSeeder {
             log.info("Seeded default chunking strategy: {}", cs.getName());
         }
 
-        // Seed one active RAG profile composed from the default models + chunking strategy.
-        if (ragProfileRepo.count() == 0) {
-            AiModelConfig defaultLlm = modelRepo.findByModelType(ModelType.LLM).stream()
-                    .filter(AiModelConfig::isDefault).findFirst().orElse(null);
-            AiModelConfig defaultEmbedding = modelRepo.findByModelType(ModelType.EMBEDDING).stream()
-                    .filter(AiModelConfig::isDefault).findFirst().orElse(null);
-            ChunkingStrategy defaultStrategy = chunkingRepo.findAllByOrderByCreatedAtDesc().stream()
-                    .findFirst().orElse(null);
-
-            if (defaultLlm != null && defaultEmbedding != null && defaultStrategy != null) {
-                RagProfile rp = RagProfile.builder()
-                        .name("Default profile")
-                        .description("Auto-generated from the current wired configuration.")
-                        .embeddingModelId(defaultEmbedding.getId())
-                        .llmModelId(defaultLlm.getId())
-                        .rerankEnabled(false)
-                        .rerankModelId(null)
-                        .chunkingStrategyId(defaultStrategy.getId())
-                        .topK(8)
-                        .similarityFloor(0.62)
-                        .active(true)
-                        .createdBy("system")
-                        .createdAt(LocalDateTime.now())
-                        .activatedAt(LocalDateTime.now())
-                        .build();
-                ragProfileRepo.save(rp);
-                log.info("Seeded active RAG profile: {}", rp.getName());
-            } else {
-                log.warn("Skipped seeding default RAG profile — missing default LLM/embedding/strategy");
-            }
-        }
+        // NOTE: No RAG profile is auto-seeded. The admin creates the LLM and any hosted embedding
+        // model, then composes and activates a RAG profile through the UI.
     }
 
     /**

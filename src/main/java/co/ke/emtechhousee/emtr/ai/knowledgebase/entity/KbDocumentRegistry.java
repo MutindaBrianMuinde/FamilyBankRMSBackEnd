@@ -36,6 +36,15 @@ public class KbDocumentRegistry {
     @Column(name = "file_name", nullable = false, length = 255)
     private String fileName;
 
+    /**
+     * Path to the persisted source file, relative to the configured KB storage root
+     * (see {@code ai.kb.storage-dir}). The raw file is kept on disk so the corpus can be
+     * re-chunked / re-embedded (e.g. on a chunking or embedding-model change) without asking
+     * the user to re-upload. Null for PRODUCT docs that come from the classpath.
+     */
+    @Column(name = "file_path", length = 1000)
+    private String filePath;
+
     /** Document classification for retrieval filtering: user_guide | technical */
     @Column(name = "doc_type", nullable = false, length = 50)
     private String docType;

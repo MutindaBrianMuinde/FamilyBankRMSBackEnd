@@ -55,33 +55,6 @@ public class AiConfigController {
         return ResponseEntity.ok(ResponseBuilder.success(service.updateRuntimeProfile(dto), "Runtime profile saved"));
     }
 
-    // ── Index profiles (ingest-time) ────────────────────────────────────────────
-    @GetMapping("/index-profiles")
-    public ResponseEntity<ApiResponse<List<IndexProfileDto>>> listProfiles() {
-        return ResponseEntity.ok(ResponseBuilder.success(service.listIndexProfiles(), "Index profiles loaded"));
-    }
-
-    @PostMapping("/index-profiles")
-    public ResponseEntity<ApiResponse<IndexProfileDto>> createProfile(@RequestBody CreateIndexProfileRequest req) {
-        return ResponseEntity.ok(ResponseBuilder.success(service.createIndexProfile(req), "Draft index profile created"));
-    }
-
-    @PostMapping("/index-profiles/{id}/build")
-    public ResponseEntity<ApiResponse<BuildProfileResponse>> buildProfile(@PathVariable UUID id) {
-        return ResponseEntity.ok(ResponseBuilder.success(service.buildIndexProfile(id), "Rebuild started"));
-    }
-
-    @PostMapping("/index-profiles/{id}/promote")
-    public ResponseEntity<ApiResponse<IndexProfileDto>> promoteProfile(@PathVariable UUID id) {
-        return ResponseEntity.ok(ResponseBuilder.success(service.promoteIndexProfile(id), "Profile promoted"));
-    }
-
-    @DeleteMapping("/index-profiles/{id}")
-    public ResponseEntity<ApiResponse<?>> retireProfile(@PathVariable UUID id) {
-        service.retireIndexProfile(id);
-        return ResponseEntity.ok(ResponseBuilder.success(null, "Profile retired"));
-    }
-
     // ── Model registry (LLM / EMBEDDING / RERANKER) ─────────────────────────────
     @GetMapping("/models")
     public ResponseEntity<ApiResponse<List<ModelConfigDto>>> listModels() {

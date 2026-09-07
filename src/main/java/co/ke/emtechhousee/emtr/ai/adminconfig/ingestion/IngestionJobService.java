@@ -16,6 +16,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * Bulk-upload ingestion with live, per-document progress (Section 10.7/10.8).
@@ -65,6 +67,8 @@ public class IngestionJobService {
     private final AiConfigAuditRepository auditRepo;
     private final ModelResolver modelResolver;
     private final SimpMessagingTemplate messagingTemplate;
+    private final co.ke.emtechhousee.emtr.ai.knowledgebase.service.KbFileStore fileStore;
+    private final co.ke.emtechhousee.emtr.ai.adminconfig.service.GeminiBatchEmbeddingService batchEmbeddingService;
 
     /** STOMP topic that carries the full live snapshot of a job to the admin UI. */
     static final String TOPIC_PREFIX = "/topic/ai.ingestion.";
@@ -82,7 +86,9 @@ public class IngestionJobService {
                                KbDocumentRegistryRepository docRegistry,
                                AiProperties aiProperties, MarkdownChunker chunker,
                                AiConfigAuditRepository auditRepo, ModelResolver modelResolver,
-                               SimpMessagingTemplate messagingTemplate) {
+                               SimpMessagingTemplate messagingTemplate,
+                               co.ke.emtechhousee.emtr.ai.knowledgebase.service.KbFileStore fileStore,
+                               co.ke.emtechhousee.emtr.ai.adminconfig.service.GeminiBatchEmbeddingService batchEmbeddingService) {
         this.vectorStore = vectorStore;
         this.registry = registry;
         this.docRegistry = docRegistry;
@@ -91,6 +97,8 @@ public class IngestionJobService {
         this.auditRepo = auditRepo;
         this.modelResolver = modelResolver;
         this.messagingTemplate = messagingTemplate;
+        this.fileStore = fileStore;
+        this.batchEmbeddingService = batchEmbeddingService;
     }
 
     private record UploadedFile(String name, byte[] bytes) {}
@@ -221,6 +229,22 @@ public class IngestionJobService {
         
         log.debug("→ Embedding model: {}", embeddingModel);
         log.debug("→ Embedding dimension: {}", embeddingDim);
+
+        // ═══════════════════════════════════════════════════════════════════════════
+        // BATCH API CHECK: If enabled, submit all chunks corpus-wide in ONE batch job
+        // ═══════════════════════════════════════════════════════════════════════════
+        var embeddingConfig = modelResolver.defaultEmbeddingConfig().orElse(null);
+        if (embeddingConfig != null && 
+            embeddingConfig.getProvider() == co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider.GOOGLE &&
+            Boolean.TRUE.equals(embeddingConfig.getUseBatchApi())) {
+            
+            log.info("╔══════════════════════════════════════════════════════════════════════════╗");
+            log.info("║     BATCH API ENABLED - Submitting corpus-wide batch job                ║");
+            log.info("╚══════════════════════════════════════════════════════════════════════════╝");
+            
+            processWithBatchApi(job, plan, embeddingConfig, actor, now);
+            return;  // Embedding completes async; poll triggers vector persistence
+        }
 
         int docIndex = 0;
         for (StoredDocumentPlan docPlan : plan.getDocuments()) {
@@ -382,12 +406,27 @@ public class IngestionJobService {
                 // STEP 5: Update document registry
                 // ═══════════════════════════════════════════════════════════════════
                 int totalActiveChunks = toEmbed.size() + toSkip.size();
+
+                // Persist the raw source file so the corpus can be re-ingested later without
+                // user re-upload (e.g. on a chunking or embedding-model change).
+                String storedPath = null;
+                if (docPlan.getFileContent() != null) {
+                    try {
+                        storedPath = fileStore.write(relativePathFor(docPlan.getDocId(), docPlan.getFileName()),
+                                docPlan.getFileContent().getBytes(StandardCharsets.UTF_8));
+                    } catch (Exception e) {
+                        log.warn("  → Could not persist source file for {}: {}", docPlan.getDocId(), e.getMessage());
+                    }
+                }
+                final String storedPathFinal = storedPath;
+
                 docRegistry.findByDocId(docPlan.getDocId()).ifPresentOrElse(
                         existing -> {
                             existing.setLastIngestedAt(now);
                             existing.setTotalChunks(totalActiveChunks);
                             existing.setFileHash(docPlan.getFileHash());
                             existing.setStatus("ACTIVE");
+                            if (storedPathFinal != null) existing.setFilePath(storedPathFinal);
                             docRegistry.save(existing);
                             log.debug("  ✓ Updated document registry entry");
                         },
@@ -395,6 +434,7 @@ public class IngestionJobService {
                             docRegistry.save(KbDocumentRegistry.builder()
                                     .docId(docPlan.getDocId())
                                     .fileName(docPlan.getFileName())
+                                    .filePath(storedPathFinal)
                                     .docType(docPlan.getDocType())
                                     .source("CLIENT")
                                     .uploadedBy(actor)
@@ -461,6 +501,366 @@ public class IngestionJobService {
 
     public IngestionJob getJob(String jobId) {
         return jobs.get(jobId);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // GEMINI BATCH API PATH (corpus-wide async embedding)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Processes ingestion via Gemini Batch API: collects ALL chunks across ALL documents and
+     * submits them in ONE batch job. Embedding completes asynchronously; the scheduled poller
+     * detects SUCCEEDED and triggers vector persistence + registry updates.
+     */
+    private void processWithBatchApi(IngestionJob job, StoredPlan plan, 
+                                     co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig embeddingConfig,
+                                     String actor, LocalDateTime now) {
+        try {
+            String embeddingModel = embeddingConfig.getName();
+            int embeddingDim = embeddingConfig.getDimension() != null ? embeddingConfig.getDimension() : 768;
+
+            // ═══════════════════════════════════════════════════════════════════════
+            // STEP 1: Collect ALL chunks that need embedding across ALL documents
+            // ═══════════════════════════════════════════════════════════════════════
+            List<BatchChunkInfo> allChunks = new ArrayList<>();
+            int chunkIndex = 0;
+
+            for (StoredDocumentPlan docPlan : plan.getDocuments()) {
+                if (docPlan.getStatus() == DocumentStatus.UNCHANGED ||
+                    docPlan.getStatus() == DocumentStatus.PARSE_ERROR) {
+                    continue;
+                }
+
+                for (StoredChunkPlan chunk : docPlan.getChunks()) {
+                    if (chunk.getAction() == ChunkAction.NEW_EMBED || chunk.getAction() == ChunkAction.RE_EMBED) {
+                        String key = "chunk-" + chunkIndex++;
+                        String vectorId = UUID.randomUUID().toString();
+                        
+                        allChunks.add(new BatchChunkInfo(
+                                key,
+                                vectorId,
+                                docPlan.getDocId(),
+                                docPlan.getDocType(),
+                                chunk.getSection(),
+                                chunk.getContentHash(),
+                                chunk.getEmbedContent()
+                        ));
+                    }
+                }
+            }
+
+            if (allChunks.isEmpty()) {
+                log.info("→ No chunks to embed, completing immediately");
+                job.setStatus("COMPLETED");
+                publish(job);
+                return;
+            }
+
+            log.info("→ Collected {} total chunk(s) for batch embedding", allChunks.size());
+
+            // ═══════════════════════════════════════════════════════════════════════
+            // STEP 2: Build the durable chunk mapping JSON
+            // ═══════════════════════════════════════════════════════════════════════
+            var objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var mappingNode = objectMapper.createObjectNode();
+            
+            for (BatchChunkInfo info : allChunks) {
+                var chunkNode = objectMapper.createObjectNode();
+                chunkNode.put("docId", info.docId());
+                chunkNode.put("vectorId", info.vectorId());
+                chunkNode.put("section", info.section());
+                chunkNode.put("contentHash", info.contentHash());
+                chunkNode.put("docType", info.docType());
+                // Carry the chunk text through durably so it can be persisted to the
+                // vector store's content column when the batch embeddings return.
+                // The embedding alone cannot reconstruct the text; RAG needs the text
+                // to feed the LLM as context.
+                chunkNode.put("content", info.content());
+                mappingNode.set(info.key(), chunkNode);
+            }
+            String chunkMappingJson = objectMapper.writeValueAsString(mappingNode);
+
+            // ═══════════════════════════════════════════════════════════════════════
+            // STEP 3: Build batch request payload
+            // ═══════════════════════════════════════════════════════════════════════
+            var requestsArray = objectMapper.createArrayNode();
+            for (BatchChunkInfo info : allChunks) {
+                var request = objectMapper.createObjectNode();
+                request.put("key", info.key());
+                
+                var requestBody = objectMapper.createObjectNode();
+                var content = objectMapper.createObjectNode();
+                var parts = objectMapper.createArrayNode();
+                var textPart = objectMapper.createObjectNode();
+                textPart.put("text", info.content());
+                parts.add(textPart);
+                content.set("parts", parts);
+                requestBody.set("content", content);
+                
+                if (embeddingDim != 3072) {
+                    requestBody.put("output_dimensionality", embeddingDim);
+                }
+                
+                request.set("request", requestBody);
+                requestsArray.add(request);
+            }
+            String requestPayload = objectMapper.writeValueAsString(requestsArray);
+
+            // ═══════════════════════════════════════════════════════════════════════
+            // STEP 4: Create and save batch job with durable context
+            // ═══════════════════════════════════════════════════════════════════════
+            var batchJob = co.ke.emtechhousee.emtr.ai.adminconfig.entity.GeminiBatchJob.builder()
+                    .ingestionJobId(job.getJobId())
+                    .docId(null)  // Corpus-wide, not per-doc
+                    .status(co.ke.emtechhousee.emtr.ai.adminconfig.entity.GeminiBatchJobStatus.PENDING)
+                    .totalRequests(allChunks.size())
+                    .embeddingModel(embeddingModel)
+                    .embeddingDimension(embeddingDim)
+                    .modelConfigId(embeddingConfig.getId())
+                    .requestPayload(requestPayload)
+                    .chunkMappingJson(chunkMappingJson)
+                    .createdBy(actor)
+                    .build();
+
+            // Submit to batch service (saves job + calls Google API)
+            batchJob = batchEmbeddingService.submitBatchJob(batchJob, embeddingConfig);
+
+            log.info("→ Batch job submitted: {} ({} chunks)", batchJob.getId(), allChunks.size());
+            log.info("→ Google batch name: {}", batchJob.getGoogleBatchName());
+
+            // ═══════════════════════════════════════════════════════════════════════
+            // STEP 5: Update ingestion job status based on batch completion
+            // ═══════════════════════════════════════════════════════════════════════
+            // batchEmbedContents is synchronous, so batch may already be SUCCEEDED
+            if (batchJob.getStatus() == co.ke.emtechhousee.emtr.ai.adminconfig.entity.GeminiBatchJobStatus.SUCCEEDED) {
+                // Batch completed synchronously - mark ingestion as complete
+                job.setStatus("COMPLETED");
+                for (DocIngestProgress dp : job.getDocuments()) {
+                    dp.setStatus("INDEXED");
+                    dp.setMessage("Embedded via Gemini batch API");
+                }
+                log.info("╔══════════════════════════════════════════════════════════════════════════╗");
+                log.info("║     BATCH EMBEDDING COMPLETED (synchronous)                             ║");
+                log.info("║     Job ID: {}                             ", batchJob.getId());
+                log.info("║     Chunks: {} embedded and indexed                                     ", allChunks.size());
+                log.info("╚══════════════════════════════════════════════════════════════════════════╝");
+            } else {
+                // Batch still pending (async Batch API path, if ever used)
+                job.setStatus("PENDING_BATCH");
+                for (DocIngestProgress dp : job.getDocuments()) {
+                    dp.setStatus("PENDING_BATCH");
+                    dp.setMessage("Awaiting Gemini Batch API completion");
+                }
+                log.info("╔══════════════════════════════════════════════════════════════════════════╗");
+                log.info("║     BATCH JOB SUBMITTED - Embeddings will complete asynchronously       ║");
+                log.info("║     Job ID: {}                             ", batchJob.getId());
+                log.info("║     Chunks: {}                                                          ", allChunks.size());
+                log.info("╚══════════════════════════════════════════════════════════════════════════╝");
+            }
+            publish(job);
+
+            // Audit
+            auditRepo.save(co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiConfigAudit.builder()
+                    .actor(actor)
+                    .action("Batch API ingestion " + (batchJob.getStatus() == co.ke.emtechhousee.emtr.ai.adminconfig.entity.GeminiBatchJobStatus.SUCCEEDED ? "completed" : "submitted"))
+                    .detail(allChunks.size() + " chunk(s) processed via Gemini Batch API, job: " + batchJob.getId())
+                    .build());
+
+        } catch (Exception e) {
+            log.error("Failed to submit batch job: {}", e.getMessage(), e);
+            job.setStatus("FAILED");
+            for (DocIngestProgress dp : job.getDocuments()) {
+                dp.setStatus("FAILED");
+                dp.setMessage("Batch submission failed: " + e.getMessage());
+            }
+            publish(job);
+        }
+    }
+
+    /** Info about a chunk being submitted to batch API. */
+    private record BatchChunkInfo(
+            String key,
+            String vectorId,
+            String docId,
+            String docType,
+            String section,
+            String contentHash,
+            String content
+    ) {}
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // PARAMETERIZED RE-INGEST (for migration engine)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Re-ingests a single document into an explicit target VectorStore.
+     *
+     * <p>Used by the migration engine to re-embed documents when switching to a different
+     * embedding model/dimension. Reads the persisted source file, re-chunks, and embeds
+     * into the provided targetStore — independent of the autowired singleton.
+     *
+     * @param docId           the document ID to re-ingest
+     * @param targetStore     the VectorStore to embed into (e.g., a new table for the new dimension)
+     * @param embeddingModel  the name of the embedding model being used (for registry metadata)
+     * @param embeddingDim    the dimension of the embedding vectors (for registry metadata)
+     * @return the number of chunks successfully embedded, or -1 if the document couldn't be processed
+     */
+    public int reIngestDocument(String docId, VectorStore targetStore, String embeddingModel, int embeddingDim) {
+        log.info("  → Re-ingesting document: {} (model={}, dim={})", docId, embeddingModel, embeddingDim);
+
+        // Load document registry to get file metadata
+        var docOpt = docRegistry.findByDocId(docId);
+        if (docOpt.isEmpty()) {
+            log.warn("    → Document not found in registry: {}", docId);
+            return -1;
+        }
+        var doc = docOpt.get();
+
+        // Read persisted source file
+        if (doc.getFilePath() == null || doc.getFilePath().isBlank()) {
+            log.warn("    → No persisted file path for document: {}", docId);
+            return -1;
+        }
+        String content;
+        try {
+            content = fileStore.readString(doc.getFilePath());
+        } catch (Exception e) {
+            log.warn("    → Could not read persisted file for {}: {}", docId, e.getMessage());
+            return -1;
+        }
+
+        // Chunk the content
+        List<ChunkDocument> chunks = chunker.chunk(content, docId + ".md");
+        if (chunks.isEmpty()) {
+            chunks = fallbackSplit(content, docId, doc.getSource(), doc.getDocType());
+        }
+        if (chunks.isEmpty()) {
+            log.warn("    → No content to embed for: {}", docId);
+            return 0;
+        }
+
+        // Delete old chunk registry entries for this document (migration creates fresh entries)
+        registry.deleteByDocId(docId);
+
+        // Build Document objects for embedding
+        List<Document> documentsToEmbed = new ArrayList<>();
+        List<KbChunkRegistry> registryRows = new ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+
+        for (ChunkDocument chunk : chunks) {
+            String vectorId = UUID.randomUUID().toString();
+
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("doc_id", docId);
+            metadata.put("section", chunk.getSection());
+            metadata.put("source", doc.getSource().toLowerCase());
+            metadata.put("doc_type", doc.getDocType());
+
+            documentsToEmbed.add(new Document(vectorId, chunk.getEmbedContent(), metadata));
+
+            registryRows.add(KbChunkRegistry.builder()
+                    .docId(docId)
+                    .section(chunk.getSection())
+                    .contentHash(sha256(chunk.getRawContent()))
+                    .vectorId(UUID.fromString(vectorId))
+                    .lastIngested(now)
+                    .embeddingModel(embeddingModel)
+                    .embeddingDim(embeddingDim)
+                    .active(true)
+                    .build());
+        }
+
+        // Batch embed into the TARGET store
+        long embedStart = System.currentTimeMillis();
+        targetStore.add(documentsToEmbed);
+        long embedTime = System.currentTimeMillis() - embedStart;
+
+        log.info("    ✓ Embedded {} chunk(s) into target store in {}ms", chunks.size(), embedTime);
+
+        // Save registry rows (they'll have the new embeddingModel/embeddingDim)
+        registry.saveAll(registryRows);
+
+        return chunks.size();
+    }
+
+    /**
+     * Batch re-ingests all documents with persisted files into a target VectorStore.
+     *
+     * <p>Used by the migration engine to rebuild the entire corpus for a new embedding model.
+     * Returns a summary of what was processed.
+     *
+     * @param targetStore     the VectorStore to embed into
+     * @param embeddingModel  the name of the embedding model
+     * @param embeddingDim    the dimension of the embeddings
+     * @return a map with keys: "total", "success", "failed", "chunks"
+     */
+    @Transactional
+    public Map<String, Integer> reIngestAll(VectorStore targetStore, String embeddingModel, int embeddingDim) {
+        return reIngestAll(targetStore, embeddingModel, embeddingDim, null);
+    }
+
+    /**
+     * Progress update during re-ingestion. Passed to the caller's callback on each document completion.
+     */
+    public record ReIngestProgress(int docsTotal, int docsProcessed, int docsFailed, int chunksEmbedded, String currentDocId) {}
+
+    /**
+     * Batch re-ingests all documents with persisted files into a target VectorStore.
+     * Publishes progress via the provided callback after each document.
+     *
+     * @param targetStore       the VectorStore to embed into
+     * @param embeddingModel    the name of the embedding model
+     * @param embeddingDim      the dimension of the embeddings
+     * @param progressCallback  optional callback invoked after each document with current progress
+     * @return a map with keys: "total", "success", "failed", "chunks"
+     */
+    @Transactional
+    public Map<String, Integer> reIngestAll(VectorStore targetStore, String embeddingModel, int embeddingDim,
+                                            Consumer<ReIngestProgress> progressCallback) {
+        log.info("╔══════════════════════════════════════════════════════════════════════════╗");
+        log.info("║                    BULK RE-INGEST STARTED                                ║");
+        log.info("╠══════════════════════════════════════════════════════════════════════════╣");
+        log.info("║ Target model: {}, dimension: {}                                          ", embeddingModel, embeddingDim);
+        log.info("╚══════════════════════════════════════════════════════════════════════════╝");
+
+        List<KbDocumentRegistry> docs = docRegistry.findAll().stream()
+                .filter(d -> "ACTIVE".equals(d.getStatus()) && d.getFilePath() != null && !d.getFilePath().isBlank())
+                .toList();
+
+        int total = docs.size();
+        int success = 0;
+        int failed = 0;
+        int totalChunks = 0;
+
+        log.info("→ Found {} document(s) with persisted files", total);
+
+        // Publish initial progress (0 processed)
+        if (progressCallback != null) {
+            progressCallback.accept(new ReIngestProgress(total, 0, 0, 0, null));
+        }
+
+        for (KbDocumentRegistry doc : docs) {
+            int chunks = reIngestDocument(doc.getDocId(), targetStore, embeddingModel, embeddingDim);
+            if (chunks >= 0) {
+                success++;
+                totalChunks += chunks;
+            } else {
+                failed++;
+            }
+
+            // Publish progress after each document
+            if (progressCallback != null) {
+                progressCallback.accept(new ReIngestProgress(total, success + failed, failed, totalChunks, doc.getDocId()));
+            }
+        }
+
+        log.info("╔══════════════════════════════════════════════════════════════════════════╗");
+        log.info("║                    BULK RE-INGEST COMPLETE                               ║");
+        log.info("╠══════════════════════════════════════════════════════════════════════════╣");
+        log.info("║ Result: {}/{} docs, {} chunks embedded                                   ", success, total, totalChunks);
+        log.info("╚══════════════════════════════════════════════════════════════════════════╝");
+
+        return Map.of("total", total, "success", success, "failed", failed, "chunks", totalChunks);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -584,6 +984,39 @@ public class IngestionJobService {
                 // ═══════════════════════════════════════════════════════════════════
                 registry.saveAll(registryRows);
                 log.debug("  ✓ Saved {} registry row(s)", registryRows.size());
+
+                // Persist the raw source file + document registry so it can be re-ingested later.
+                String legacyStoredPath = null;
+                try {
+                    legacyStoredPath = fileStore.write(relativePathFor(docId, file.name()), file.bytes());
+                } catch (Exception e) {
+                    log.warn("  → Could not persist source file for {}: {}", docId, e.getMessage());
+                }
+                final String legacyStoredPathFinal = legacyStoredPath;
+                final String fileHash = sha256(content);
+                docRegistry.findByDocId(docId).ifPresentOrElse(
+                        existing -> {
+                            existing.setLastIngestedAt(now);
+                            existing.setTotalChunks(registryRows.size());
+                            existing.setFileHash(fileHash);
+                            existing.setStatus("ACTIVE");
+                            if (legacyStoredPathFinal != null) existing.setFilePath(legacyStoredPathFinal);
+                            docRegistry.save(existing);
+                        },
+                        () -> docRegistry.save(KbDocumentRegistry.builder()
+                                .docId(docId)
+                                .fileName(file.name())
+                                .filePath(legacyStoredPathFinal)
+                                .docType(docType)
+                                .source(source)
+                                .uploadedBy(actor)
+                                .uploadedAt(now)
+                                .lastIngestedAt(now)
+                                .totalChunks(registryRows.size())
+                                .fileHash(fileHash)
+                                .status("ACTIVE")
+                                .build())
+                );
                 
                 dp.setStatus("COMMITTED");
                 dp.setMessage(registryRows.size() + " chunk(s) embedded");
@@ -699,6 +1132,17 @@ public class IngestionJobService {
 
     private String slug(String s) {
         return s.trim().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+    }
+
+    /**
+     * Stable relative storage path for a document's source file, derived from its docId so a
+     * re-upload of the same document overwrites the same file. Preserves the original extension.
+     */
+    private String relativePathFor(String docId, String fileName) {
+        String ext = extension(fileName);
+        if (ext.isBlank()) ext = "md";
+        String safe = docId.replace("\\", "/").replaceAll("[^A-Za-z0-9/_-]", "-");
+        return safe + "." + ext;
     }
 
     private static String sha256(String text) {

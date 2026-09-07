@@ -37,43 +37,6 @@ public final class AiConfigDtos {
             String changedBy,
             String changedAt) {}
 
-    // ── Index profile (ingest-time) ────────────────────────────────────────────
-    public record IndexProfileDto(
-            String id,
-            String name,
-            String status,
-            String embeddingProvider,
-            String embeddingModel,
-            String embeddingBaseUrl,
-            int dimension,
-            int batchSize,
-            String chunkingStrategy,
-            String chunkingParams,
-            String vectorTable,
-            int chunkCount,
-            String createdBy,
-            String createdAt,
-            String promotedAt,
-            String retiredAt) {}
-
-    /**
-     * Returned by the build endpoint. Carries the profile plus the STOMP topic the UI should
-     * subscribe to for live rebuild progress ({@code /topic/ai.rebuild.{profileId}}).
-     */
-    public record BuildProfileResponse(
-            IndexProfileDto profile,
-            String rebuildTopic) {}
-
-    public record CreateIndexProfileRequest(
-            String name,
-            String embeddingProvider,
-            String embeddingModel,
-            String embeddingBaseUrl,
-            int dimension,
-            int batchSize,
-            String chunkingStrategy,
-            String chunkingParams) {}
-
     // ── Model registry ─────────────────────────────────────────────────────────
     public record ModelConfigDto(
             String id,
@@ -90,6 +53,7 @@ public final class AiConfigDtos {
             // Model parameters
             Integer dimension,
             Integer batchSize,
+            Boolean useBatchApi,   // Gemini Batch API for embeddings (50% cost, async)
             Double temperature,
             Integer maxOutputTokens,
             Long contextWindow,
@@ -100,7 +64,8 @@ public final class AiConfigDtos {
             boolean isDefault,
             boolean active,
             String createdBy,
-            String createdAt) {}
+            String createdAt,
+            boolean activeInRunningProfile) {}
 
     public record ModelConfigRequest(
             String modelType,
@@ -116,6 +81,7 @@ public final class AiConfigDtos {
             // Model parameters
             Integer dimension,
             Integer batchSize,
+            Boolean useBatchApi,   // Gemini Batch API for embeddings (50% cost, async)
             Double temperature,
             Integer maxOutputTokens,
             Long contextWindow,
@@ -160,6 +126,8 @@ public final class AiConfigDtos {
 
     // ── Test connection ──────────────────────────────────────────────────────
     public record TestConnectionRequest(
+            String id,             // optional: id of an existing model — lets the backend fall back
+                                   // to stored credentials when the submitted key is masked/blank
             String type,           // embedding | chat | (rerank falls back to chat check)
             String provider,       // OLLAMA | GOOGLE | OPENAI | ANTHROPIC | BEDROCK | AZURE_OPENAI
             String model,

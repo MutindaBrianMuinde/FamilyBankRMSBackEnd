@@ -85,6 +85,24 @@ public class AiModelConfig {
     @Column(name = "batch_size")
     private Integer batchSize;
 
+    /**
+     * Whether to use Google's Batch API for embedding operations (Gemini only).
+     * 
+     * <p>When enabled for GOOGLE provider embedding models:
+     * <ul>
+     *   <li>Embeddings are submitted asynchronously to Google's Batch API</li>
+     *   <li>50% cost reduction compared to real-time API</li>
+     *   <li>Higher throughput (up to 1M rows per batch job)</li>
+     *   <li>Turnaround: up to 24 hours (usually much faster)</li>
+     * </ul>
+     * 
+     * <p>Defaults to {@code false} (use standard real-time API).
+     * Only applicable when {@code provider == GOOGLE} and {@code modelType == EMBEDDING}.
+     */
+    @Column(name = "use_batch_api")
+    @Builder.Default
+    private Boolean useBatchApi = false;
+
     // ── LLM-specific ───────────────────────────────────────────────────────────
     @Column(name = "temperature")
     private Double temperature;

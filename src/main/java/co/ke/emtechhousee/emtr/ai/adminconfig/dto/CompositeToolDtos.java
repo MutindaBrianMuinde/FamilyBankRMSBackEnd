@@ -1,0 +1,258 @@
+package co.ke.emtechhousee.emtr.ai.adminconfig.dto;
+
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.HttpStatusMapping;
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.PathVariable;
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.RequestBody;
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.RequestParameter;
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.ResponseSchema;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ToolDefinition;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * DTOs for Composite (canvas-authored) Tool operations (Phase 3/4) and Test-Pipeline runs.
+ *
+ * <p>The canvas graph is expressed as a list of {@link GraphNode} and {@link GraphEdge}. A node
+ * is one of: {@code start}, {@code llm}, {@code http}, {@code end}. HTTP nodes either reference an
+ * existing atomic tool ({@code httpMode = "reference"}, {@code toolRef} set) or carry an inline
+ * HTTP definition ({@code httpMode = "inline"}, {@code http} set).
+ */
+public final class CompositeToolDtos {
+
+    private CompositeToolDtos() {}
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // Graph shapes (mirror the frontend CanvasState)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Inline HTTP definition carried by an HTTP node when it is not a reference to an existing
+     * atomic tool. Structurally the same as an atomic tool's request/response contract.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class InlineHttpConfig {
+        private ToolDefinition.HttpMethod httpMethod;
+        private String endpoint;
+        private List<PathVariable> pathVariables;
+        private List<RequestParameter> requestParameters;
+        private RequestBody requestBody;
+        private ResponseSchema responseSchema;
+        private HttpStatusMapping httpStatusMapping;
+    }
+
+    /**
+     * Configuration for an LLM Resolver node. Kept intentionally small — the resolver receives
+     * full run context and emits parameters for the already-determined next node only.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LlmNodeConfig {
+        /** Optional instruction/prompt shown to the resolver. */
+        private String instruction;
+        /** Optional model id override; null means use the profile's brain LLM. */
+        private String modelId;
+        /** "resolver" (on-success disambiguation) or "error_recovery". */
+        private String mode;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Position {
+        private double x;
+        private double y;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GraphNode {
+        private String id;
+        /** start | llm | http | end */
+        private String type;
+        private String label;
+        private Position position;
+
+        // HTTP node fields
+        /** inline | reference (only for http nodes) */
+        private String httpMode;
+        /** toolId of an existing atomic tool (when httpMode == reference) */
+        private String toolRef;
+        /** inline HTTP definition (when httpMode == inline) */
+        private InlineHttpConfig http;
+
+        // LLM node fields
+        private LlmNodeConfig llmConfig;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GraphEdge {
+        private String id;
+        private String sourceNodeId;
+        private String targetNodeId;
+        /** success | failure */
+        private String type;
+
+        /**
+         * Declarative, edge-level parameter bindings (Phase 4).
+         *
+         * <p>Maps a parameter of the <b>target</b> node to a value drawn from the run so far. Keys
+         * are the target node's parameter names; values are canonical references of the form
+         * {@code <sourceToolId>.output.<canonicalField>} (the field name must exist in that step's
+         * canonicalized {@code responseSchema}/{@code outputSchema}, never a raw controller field),
+         * or {@code request.<field>} to bind from the original user request/inputs.
+         *
+         * <p>Example: {@code { "gl_id": "search_gl.output.gl_id" } }. Resolved deterministically by
+         * the execution engine (Phase 6) with no LLM call when a fixed binding exists.
+         */
+        private Map<String, String> bindings;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CanvasGraph {
+        private List<GraphNode> nodes;
+        private List<GraphEdge> edges;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // Request / Response DTOs
+    // ══════════════════════════════════════════════════════════════════════════
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompositeToolRequest {
+        /** Optional; derived from name when blank. */
+        private String compositeToolId;
+        private String name;
+        private String description;
+        private String category;
+        private String tags;
+        private CanvasGraph graph;
+        private Boolean enabled;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompositeToolDto {
+        private UUID id;
+        private String compositeToolId;
+        private String name;
+        private String description;
+        private String category;
+        private String tags;
+        private CanvasGraph graph;
+        private boolean enabled;
+        private String createdBy;
+        private LocalDateTime createdAt;
+        private LocalDateTime updatedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompositeToolSummary {
+        private UUID id;
+        private String compositeToolId;
+        private String name;
+        private String description;
+        private String category;
+        private int nodeCount;
+        private boolean enabled;
+        private LocalDateTime updatedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompositeToolListResponse {
+        private List<CompositeToolSummary> tools;
+        private long totalCount;
+        private List<String> categories;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ToggleEnabledRequest {
+        private boolean enabled;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // Test-Pipeline DTOs
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Request to test-run a canvas graph. The graph is sent directly (may be unsaved), together
+     * with the user-provided context/inputs for the first node.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TestRunRequest {
+        /** The graph to execute (as built on the canvas — need not be saved). */
+        private CanvasGraph graph;
+        /** Free-form context passed to an LLM first node / run context. */
+        private String context;
+        /** Inputs keyed by parameter name, provided to the first node. */
+        private Map<String, Object> inputs;
+        /** How many steps to run at most (safety cap). Null → run to a terminal/end node. */
+        private Integer maxSteps;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TestStepResult {
+        private String nodeId;
+        private String nodeType;   // llm | http
+        private String label;
+        private String status;     // SUCCESS | FAILED | SKIPPED | INFO
+        // HTTP specifics
+        private String httpMethod;
+        private String resolvedUrl;
+        private Object requestPayload;
+        private Integer httpStatus;
+        private Integer mappedStatus;
+        private Object responseBody;
+        private String message;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TestRunResponse {
+        private boolean success;
+        private String message;
+        private List<TestStepResult> steps;
+    }
+}

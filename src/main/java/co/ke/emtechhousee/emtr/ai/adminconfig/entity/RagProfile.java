@@ -49,8 +49,22 @@ public class RagProfile {
     @Column(name = "embedding_model_id")
     private UUID embeddingModelId;
 
+    /**
+     * The Brain / answering-and-planning LLM. References an {@link AiModelConfig} of type LLM.
+     * This is the model used for RAG answering (Phase 1) and, in the agentic tooling layer
+     * (Phase 2), for planning, disambiguation and error-recovery. Historically named
+     * {@code llmModelId}; the RAG profile UI surfaces it as the "Brain LLM".
+     */
     @Column(name = "llm_model_id")
     private UUID llmModelId;
+
+    /**
+     * Orchestrator LLM (Phase 2 agentic tooling): the fast/cheap model used for the routing/
+     * classification step. References an {@link AiModelConfig} of type LLM. Optional — when null
+     * the system falls back to the Brain/{@code llmModelId} for classification.
+     */
+    @Column(name = "orchestrator_llm_model_id")
+    private UUID orchestratorLlmModelId;
 
     @Column(name = "rerank_enabled", nullable = false)
     @Builder.Default
@@ -73,6 +87,51 @@ public class RagProfile {
 
     @Column(name = "system_prompt", columnDefinition = "text")
     private String systemPrompt;
+
+    // ── Vector store lifecycle (migration support) ──────────────────────────────
+    /**
+     * The PostgreSQL table holding this profile's vectors. Defaults to "vector_store"
+     * for the initial profile; migration creates new tables like "vector_store_<profileId>_<ts>".
+     */
+    @Column(name = "vector_table", length = 100)
+    @Builder.Default
+    private String vectorTable = "vector_store";
+
+    /**
+     * The embedding dimension this profile's vectors were created with.
+     * Stored here so we can detect when a profile activation requires migration.
+     */
+    @Column(name = "embedding_dimension")
+    private Integer embeddingDimension;
+
+    /**
+     * The name of the embedding model used to create this profile's vectors.
+     * Cached here for display and migration detection.
+     */
+    @Column(name = "embedding_model_name", length = 200)
+    private String embeddingModelName;
+
+    /**
+     * Build status for migration tracking.
+     * <ul>
+     *   <li>READY - vectors are built and servable</li>
+     *   <li>BUILDING - migration in progress, old profile still serving</li>
+     *   <li>FAILED - last build attempt failed</li>
+     *   <li>PENDING - newly created, no vectors yet</li>
+     * </ul>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "build_status", length = 20)
+    @Builder.Default
+    private RagProfileBuildStatus buildStatus = RagProfileBuildStatus.PENDING;
+
+    /** Timestamp of last successful build completion. */
+    @Column(name = "last_build_at")
+    private LocalDateTime lastBuildAt;
+
+    /** Human-readable message from last build attempt (success or failure). */
+    @Column(name = "build_message", length = 2000)
+    private String buildMessage;
 
     // ── Lifecycle ───────────────────────────────────────────────────────────────
     @Column(name = "is_active", nullable = false)

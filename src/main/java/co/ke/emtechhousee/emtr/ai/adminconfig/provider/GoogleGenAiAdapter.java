@@ -38,8 +38,11 @@ public class GoogleGenAiAdapter implements ProviderAdapter {
             "org.springframework.ai.google.genai.text.GoogleGenAiTextEmbeddingModel";
     private static final String EMBEDDING_OPTIONS_CLASS = 
             "org.springframework.ai.google.genai.text.GoogleGenAiTextEmbeddingOptions";
+    // NOTE: ConnectionDetails lives in the base package `...google.genai`, NOT `...google.genai.text`
+    // (unlike the model/options classes). Using the wrong package throws ClassNotFoundException,
+    // which was surfacing as a misleading "add the embedding dependency" warning.
     private static final String EMBEDDING_CONNECTION_CLASS = 
-            "org.springframework.ai.google.genai.text.GoogleGenAiEmbeddingConnectionDetails";
+            "org.springframework.ai.google.genai.GoogleGenAiEmbeddingConnectionDetails";
 
     @Override
     public ModelProvider getProvider() {
@@ -169,8 +172,9 @@ public class GoogleGenAiAdapter implements ProviderAdapter {
             return Optional.of((EmbeddingModel) embeddingModel);
 
         } catch (ClassNotFoundException e) {
-            log.warn("Google GenAI embedding classes not found. Add spring-ai-starter-model-google-genai-embedding " +
-                    "dependency to enable embedding support.");
+            log.warn("Google GenAI embedding class not found: '{}'. If the spring-ai-starter-model-google-genai-embedding " +
+                    "dependency is present, this usually means the class's fully-qualified name is wrong for this Spring AI version.",
+                    e.getMessage());
             return Optional.empty();
         } catch (Exception e) {
             log.error("Failed to build Google GenAI embedding model via reflection: {}", e.getMessage(), e);

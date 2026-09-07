@@ -496,6 +496,7 @@ public class IngestionPlanService {
                 .docType(docType)
                 .fileHash(fileHash)
                 .status(status)
+                .fileContent(content)
                 .chunks(storedChunks)
                 .build();
 

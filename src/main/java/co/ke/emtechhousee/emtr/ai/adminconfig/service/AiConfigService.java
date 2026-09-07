@@ -3,16 +3,16 @@ package co.ke.emtechhousee.emtr.ai.adminconfig.service;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.AiConfigDtos.*;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiConfigAudit;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig;
-import co.ke.emtechhousee.emtr.ai.adminconfig.entity.IndexProfile;
-import co.ke.emtechhousee.emtr.ai.adminconfig.entity.IndexProfileStatus;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProviderConverter;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelType;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfile;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfileBuildStatus;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RuntimeProfile;
-import co.ke.emtechhousee.emtr.ai.adminconfig.ingestion.IndexRebuildService;
 import co.ke.emtechhousee.emtr.ai.adminconfig.provider.ModelFactory;
+import co.ke.emtechhousee.emtr.ai.adminconfig.provider.ModelDefaults;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.AiConfigAuditRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.AiModelConfigRepository;
-import co.ke.emtechhousee.emtr.ai.adminconfig.repository.IndexProfileRepository;
+import co.ke.emtechhousee.emtr.ai.adminconfig.repository.RagProfileRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.RuntimeProfileRepository;
 import co.ke.emtechhousee.emtr.ai.adminconfig.resolver.ModelResolver;
 import co.ke.emtechhousee.emtr.ai.config.AiProperties;
@@ -50,14 +50,14 @@ public class AiConfigService {
     private static final int RETIRED_RETENTION_DAYS = 30;
 
     private final RuntimeProfileRepository runtimeRepo;
-    private final IndexProfileRepository indexRepo;
     private final AiConfigAuditRepository auditRepo;
     private final AiModelConfigRepository modelRepo;
+    private final RagProfileRepository ragProfileRepo;
     private final KbChunkRegistryRepository chunkRegistry;
     private final AiProperties aiProperties;
     private final ModelFactory modelFactory;
     private final ModelResolver modelResolver;
-    private final IndexRebuildService indexRebuildService;
+    private final ToolRetrievalService toolRetrievalService;
 
     // ── Runtime profile ────────────────────────────────────────────────────────
 
@@ -101,116 +101,27 @@ public class AiConfigService {
         return toDto(saved);
     }
 
-    // ── Index profiles ─────────────────────────────────────────────────────────
-
-    @Transactional(readOnly = true)
-    public List<IndexProfileDto> listIndexProfiles() {
-        return indexRepo.findAllByOrderByCreatedAtDesc().stream().map(this::toDto).toList();
-    }
-
-    @Transactional
-    public IndexProfileDto createIndexProfile(CreateIndexProfileRequest req) {
-        IndexProfile p = IndexProfile.builder()
-                .name(req.name())
-                .status(IndexProfileStatus.DRAFT)
-                .embeddingProvider(req.embeddingProvider())
-                .embeddingModel(req.embeddingModel())
-                .embeddingBaseUrl(req.embeddingBaseUrl())
-                .dimension(req.dimension())
-                .batchSize(req.batchSize() == 0 ? 100 : req.batchSize())
-                .chunkingStrategy(req.chunkingStrategy())
-                .chunkingParams(req.chunkingParams())
-                .chunkCount(0)
-                .createdBy(currentUser())
-                .createdAt(LocalDateTime.now())
-                .build();
-        IndexProfile saved = indexRepo.save(p);
-        // vector table name is derived from the id, never from user input (Section 10.4)
-        saved.setVectorTable("kb_vectors_" + saved.getId().toString().substring(0, 8));
-        saved = indexRepo.save(saved);
-        audit("Created index profile", saved.getName());
-        return toDto(saved);
-    }
-
-    /**
-     * Kicks off an asynchronous build-and-swap rebuild of the profile and returns immediately
-     * with the STOMP topic the UI should subscribe to for live progress. The old profile keeps
-     * serving queries until this one is verified and explicitly promoted.
-     */
-    @Transactional
-    public BuildProfileResponse buildIndexProfile(UUID id) {
-        IndexProfile p = requireProfile(id);
-        if (p.getStatus() == IndexProfileStatus.BUILDING) {
-            throw new IllegalStateException("A rebuild is already in progress for \"" + p.getName() + "\".");
-        }
-        String rebuildTopic = indexRebuildService.startRebuild(id, currentUser());
-        audit("Started index profile rebuild", p.getName() + " (building in background)");
-        // Re-read so the returned profile reflects the BUILDING status set by the rebuild service.
-        IndexProfile refreshed = requireProfile(id);
-        return new BuildProfileResponse(toDto(refreshed), rebuildTopic);
-    }
-
-    @Transactional
-    public IndexProfileDto promoteIndexProfile(UUID id) {
-        IndexProfile p = requireProfile(id);
-        indexRepo.findFirstByStatus(IndexProfileStatus.ACTIVE).ifPresent(active -> {
-            if (!active.getId().equals(id)) {
-                active.setStatus(IndexProfileStatus.RETIRED);
-                indexRepo.save(active);
-            }
-        });
-        p.setStatus(IndexProfileStatus.ACTIVE);
-        p.setPromotedAt(LocalDateTime.now());
-        IndexProfile saved = indexRepo.save(p);
-        audit("Promoted index profile", saved.getName() + " is now active");
-        return toDto(saved);
-    }
-
-    @Transactional
-    public void retireIndexProfile(UUID id) {
-        IndexProfile p = requireProfile(id);
-        if (p.getStatus() == IndexProfileStatus.ACTIVE) {
-            throw new IllegalStateException("Promote a replacement before retiring the active profile");
-        }
-        p.setStatus(IndexProfileStatus.RETIRED);
-        p.setRetiredAt(LocalDateTime.now());
-        indexRepo.save(p);
-        audit("Retired index profile", p.getName() + " (scheduled for deletion in " + RETIRED_RETENTION_DAYS + " days)");
-    }
-
-    /**
-     * Permanently deletes index profiles that have been retired for longer than the retention
-     * window ({@value #RETIRED_RETENTION_DAYS} days). Runs daily at 02:15. Scheduling is enabled
-     * application-wide via {@code @EnableScheduling} on the main application class.
-     *
-     * <p>The profile's vector table is derived from its id and is dropped as part of the build-
-     * and-swap contract; here we remove the profile record and audit the deletion. (Physical
-     * {@code DROP TABLE} of the per-profile vector table is a DB-owned step handled by the
-     * ingestion/vector layer and is intentionally not issued as raw DDL from here.)
-     */
-    @Scheduled(cron = "0 15 2 * * ?")
-    @Transactional
-    public void purgeExpiredRetiredProfiles() {
-        LocalDateTime cutoff = LocalDateTime.now().minusDays(RETIRED_RETENTION_DAYS);
-        List<IndexProfile> expired = indexRepo.findByStatusAndRetiredAtBefore(IndexProfileStatus.RETIRED, cutoff);
-        if (expired.isEmpty()) {
-            log.debug("No retired index profiles older than {} days to purge", RETIRED_RETENTION_DAYS);
-            return;
-        }
-        for (IndexProfile p : expired) {
-            log.info("Purging retired index profile {} (retired at {}, table {})",
-                    p.getName(), p.getRetiredAt(), p.getVectorTable());
-            indexRepo.delete(p);
-            audit("Deleted retired index profile", p.getName() + " (retired > " + RETIRED_RETENTION_DAYS + " days ago · " + p.getVectorTable() + ")");
-        }
-        log.info("Purged {} expired retired index profile(s)", expired.size());
-    }
-
     // ── Model registry (LLM / EMBEDDING / RERANKER) ─────────────────────────────
 
     @Transactional(readOnly = true)
     public List<ModelConfigDto> listModels() {
-        return modelRepo.findAllByOrderByModelTypeAscCreatedAtDesc().stream().map(this::toDto).toList();
+        Set<UUID> activeIds = activeProfileModelIds();
+        return modelRepo.findAllByOrderByModelTypeAscCreatedAtDesc().stream()
+                .map(m -> toDto(m, activeIds.contains(m.getId())))
+                .toList();
+    }
+
+    /** Ids of the models referenced by the currently running (active) RAG profile, if any. */
+    private Set<UUID> activeProfileModelIds() {
+        return ragProfileRepo.findFirstByActiveTrue()
+                .map(p -> {
+                    Set<UUID> ids = new HashSet<>();
+                    if (p.getEmbeddingModelId() != null) ids.add(p.getEmbeddingModelId());
+                    if (p.getLlmModelId() != null) ids.add(p.getLlmModelId());
+                    if (p.isRerankEnabled() && p.getRerankModelId() != null) ids.add(p.getRerankModelId());
+                    return ids;
+                })
+                .orElseGet(HashSet::new);
     }
 
     @Transactional
@@ -222,9 +133,31 @@ public class AiConfigService {
         m.setActive(true);
         m.setCreatedBy(currentUser());
         m.setCreatedAt(LocalDateTime.now());
+        // For LLMs, backfill provider/model-aware defaults for context window & max output tokens
+        // when the admin left them blank, so conversation auto-compaction has a concrete budget to
+        // work against. Admin-supplied values are always preserved.
+        applyLlmContextDefaults(m);
         AiModelConfig saved = modelRepo.save(m);
         audit("Added model", type + " · " + saved.getProvider() + "/" + saved.getName());
         return toDto(saved);
+    }
+
+    /**
+     * Fill in provider/model-aware {@code contextWindow}/{@code maxOutputTokens} defaults for an LLM
+     * when they were not supplied. No-op for non-LLM types and never overwrites a provided value.
+     */
+    private void applyLlmContextDefaults(AiModelConfig m) {
+        if (m.getModelType() != ModelType.LLM) return;
+        if (m.getContextWindow() != null && m.getMaxOutputTokens() != null) return;
+        ModelDefaults.ContextDefaults d = ModelDefaults.resolve(m.getProvider(), m.getName());
+        if (m.getContextWindow() == null) {
+            m.setContextWindow(d.contextWindow());
+            log.info("Defaulted contextWindow={} for LLM {}/{}", d.contextWindow(), m.getProvider(), m.getName());
+        }
+        if (m.getMaxOutputTokens() == null) {
+            m.setMaxOutputTokens(d.maxOutputTokens());
+            log.info("Defaulted maxOutputTokens={} for LLM {}/{}", d.maxOutputTokens(), m.getProvider(), m.getName());
+        }
     }
 
     @Transactional
@@ -259,6 +192,21 @@ public class AiConfigService {
         AiModelConfig saved = modelRepo.save(m);
         // Invalidate caches so the pipeline uses the new default
         modelResolver.invalidateCaches();
+        // When the default EMBEDDING model changes, the tool retrieval index must be rebuilt with
+        // the new model/dimension (backfill on first-ever default; migrate on a swap). Defer to
+        // after-commit so the new default row is visible to the reindex.
+        if (saved.getModelType() == ModelType.EMBEDDING) {
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override public void afterCommit() {
+                                toolRetrievalService.onDefaultEmbeddingModelChanged();
+                            }
+                        });
+            } else {
+                toolRetrievalService.onDefaultEmbeddingModelChanged();
+            }
+        }
         audit("Set default model", saved.getModelType() + " · " + saved.getProvider() + "/" + saved.getName());
         return toDto(saved);
     }
@@ -268,15 +216,19 @@ public class AiConfigService {
         m.setProvider(ModelProviderConverter.normalize(req.provider()));
         m.setName(req.name());
         m.setBaseUrl(req.baseUrl());
-        m.setApiKey(req.apiKey());
+        // For credential fields: if the submitted value is blank or contains the mask character (•),
+        // preserve the existing stored value. This prevents the masked display value from overwriting
+        // the real secret when the UI sends back what it received from toDto().
+        m.setApiKey(resolveSecret(req.apiKey(), m.getApiKey()));
         // AWS credentials (for BEDROCK provider)
-        m.setAwsAccessKey(req.awsAccessKey());
-        m.setAwsSecretKey(req.awsSecretKey());
-        m.setAwsSessionToken(req.awsSessionToken());
+        m.setAwsAccessKey(resolveSecret(req.awsAccessKey(), m.getAwsAccessKey()));
+        m.setAwsSecretKey(resolveSecret(req.awsSecretKey(), m.getAwsSecretKey()));
+        m.setAwsSessionToken(resolveSecret(req.awsSessionToken(), m.getAwsSessionToken()));
         m.setAwsRegion(req.awsRegion());
         // Model parameters
         m.setDimension(req.dimension());
         m.setBatchSize(req.batchSize());
+        m.setUseBatchApi(req.useBatchApi());  // Gemini Batch API flag
         m.setTemperature(req.temperature());
         m.setMaxOutputTokens(req.maxOutputTokens());
         m.setContextWindow(req.contextWindow());
@@ -330,27 +282,40 @@ public class AiConfigService {
                 .map(KbChunkRegistry::getLastIngested).filter(Objects::nonNull)
                 .max(LocalDateTime::compareTo).map(this::fmt).orElse("—");
 
-        IndexProfile active = indexRepo.findFirstByStatus(IndexProfileStatus.ACTIVE).orElse(null);
-        Optional<IndexProfile> building = indexRepo.findAllByOrderByCreatedAtDesc().stream()
-                .filter(p -> p.getStatus() == IndexProfileStatus.BUILDING || p.getStatus() == IndexProfileStatus.VERIFYING)
+        // Use the active RagProfile for overview
+        Optional<RagProfile> activeProfile = ragProfileRepo.findFirstByActiveTrue();
+        Optional<RagProfile> buildingProfile = ragProfileRepo.findAll().stream()
+                .filter(p -> p.getBuildStatus() != null && p.getBuildStatus() == RagProfileBuildStatus.BUILDING)
                 .findFirst();
 
         RuntimeProfile rt = currentRuntime();
         ProviderStatus chat = new ProviderStatus(
                 orDefault(rt.getChatProvider(), aiProperties.getChat().getProvider()),
                 orDefault(rt.getChatModel(), aiProperties.getChat().getModel()), true, 400);
-        ProviderStatus embed = new ProviderStatus(
-                active != null ? active.getEmbeddingProvider() : aiProperties.getEmbedding().getProvider(),
-                active != null ? active.getEmbeddingModel() : aiProperties.getEmbedding().getModel(), true, 230);
+        
+        // Embedding info from active profile or fallback to properties
+        String embedProvider = activeProfile.map(p -> {
+            if (p.getEmbeddingModelId() != null) {
+                return modelRepo.findById(p.getEmbeddingModelId())
+                        .map(m -> m.getProvider().name())
+                        .orElse(aiProperties.getEmbedding().getProvider());
+            }
+            return aiProperties.getEmbedding().getProvider();
+        }).orElse(aiProperties.getEmbedding().getProvider());
+        
+        String embedModel = activeProfile.map(RagProfile::getEmbeddingModelName)
+                .orElse(aiProperties.getEmbedding().getModel());
+        
+        ProviderStatus embed = new ProviderStatus(embedProvider, embedModel, true, 230);
 
         return new OverviewDto(
-                active != null ? active.getName() : "No active profile",
-                active != null ? active.getStatus().name() : "NONE",
+                activeProfile.map(RagProfile::getName).orElse("No active profile"),
+                activeProfile.map(p -> p.getBuildStatus() != null ? p.getBuildStatus().name() : "READY").orElse("NONE"),
                 chunkCount, docCount, lastIngestion,
                 0, 0.0, chat, embed,
-                building.isPresent(),
-                building.map(IndexProfile::getName).orElse(null),
-                building.isPresent() ? 50 : 0);
+                buildingProfile.isPresent(),
+                buildingProfile.map(RagProfile::getName).orElse(null),
+                buildingProfile.isPresent() ? 50 : 0);
     }
 
     // ── Audit ────────────────────────────────────────────────────────────────
@@ -367,6 +332,23 @@ public class AiConfigService {
     public TestConnectionResult testConnection(TestConnectionRequest req) {
         long start = System.currentTimeMillis();
 
+        // When editing an existing model, the frontend only ever holds a MASKED copy of the
+        // stored secrets (see maskKey/toDto). If the submitted key is masked or blank and we were
+        // given the model id, resolve the real stored credentials so the test uses the actual key
+        // rather than the mask. Real secrets are never sent back to the client.
+        AiModelConfig stored = null;
+        if (req.id() != null && !req.id().isBlank()) {
+            try {
+                stored = modelRepo.findById(UUID.fromString(req.id())).orElse(null);
+            } catch (IllegalArgumentException ignored) {
+                // malformed id — fall through and use whatever the request supplied
+            }
+        }
+        String apiKey          = resolveSecret(req.apiKey(),          stored == null ? null : stored.getApiKey());
+        String awsAccessKey    = resolveSecret(req.awsAccessKey(),    stored == null ? null : stored.getAwsAccessKey());
+        String awsSecretKey    = resolveSecret(req.awsSecretKey(),    stored == null ? null : stored.getAwsSecretKey());
+        String awsSessionToken = resolveSecret(req.awsSessionToken(), stored == null ? null : stored.getAwsSessionToken());
+
         // Build a transient config from the request (never persisted) so the test uses the
         // exact provider/model/credentials the admin is about to save.
         AiModelConfig cfg;
@@ -375,10 +357,10 @@ public class AiConfigService {
                     .provider(ModelProviderConverter.normalize(req.provider()))
                     .name(req.model())
                     .baseUrl(req.baseUrl())
-                    .apiKey(req.apiKey())
-                    .awsAccessKey(req.awsAccessKey())
-                    .awsSecretKey(req.awsSecretKey())
-                    .awsSessionToken(req.awsSessionToken())
+                    .apiKey(apiKey)
+                    .awsAccessKey(awsAccessKey)
+                    .awsSecretKey(awsSecretKey)
+                    .awsSessionToken(awsSessionToken)
                     .awsRegion(req.awsRegion())
                     .dimension(req.dimension())
                     .temperature(0.0)
@@ -494,10 +476,6 @@ public class AiConfigService {
                 .orElseThrow(() -> new IllegalStateException("No runtime profile configured"));
     }
 
-    private IndexProfile requireProfile(UUID id) {
-        return indexRepo.findById(id).orElseThrow(() -> new NoSuchElementException("Index profile not found: " + id));
-    }
-
     private void audit(String action, String detail) {
         auditRepo.save(AiConfigAudit.builder().actor(currentUser()).action(action).detail(detail).build());
     }
@@ -538,6 +516,10 @@ public class AiConfigService {
     }
 
     private ModelConfigDto toDto(AiModelConfig m) {
+        return toDto(m, activeProfileModelIds().contains(m.getId()));
+    }
+
+    private ModelConfigDto toDto(AiModelConfig m, boolean activeInRunningProfile) {
         return new ModelConfigDto(
                 m.getId().toString(), 
                 m.getModelType().name(), 
@@ -551,6 +533,7 @@ public class AiConfigService {
                 m.getAwsRegion(),
                 m.getDimension(), 
                 m.getBatchSize(),
+                m.getUseBatchApi(),  // Gemini Batch API flag for embeddings
                 m.getTemperature(), 
                 m.getMaxOutputTokens(), 
                 m.getContextWindow(),
@@ -561,7 +544,8 @@ public class AiConfigService {
                 m.isDefault(), 
                 m.isActive(), 
                 m.getCreatedBy(), 
-                fmt(m.getCreatedAt()));
+                fmt(m.getCreatedAt()),
+                activeInRunningProfile);
     }
 
     /** Mask sensitive keys for API responses - show presence but not value */
@@ -571,12 +555,18 @@ public class AiConfigService {
         return key.substring(0, 4) + "••••" + key.substring(key.length() - 4);
     }
 
-    private IndexProfileDto toDto(IndexProfile p) {
-        return new IndexProfileDto(
-                p.getId().toString(), p.getName(), p.getStatus().name(),
-                p.getEmbeddingProvider(), p.getEmbeddingModel(), p.getEmbeddingBaseUrl(),
-                p.getDimension(), p.getBatchSize(), p.getChunkingStrategy(), p.getChunkingParams(),
-                p.getVectorTable(), p.getChunkCount(), p.getCreatedBy(), fmt(p.getCreatedAt()), fmt(p.getPromotedAt()),
-                fmt(p.getRetiredAt()));
+    /**
+     * Resolve a secret for use in a test/build: if the value submitted from the client is blank or
+     * masked (contains the bullet char used by {@link #maskKey}), fall back to the real stored
+     * value. This lets "Test connection" work on an existing model without the client ever holding
+     * the plaintext key.
+     */
+    private String resolveSecret(String submitted, String stored) {
+        boolean masked = submitted != null && submitted.indexOf('\u2022') >= 0; // '•'
+        if (submitted == null || submitted.isBlank() || masked) {
+            return stored;
+        }
+        return submitted;
     }
+
 }

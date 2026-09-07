@@ -2,14 +2,17 @@ package co.ke.emtechhousee.emtr.ai.adminconfig.resolver;
 
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelType;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfile;
 import co.ke.emtechhousee.emtr.ai.adminconfig.provider.ModelFactory;
 import co.ke.emtechhousee.emtr.ai.adminconfig.repository.AiModelConfigRepository;
+import co.ke.emtechhousee.emtr.ai.adminconfig.repository.RagProfileRepository;
 import co.ke.emtechhousee.emtr.ai.config.AiProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.StreamingChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -47,6 +50,8 @@ public class ModelResolver {
     private final AiModelConfigRepository modelRepo;
     private final AiProperties props;
     private final ModelFactory modelFactory;
+    private final RagProfileRepository profileRepo;
+    private final VectorStoreResolver vectorStoreResolver;
 
     // Fallback beans wired from application.yml profiles
     private final StreamingChatModel wiredChat;
@@ -62,20 +67,128 @@ public class ModelResolver {
     public ModelResolver(AiModelConfigRepository modelRepo, 
                          AiProperties props,
                          ModelFactory modelFactory,
-                         StreamingChatModel wiredChat,
-                         EmbeddingModel wiredEmbedding,
+                         RagProfileRepository profileRepo,
+                         VectorStoreResolver vectorStoreResolver,
+                         ObjectProvider<StreamingChatModel> wiredChatProvider,
+                         ObjectProvider<EmbeddingModel> wiredEmbeddingProvider,
                          VectorStore wiredVectorStore) {
         this.modelRepo = modelRepo;
         this.props = props;
         this.modelFactory = modelFactory;
-        this.wiredChat = wiredChat;
-        this.wiredEmbedding = wiredEmbedding;
+        this.profileRepo = profileRepo;
+        this.vectorStoreResolver = vectorStoreResolver;
+        // Pick any available StreamingChatModel. If multiple are autoconfigured (ambiguous),
+        // getIfUnique() returns null and we'll rely on registry-based resolution.
+        this.wiredChat = wiredChatProvider.getIfUnique();
+        // Same pattern for EmbeddingModel - with multiple providers enabled (Ollama, Google, etc.),
+        // there may be multiple embedding beans. Prefer registry-based resolution.
+        this.wiredEmbedding = wiredEmbeddingProvider.getIfUnique();
         this.wiredVectorStore = wiredVectorStore;
+        if (this.wiredChat == null) {
+            log.info("No unique StreamingChatModel bean available (multiple or none); " +
+                     "registry-based chat will be required");
+        }
+        if (this.wiredEmbedding == null) {
+            log.info("No unique EmbeddingModel bean available (multiple or none); " +
+                     "registry-based embedding will be required");
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
     // Chat Model Resolution
     // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Resolve the orchestrator chat model from the active RAG profile.
+     *
+     * <p>The orchestrator LLM is the fast/cheap model used for the routing/classification
+     * step (Phase 2). Falls back to the Brain LLM if no orchestrator is configured.
+     *
+     * @return ChatModel for routing/classification
+     * @throws IllegalStateException if no model can be resolved
+     */
+    public ChatModel orchestratorChat() {
+        RagProfile active = profileRepo.findFirstByActiveTrue().orElse(null);
+        
+        if (active != null && active.getOrchestratorLlmModelId() != null) {
+            AiModelConfig orchestrator = modelRepo.findById(active.getOrchestratorLlmModelId())
+                    .orElse(null);
+            if (orchestrator != null) {
+                return buildChatModel(orchestrator, "orchestrator");
+            }
+            log.warn("Orchestrator LLM ID {} not found in registry, falling back to Brain LLM",
+                    active.getOrchestratorLlmModelId());
+        }
+        
+        // Fallback to Brain LLM (which falls back to default LLM)
+        log.debug("No orchestrator LLM configured, using Brain LLM for routing");
+        return chat();
+    }
+
+    /**
+     * Resolve the Brain chat model from the active RAG profile.
+     *
+     * <p>The Brain LLM is used for planning, disambiguation, and error-recovery
+     * in the agentic tooling layer, as well as RAG answering. Falls back to the
+     * default LLM if no Brain is configured on the active profile.
+     *
+     * @return ChatModel for planning and answering
+     */
+    public ChatModel brainChat() {
+        RagProfile active = profileRepo.findFirstByActiveTrue().orElse(null);
+        
+        if (active != null && active.getLlmModelId() != null) {
+            AiModelConfig brain = modelRepo.findById(active.getLlmModelId())
+                    .orElse(null);
+            if (brain != null) {
+                return buildChatModel(brain, "brain");
+            }
+            log.warn("Brain LLM ID {} not found in registry, falling back to default LLM",
+                    active.getLlmModelId());
+        }
+        
+        // Fallback to default LLM
+        return chat();
+    }
+
+    /**
+     * Resolve the active Brain LLM's raw config (provider, name, etc.), or null if none is set.
+     * Used by callers that need to inspect capability (e.g. multimodal/vision) rather than call it.
+     */
+    public AiModelConfig brainModelConfig() {
+        RagProfile active = profileRepo.findFirstByActiveTrue().orElse(null);
+        if (active != null && active.getLlmModelId() != null) {
+            return modelRepo.findById(active.getLlmModelId()).orElse(null);
+        }
+        return defaultOf(ModelType.LLM);
+    }
+
+    /**
+     * Build a chat model from config, with caching by signature.
+     */
+    private ChatModel buildChatModel(AiModelConfig config, String role) {
+        String sig = signature(config);
+        
+        // Check cache (simple single-entry cache per role for now)
+        // In a more sophisticated implementation, we'd use a multi-entry cache
+        if (sig.equals(chatSignature) && chatCache != null) {
+            return chatCache;
+        }
+
+        Optional<ChatModel> built = modelFactory.tryBuildChatModel(config);
+        
+        if (built.isPresent()) {
+            // Only cache the primary chat model (default LLM path)
+            // Orchestrator/Brain models are resolved per-call for now
+            log.info("Resolved {} chat model from registry: {}/{} (base {})", 
+                    role, config.getProvider(), config.getName(), config.getBaseUrl());
+            return built.get();
+        }
+
+        throw new IllegalStateException(String.format(
+                "Could not build %s chat model %s/%s from registry",
+                role, config.getProvider(), config.getName()));
+    }
 
     /**
      * Resolve the default chat model from the registry.
@@ -89,6 +202,11 @@ public class ModelResolver {
         
         if (def == null) {
             log.debug("No default LLM configured in registry, using wired chat model");
+            if (wiredChat == null) {
+                throw new IllegalStateException(
+                        "No default LLM configured and no fallback StreamingChatModel available. " +
+                        "Configure a default LLM in the admin UI.");
+            }
             return (ChatModel) wiredChat;
         }
 
@@ -113,6 +231,10 @@ public class ModelResolver {
         // Fallback to wired
         log.warn("Could not build chat model {}/{}, falling back to wired model", 
                 def.getProvider(), def.getName());
+        if (wiredChat == null) {
+            throw new IllegalStateException(
+                    "Could not build chat model from registry and no fallback available.");
+        }
         return (ChatModel) wiredChat;
     }
 
@@ -124,8 +246,12 @@ public class ModelResolver {
         if (chat instanceof StreamingChatModel streaming) {
             return streaming;
         }
-        log.warn("Resolved chat model does not support streaming, falling back to wired");
-        return wiredChat;
+        if (wiredChat != null) {
+            log.warn("Resolved chat model does not support streaming, falling back to wired");
+            return wiredChat;
+        }
+        throw new IllegalStateException(
+                "Resolved chat model does not support streaming and no fallback available.");
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -144,6 +270,11 @@ public class ModelResolver {
         
         if (def == null) {
             log.debug("No default embedding model configured in registry, using wired embedding model");
+            if (wiredEmbedding == null) {
+                throw new IllegalStateException(
+                        "No default embedding model configured and no fallback EmbeddingModel available. " +
+                        "Configure a default embedding model in the admin UI.");
+            }
             return wiredEmbedding;
         }
 
@@ -168,6 +299,10 @@ public class ModelResolver {
         // Fallback to wired
         log.warn("Could not build embedding model {}/{}, falling back to wired model", 
                 def.getProvider(), def.getName());
+        if (wiredEmbedding == null) {
+            throw new IllegalStateException(
+                    "Could not build embedding model from registry and no fallback available.");
+        }
         return wiredEmbedding;
     }
 
@@ -187,21 +322,72 @@ public class ModelResolver {
      */
     public VectorStore ingestionVectorStore() {
         AiModelConfig def = defaultOf(ModelType.EMBEDDING);
-        
+
         if (def == null) {
             throw new IllegalStateException(
                     "No default embedding model configured. Add one under Models → Embedding and set it as the default before ingesting.");
         }
-        
-        int wiredDim = props.getEmbedding().getDimension();
-        if (def.getDimension() != null && def.getDimension() != wiredDim) {
-            throw new IllegalStateException(String.format(
-                    "Default embedding \"%s\" is %d-dim but the live index is %d-dim. " +
-                    "Rebuild the vector_store table or update the embedding model dimension before ingesting.",
-                    def.getName(), def.getDimension(), wiredDim));
+
+        RagProfile active = profileRepo.findFirstByActiveTrue().orElse(null);
+        if (active == null) {
+            throw new IllegalStateException(
+                    "No active RAG profile. Build & activate a profile before ingesting.");
         }
-        
-        return wiredVectorStore;
+
+        // The profile's embedding model must match the current default embedding model — otherwise
+        // the profile's vectors were built with a different model and ingesting now would mix
+        // incompatible vectors. Re-activate the profile (which migrates) to reconcile.
+        if (active.getEmbeddingModelName() != null
+                && !active.getEmbeddingModelName().equals(def.getName())) {
+            throw new IllegalStateException(String.format(
+                    "Active profile \"%s\" was built with embedding \"%s\" but the default embedding is now \"%s\". "
+                    + "Re-activate the profile to migrate before ingesting.",
+                    active.getName(), active.getEmbeddingModelName(), def.getName()));
+        }
+
+        // Resolve the dimension the profile serves at. Prefer the profile's recorded dimension;
+        // fall back to the model config's dimension (first ingest after a simple swap).
+        Integer profileDim = active.getEmbeddingDimension();
+        Integer modelDim = def.getDimension();
+        int dimension;
+        if (profileDim != null) {
+            if (modelDim != null && !modelDim.equals(profileDim)) {
+                throw new IllegalStateException(String.format(
+                        "Default embedding \"%s\" is %d-dim but the active profile \"%s\" was built at %d-dim. "
+                        + "Re-activate the profile to migrate before ingesting.",
+                        def.getName(), modelDim, active.getName(), profileDim));
+            }
+            dimension = profileDim;
+        } else if (modelDim != null) {
+            dimension = modelDim;
+        } else {
+            throw new IllegalStateException(
+                    "Embedding dimension is not configured for \"" + def.getName() + "\".");
+        }
+
+        String table = (active.getVectorTable() == null || active.getVectorTable().isBlank())
+                ? "vector_store" : active.getVectorTable();
+
+        return vectorStoreResolver.resolve(table, dimension, def);
+    }
+
+    /**
+     * The vector store the active profile is serving from — used by both ingestion and query so
+     * they always read/write the same table at the same dimension. Falls back to the boot-wired
+     * store only if there is no active profile (e.g. very early boot before seeding).
+     */
+    public VectorStore activeVectorStore() {
+        AiModelConfig def = defaultOf(ModelType.EMBEDDING);
+        RagProfile active = profileRepo.findFirstByActiveTrue().orElse(null);
+        if (def == null || active == null) {
+            return wiredVectorStore;
+        }
+        int dimension = active.getEmbeddingDimension() != null
+                ? active.getEmbeddingDimension()
+                : (def.getDimension() != null ? def.getDimension() : props.getEmbedding().getDimension());
+        String table = (active.getVectorTable() == null || active.getVectorTable().isBlank())
+                ? "vector_store" : active.getVectorTable();
+        return vectorStoreResolver.resolve(table, dimension, def);
     }
 
     /**

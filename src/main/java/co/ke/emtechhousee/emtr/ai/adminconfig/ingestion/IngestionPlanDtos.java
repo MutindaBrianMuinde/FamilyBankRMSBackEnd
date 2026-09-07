@@ -169,7 +169,11 @@ public class IngestionPlanDtos {
         private String docType;
         private String fileHash;
         private DocumentStatus status;
-        
+
+        /** Full raw file content, persisted to the KB file store on confirm so the corpus
+         *  can be re-ingested later without user re-upload. */
+        private String fileContent;
+
         // Parsed chunks with their planned actions
         private List<StoredChunkPlan> chunks;
     }

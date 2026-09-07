@@ -10,8 +10,12 @@ import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.Optional;
 
 /**
@@ -26,12 +30,20 @@ import java.util.Optional;
  *   <li><b>name</b>: Model name (e.g., "bge-m3", "qwen3:4b", "llama3:8b")</li>
  *   <li><b>temperature</b>: (Optional) Generation temperature for chat models</li>
  * </ul>
+ *
+ * <p><b>Timeout Configuration:</b>
+ * <p>Uses extended read timeout (5 minutes) to handle large embedding batches during
+ * migration operations. The default Spring AI timeout (~10s) is insufficient for
+ * bulk re-embedding with models like bge-m3.
  */
 @Component
 @Slf4j
 public class OllamaAdapter implements ProviderAdapter {
 
     private static final String DEFAULT_BASE_URL = "http://localhost:11434";
+    
+    /** Read timeout for Ollama API calls — bge-m3 embeddings can take 30+ seconds for large batches */
+    private static final Duration READ_TIMEOUT = Duration.ofMinutes(5);
 
     @Override
     public ModelProvider getProvider() {
@@ -43,10 +55,11 @@ public class OllamaAdapter implements ProviderAdapter {
         validateConfig(config);
 
         String baseUrl = resolveBaseUrl(config);
-        log.info("Building Ollama chat model: {} @ {}", config.getName(), baseUrl);
+        log.info("Building Ollama chat model: {} @ {} (read timeout: {})", config.getName(), baseUrl, READ_TIMEOUT);
 
         OllamaApi api = OllamaApi.builder()
                 .baseUrl(baseUrl)
+                .restClientBuilder(restClientBuilder())
                 .build();
 
         OllamaChatOptions.Builder opts = OllamaChatOptions.builder()
@@ -69,10 +82,11 @@ public class OllamaAdapter implements ProviderAdapter {
         validateConfig(config);
 
         String baseUrl = resolveBaseUrl(config);
-        log.info("Building Ollama embedding model: {} @ {}", config.getName(), baseUrl);
+        log.info("Building Ollama embedding model: {} @ {} (read timeout: {})", config.getName(), baseUrl, READ_TIMEOUT);
 
         OllamaApi api = OllamaApi.builder()
                 .baseUrl(baseUrl)
+                .restClientBuilder(restClientBuilder())
                 .build();
 
         OllamaEmbeddingOptions opts = OllamaEmbeddingOptions.builder()
@@ -117,5 +131,24 @@ public class OllamaAdapter implements ProviderAdapter {
         return (config.getBaseUrl() == null || config.getBaseUrl().isBlank())
                 ? DEFAULT_BASE_URL
                 : config.getBaseUrl();
+    }
+
+    /**
+     * Creates a RestClient.Builder with extended read timeout for Ollama API calls.
+     * This fixes timeout issues during bulk migration re-embedding operations.
+     */
+    private RestClient.Builder restClientBuilder() {
+        return RestClient.builder()
+                .requestFactory(clientHttpRequestFactory());
+    }
+
+    /**
+     * Creates a ClientHttpRequestFactory with extended read timeout.
+     * Uses JDK HttpClient (Spring 6.1+) which supports setReadTimeout directly.
+     */
+    private ClientHttpRequestFactory clientHttpRequestFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        factory.setReadTimeout(READ_TIMEOUT);
+        return factory;
     }
 }

@@ -3,8 +3,13 @@ package co.ke.emtechhousee.emtr.ai.config;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+import org.springframework.web.client.RestTemplate;
+
+import java.time.Duration;
 
 @Configuration
 @Slf4j
@@ -16,6 +21,18 @@ public class AiConfig {
     public AiConfig(AiProperties aiProperties, EmbeddingModel embeddingModel) {
         this.aiProperties = aiProperties;
         this.embeddingModel = embeddingModel;
+    }
+
+    /**
+     * RestTemplate for AI-related HTTP calls (e.g., Gemini Batch API).
+     * Configured with generous timeouts for batch operations.
+     */
+    @Bean
+    public RestTemplate aiRestTemplate(RestTemplateBuilder builder) {
+        return builder
+                .connectTimeout(Duration.ofSeconds(30))
+                .readTimeout(Duration.ofMinutes(5))  // Batch downloads can be large
+                .build();
     }
 
     /**

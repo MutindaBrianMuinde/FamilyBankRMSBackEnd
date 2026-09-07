@@ -46,6 +46,7 @@ public class ChunkService {
     private final AiProperties aiProperties;
     private final AiConfigAuditRepository auditRepo;
     private final ModelResolver modelResolver;
+    private final co.ke.emtechhousee.emtr.ai.knowledgebase.service.KbFileStore fileStore;
 
     // ══════════════════════════════════════════════════════════════════════════
     // READ OPERATIONS
@@ -283,8 +284,11 @@ public class ChunkService {
         List<KbChunkRegistry> chunks = chunkRegistry.findByDocId(docId);
         
         if (chunks.isEmpty()) {
-            // Still try to delete the document registry entry
-            docRegistry.findByDocId(docId).ifPresent(docRegistry::delete);
+            // No chunks, but still clean up the persisted file and the document registry entry.
+            docRegistry.findByDocId(docId).ifPresent(doc -> {
+                deletePersistedFile(doc);
+                docRegistry.delete(doc);
+            });
             return new DeleteResponse("Document not found or already deleted", 0, 0);
         }
         
@@ -297,7 +301,9 @@ public class ChunkService {
         int vectorsDeleted = 0;
         if (!vectorIds.isEmpty()) {
             try {
-                vectorStore.delete(vectorIds);
+                // Delete from the store the ACTIVE profile is serving from (per-profile table),
+                // not the boot-wired default — otherwise deletes could miss the live vectors.
+                modelResolver.activeVectorStore().delete(vectorIds);
                 vectorsDeleted = vectorIds.size();
                 log.debug("Batch deleted {} vectors", vectorsDeleted);
             } catch (Exception e) {
@@ -309,8 +315,9 @@ public class ChunkService {
         chunkRegistry.deleteAll(chunks);
         log.debug("Deleted {} chunk registry entries", chunks.size());
         
-        // Delete document registry entry
+        // Delete document registry entry AND its persisted source file from the KB folder.
         docRegistry.findByDocId(docId).ifPresent(doc -> {
+            deletePersistedFile(doc);
             docRegistry.delete(doc);
             log.debug("Deleted document registry entry: {}", docId);
         });
@@ -330,6 +337,20 @@ public class ChunkService {
     // ══════════════════════════════════════════════════════════════════════════
     // HELPERS
     // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Remove the document's persisted source file from the KB storage folder, if it has one.
+     * CLIENT (uploaded) docs have a filePath; PRODUCT (classpath) docs do not. Missing files and
+     * IO errors are ignored by the store, so this is safe to call unconditionally.
+     */
+    private void deletePersistedFile(co.ke.emtechhousee.emtr.ai.knowledgebase.entity.KbDocumentRegistry doc) {
+        String filePath = doc.getFilePath();
+        if (filePath == null || filePath.isBlank()) {
+            return;
+        }
+        fileStore.delete(filePath);
+        log.debug("Deleted persisted KB file: {}", filePath);
+    }
 
     private void updateDocumentChunkCount(String docId) {
         docRegistry.findByDocId(docId).ifPresent(doc -> {
