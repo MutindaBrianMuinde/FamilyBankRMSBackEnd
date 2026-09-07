@@ -12,7 +12,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Seeds the float_branch_config table with branch configurations.
@@ -456,8 +458,8 @@ public class BranchConfigSeeder implements ApplicationRunner {
                 .floatMpesaName(floatMpesaName)
                 .superAgencyCode(superCode != null ? superCode : "")
                 .superAgencyMpesaName(superMpesaName)
-                .floatExtEntries(new ArrayList<>())
-                .superAgencyExtEntries(new ArrayList<>())
+                .floatExtEntries(new HashSet<>())
+                .superAgencyExtEntries(new HashSet<>())
                 .moduleType(moduleType)
                 .status(true)
                 .createdBy("SYSTEM")
@@ -477,8 +479,8 @@ public class BranchConfigSeeder implements ApplicationRunner {
                 .floatMpesaName(floatMpesaName)
                 .superAgencyCode(superCode != null ? superCode : "")
                 .superAgencyMpesaName(superMpesaName)
-                .floatExtEntries(new ArrayList<>(floatExts))
-                .superAgencyExtEntries(new ArrayList<>())
+                .floatExtEntries(new HashSet<>(floatExts))
+                .superAgencyExtEntries(new HashSet<>())
                 .moduleType(moduleType)
                 .status(true)
                 .createdBy("SYSTEM")
@@ -498,8 +500,8 @@ public class BranchConfigSeeder implements ApplicationRunner {
                 .floatMpesaName(floatMpesaName)
                 .superAgencyCode(superCode != null ? superCode : "")
                 .superAgencyMpesaName(superMpesaName)
-                .floatExtEntries(new ArrayList<>())
-                .superAgencyExtEntries(new ArrayList<>(superExts))
+                .floatExtEntries(new HashSet<>())
+                .superAgencyExtEntries(new HashSet<>(superExts))
                 .moduleType(moduleType)
                 .status(true)
                 .createdBy("SYSTEM")
@@ -520,8 +522,8 @@ public class BranchConfigSeeder implements ApplicationRunner {
                 .floatMpesaName(floatMpesaName)
                 .superAgencyCode(superCode != null ? superCode : "")
                 .superAgencyMpesaName(superMpesaName)
-                .floatExtEntries(new ArrayList<>(floatExts))
-                .superAgencyExtEntries(new ArrayList<>(superExts))
+                .floatExtEntries(new HashSet<>(floatExts))
+                .superAgencyExtEntries(new HashSet<>(superExts))
                 .moduleType(moduleType)
                 .status(true)
                 .createdBy("SYSTEM")

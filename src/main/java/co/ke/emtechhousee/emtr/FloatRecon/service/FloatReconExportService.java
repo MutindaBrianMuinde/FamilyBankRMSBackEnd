@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -189,8 +190,8 @@ public class FloatReconExportService {
             return rowNum; // No M-Pesa codes configured, skip this branch
         }
 
-        List<BranchExtEntry> floatExts = cfg.getFloatExtEntries() != null ? cfg.getFloatExtEntries() : List.of();
-        List<BranchExtEntry> saExts = cfg.getSuperAgencyExtEntries() != null ? cfg.getSuperAgencyExtEntries() : List.of();
+        List<BranchExtEntry> floatExts = cfg.getFloatExtEntries() != null ? new ArrayList<>(cfg.getFloatExtEntries()) : List.of();
+        List<BranchExtEntry> saExts = cfg.getSuperAgencyExtEntries() != null ? new ArrayList<>(cfg.getSuperAgencyExtEntries()) : List.of();
 
         // ── Sum M-Pesa Float balances (main + all EXT) ────────────────────
         BigDecimal mpesaFloatTotal = BigDecimal.ZERO;

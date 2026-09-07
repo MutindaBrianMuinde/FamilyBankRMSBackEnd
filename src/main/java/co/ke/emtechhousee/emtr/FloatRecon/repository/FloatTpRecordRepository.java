@@ -28,10 +28,24 @@ public interface FloatTpRecordRepository extends JpaRepository<FloatTpRecord, Lo
     Optional<FloatTpRecord> findByStoreShortCodeIgnoreCaseAndModuleType_IdAndReconDate(
             String storeShortCode, Long moduleTypeId, Date reconDate);
 
-    @Modifying
-    @Query("DELETE FROM FloatTpRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate = :reconDate")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            DELETE FROM float_tp_record 
+            WHERE module_type_id = :moduleTypeId 
+              AND CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
+            """)
     void deleteByModuleType_IdAndReconDate(@Param("moduleTypeId") Long moduleTypeId,
                                            @Param("reconDate") Date reconDate);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            DELETE FROM float_tp_record 
+            WHERE module_type_id = :moduleTypeId 
+              AND CAST(recon_date AS DATE) BETWEEN CAST(:startDate AS DATE) AND CAST(:endDate AS DATE)
+            """)
+    void deleteByModuleType_IdAndReconDateBetween(@Param("moduleTypeId") Long moduleTypeId,
+                                                   @Param("startDate") Date startDate,
+                                                   @Param("endDate") Date endDate);
 
     Optional<FloatTpRecord> findTopByStoreShortCodeAndModuleType_IdAndReconDateOrderByCreatedAtDesc(
             String storeShortCode, Long moduleTypeId, Date reconDate);
