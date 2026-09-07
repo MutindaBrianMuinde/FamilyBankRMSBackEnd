@@ -146,7 +146,7 @@ public class TransactionFilePreview {
 
         List<FileConfig> reconFileConfigs;
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderBySession_SessionOrderAsc(glMaintenanceId, sourceType, sessionId, true);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
             }
@@ -212,7 +212,7 @@ public class TransactionFilePreview {
         List<FileConfig> reconFileConfigs;
 
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderBySession_SessionOrderAsc(glMaintenanceId, sourceType, sessionId, true);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
             }

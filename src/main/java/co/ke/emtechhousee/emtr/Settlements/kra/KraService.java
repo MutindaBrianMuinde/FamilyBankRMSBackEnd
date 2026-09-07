@@ -259,24 +259,8 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
         KraResponse kraResponse = preprocessKraFiles(glMaintenanceId, targetDate,startDate);
 
 
-//    glBalanceService
-//            .findByGlMaintenanceIdAndReconDateAndSourceTypeOptionl(
-//                    glMaintenanceId,
-//                    reconDate,
-//                    SourceType.REVENUE_COLLECTION)
-//            .ifPresent(glBalance -> {
-//                throw new ResourceValidationException("Settlement for the date has already been done.");
-//            });
 
         List<Kra> kraList = buildInitialKraList(kraResponse, targetDate, glMaintenanceId);
-
-//        var glBalance = glBalanceService.findByGlMaintenanceIdAndReconDateAndSourceType(
-//                glMaintenanceId, targetDate, SourceType.SOURCE);
-
-
-
-//        var exceptionsDestination = transactionsRepository
-//                .findByStatusIgnoreCaseAndGlAndDateAndSource("Exception", glMaintenance, reconDate, SourceType.DESTINATION);
 
         var exceptionsSource = transactionsRepository
                 .findByStatusIgnoreCaseAndGlAndReconDateBetweenAndSource("Exception", glMaintenance,startDate, reconDate, SourceType.SOURCE);
@@ -300,9 +284,6 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
                 .filter(kra -> kra.getKraType() == KraType.CUSTOMS)
                 .map(kra -> kra.getAmount() == null ? BigDecimal.ZERO : kra.getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-//        glBalanceService.saveGlBalances(List.of(
-//                kraMapper.toGlBalance(recomputedCustoms==null?0:recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
-//                kraMapper.toGlBalance(recomputedItax==null?0:recomputedItax.doubleValue(), SourceType.REVENUE_COLLECTION, glMaintenance, reconDate)));
 
         List<GLBalance> balancesToSave = new ArrayList<>(List.of(
                 kraMapper.toGlBalance(recomputedCustoms == null ? 0 : recomputedCustoms.doubleValue(), SourceType.SWEEPING_SUMMARY, glMaintenance, reconDate),
@@ -337,30 +318,6 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
         kraRepository.deleteByPostingDateAndGlId(reconDate, glId);
     }
 
-//    private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
-//        List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
-//                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.INCOME))
-//                .toList());
-//        List<Kra> customList = new ArrayList<>(kraResponse.customReports().stream()
-//                .map(rc -> kraMapper.fromRevenueCollectionToKra(rc, targetDate, glId,KraType.CUSTOMS))
-//                .toList());
-//
-//        kraList.addAll(customList);
-//
-////        kraList.addAll(kraResponse.customsTransactionsSummaryList().stream()
-////                .map(swp -> kraMapper.fromSweepingSummaryToKra(swp, targetDate, glId))
-////                .toList());
-////
-////        log.info("[KRA BUILD] Initial list size: {} | ITAX records: {} | Customs records: {}",
-////                kraList.size(),
-////                kraResponse.iTaxReports().size(),
-////                kraResponse.customsTransactionsSummaryList().size());
-//
-//        kraList.forEach(kra ->
-//                log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
-//
-//        return kraList;
-//    }
 
 private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
     List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()
@@ -384,8 +341,6 @@ private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, 
             })
             .toList();
 
-//    validKraList.forEach(kra ->
-//            log.info("[KRA BUILD] taxCode={} | amount={}", kra.getTaxCode(), kra.getAmount()));
 
     return validKraList;
 }

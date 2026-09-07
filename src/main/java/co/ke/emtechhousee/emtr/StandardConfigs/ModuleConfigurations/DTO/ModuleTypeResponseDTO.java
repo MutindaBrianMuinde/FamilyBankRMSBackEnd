@@ -39,5 +39,6 @@ public class ModuleTypeResponseDTO {
     private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
     private Boolean postVarianceCheck;
     private Boolean creditAmortizationEnabled;
+    private Boolean amortizeCredits;
 
 }

@@ -60,42 +60,51 @@ public class SubsidiaryConfigImpl implements SubsidiaryConfigService {
 
     @Override
     public Map<String, String> update(Long id, SubsidiaryRequestDTO dto) throws ApiException {
-        Subsidiary existing = subsidiaryConfigRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND"));
+        subsidiaryConfigRepo.findById(id)
+                .ifPresentOrElse(existing -> {
 
-        if (subsidiaryConfigRepo.findBySubsidiaryCode(dto.getSubsidiaryCode()).isPresent()){
-            throw new DuplicateKeyException("Subsidiary" + dto.getSubsidiaryCode() + "' already exists");
-        }
-        if (subsidiaryConfigRepo.existsBySubsidiaryNameAndIdNot(dto.getSubsidiaryName(), id)){
-            throw new DuplicateKeyException("Subsidiary'" + dto.getSubsidiaryCode() + "' already exists");
-        }
-        if (subsidiaryConfigRepo.findByShortName(dto.getShortName()).isPresent()) {
-            throw new DuplicateKeyException("Subsidiary'" + dto.getSubsidiaryCode() + "' already exists");
-        }
+                    if (!existing.getSubsidiaryCode().equals(dto.getSubsidiaryCode()) &&
+                    subsidiaryConfigRepo.existsBySubsidiaryCodeAndIdNot(dto.getSubsidiaryCode(), id)){
+                        throw new DuplicateKeyException("Duplicate Key Exists");
+                    }
 
-        String oldCode = existing.getSubsidiaryCode();
-        String oldName = existing.getSubsidiaryName();
-        String oldShortName = existing.getShortName();
+                    if (!existing.getShortName().equals(dto.getShortName()) &&
+                            subsidiaryConfigRepo.existsByShortNameAndIdNot(dto.getShortName(), id)){
+                        throw new DuplicateKeyException("Duplicate Key Exists");
+                    }
 
-        BeanUtils.copyProperties(dto, existing, "id", "createdBy", "createdAt", "updatedAt");
-        existing.setUpdatedBy(getFullNameOrEmail());
-        subsidiaryConfigRepo.save(existing);
+                    if (!existing.getSubsidiaryName().equals(dto.getSubsidiaryName()) &&
+                            subsidiaryConfigRepo.existsBySubsidiaryNameAndIdNot(dto.getSubsidiaryName(), id)){
+                        throw new DuplicateKeyException("Duplicate Key Exists");
+                    }
 
-        String newCode = existing.getSubsidiaryCode();
-        String newName = existing.getSubsidiaryName();
-        String newShortName = existing.getShortName();
-        Map<String, Object> changes = new LinkedHashMap<>();
-        if (!Objects.equals(oldCode, newCode))
-            changes.put("subsidiaryCode", Map.of("from", oldCode, "to", newCode));
-        if (!Objects.equals(oldName, newName))
-            changes.put("subsidiaryName", Map.of("from", oldName, "to", newName));
-        if (!Objects.equals(oldShortName, newShortName))
-            changes.put("description", Map.of("from", oldShortName, "to", newShortName));
+                    String oldCode = existing.getSubsidiaryCode();
+                    String oldName = existing.getSubsidiaryName();
+                    String oldShortName = existing.getShortName();
 
-        audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes,
-                "Updated subsidiary configuration",
-                existing.getUpdatedBy()
-        );
+                    BeanUtils.copyProperties(dto, existing, "id", "createdBy", "createdAt", "updatedAt");
+                    existing.setUpdatedBy(getFullNameOrEmail());
+                    subsidiaryConfigRepo.save(existing);
+
+                    String newCode = existing.getSubsidiaryCode();
+                    String newName = existing.getSubsidiaryName();
+                    String newShortName = existing.getShortName();
+                    Map<String, Object> changes = new LinkedHashMap<>();
+                    if (!Objects.equals(oldCode, newCode))
+                        changes.put("subsidiaryCode", Map.of("from", oldCode, "to", newCode));
+                    if (!Objects.equals(oldName, newName))
+                        changes.put("subsidiaryName", Map.of("from", oldName, "to", newName));
+                    if (!Objects.equals(oldShortName, newShortName))
+                        changes.put("description", Map.of("from", oldShortName, "to", newShortName));
+
+                    audit.log("SUBSIDIARY_CONFIGURATIONS", AuditEventType.UPDATE, AuditEventStatus.SUCCESS, changes.isEmpty() ? null : changes,
+                            "Updated subsidiary configuration",
+                            existing.getUpdatedBy()
+                    );
+
+                }, () -> {
+                    throw new ApiException(HttpStatus.NOT_FOUND, "Subsidiary not found", "RESOURCE_NOT_FOUND");
+                });
 
         return Map.of("message", "Subsidiary updated successfully");
     }

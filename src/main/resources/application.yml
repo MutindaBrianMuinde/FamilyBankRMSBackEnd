@@ -1,7 +1,7 @@
-project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
+project-dir: C:\Users\user\Documents\development\recon_files\
 
 production: false
-
+samesite: Strict
 visa:
   decryption:
     passphrase: visa2014
@@ -56,9 +56,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:3326/fam_recon_db
-    username: postgres
-    password: root
+    url: jdbc:postgresql://localhost:5432/famrecon
+    username: recon_user
+    password: SQLpassword@123
 
 
 
@@ -83,15 +83,19 @@ spring:
             required: true
 
 
+#logging:
+#  level:
+#    co:
+#      ke:
+#        emtechhousee:
+#          emtr:
+#            Utils:
+#              GlobalFileReader:
+#                XMLFileReader: DEBUG
 logging:
   level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
+    root: INFO
+    co.ke.emtechhousee.emtr: DEBUG
     org:
       hibernate:
         SQL: error

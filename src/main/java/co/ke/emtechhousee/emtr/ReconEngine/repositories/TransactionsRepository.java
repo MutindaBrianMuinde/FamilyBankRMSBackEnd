@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Repository
@@ -82,6 +83,28 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
             @Param("statuses") List<String> statuses,
             @Param("processingDate") Date processingDate
     );
+
+
+    @Query("""
+            SELECT DISTINCT t FROM Transactions t
+            LEFT JOIN FETCH t.creditAmortizationTrackers
+            WHERE t.moduleTypeId = :moduleTypeId
+            AND t.reconDate < :processingDate
+            AND t.status IN :statuses
+            AND t.matchDate IS NULL
+            AND t.session IS NULL
+            """)
+    @QueryHints({
+            @QueryHint(name = "org.hibernate.fetchSize", value = "1000"),
+            @QueryHint(name = "org.hibernate.flushMode", value = "COMMIT"),
+            @QueryHint(name = "org.hibernate.cacheable", value = "false")
+    })
+    List<Transactions> findOutstandingItemsByModuleAndStatusesForCreditAmortization(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("statuses") List<String> statuses,
+            @Param("processingDate") Date processingDate
+    );
+
 
     @Query("SELECT t FROM Transactions t WHERE t.id IN :ids")
     @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "1000"))
@@ -577,6 +600,11 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
 
     List<Transactions> findByUniqueRefInAndGlMaintenance(List<String> uniqueRefs, GlMaintenance glMaintenance);
 
+    Optional<Transactions> findByUniqueRefAndGlMaintenance(String uniqueRef, GlMaintenance glMaintenance);
+
+    List<Transactions> findByGlMaintenanceInAndTranTypeAndReconDateLessThanEqualOrderByReconDateAsc(
+            List<GlMaintenance> glMaintenances, String tranType, Date reconDate);
+
     @Query("""
                 SELECT t
                 FROM Transactions t
@@ -906,6 +934,31 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     );
 
     @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    WHERE t.glMaintenance = :glMaintenance
+      AND t.source = :sourceType
+      AND EXISTS (
+            SELECT 1
+            FROM t.creditAmortizationTrackers ot
+            WHERE ot.firstSeenDate <= :reconDate
+              AND ot.lastSeenDate >= :reconDate
+              AND (
+                    :status IS NULL
+                    OR UPPER(:status) = 'ALL'
+                    OR :status = '*'
+                    OR UPPER(ot.status) = UPPER(:status)
+              )
+          )
+    """)
+    List<Transactions> findByOutstandingStatusAtReconDateAndSourceCreditAmortization(
+            @Param("status") String status,
+            @Param("glMaintenance") GlMaintenance glMaintenance,
+            @Param("reconDate") Date reconDate,
+            @Param("sourceType") SourceType sourceType
+    );
+
+    @Query("""
 SELECT DISTINCT t
 FROM Transactions t
 WHERE t.glMaintenance = :glMaintenance
@@ -950,6 +1003,7 @@ WHERE t.glMaintenance = :glMaintenance
             @Param("sourceType") SourceType sourceType,
             @Param("sessionId") Long sessionId
     );
+
 
 
     @Modifying

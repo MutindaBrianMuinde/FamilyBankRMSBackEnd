@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.services.containslogic.Matcher;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.ReconLockRegistry;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.StandardConfigs.ColumnConfigs.Repository.ColumnRepository;
@@ -583,14 +584,18 @@ public class ReconStatusService {
 
         log.info("----- Creating Outstanding Trackers -----");
 
+        // Resolved once instead of once per record — keepOutstandingStatusesOnce used to
+        // re-fetch this by ID on every single call (60,000+ times for a large run).
+        ModuleType trackerModuleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+
         for (Transactions sourceRecord : sourceRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, sourceRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, destinationRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, destinationRecord);
         }
 
         log.info("----- Done Creating Outstanding Trackers -----");
@@ -598,9 +603,9 @@ public class ReconStatusService {
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
     }
 
-    private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
+    private void createOutstandingTracker(ModuleType moduleType, Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatusesOnce(transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(moduleType, transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 
@@ -1174,7 +1179,68 @@ public class ReconStatusService {
         return cachedColumnNames;
     }
 
+//    private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map, boolean isMultiPairerResolution) {
+//        Set<Integer> claimedDest = new HashSet<>();
+//        for (Integer i : csi) {
+//            Transactions sourceTx = s.get(i);
+//            Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
+//            if (valueA == null) continue;
+//
+//            for (Integer j : cdi) {
+//                if (!isMultiPairerResolution && claimedDest.contains(j)) continue;
+//                if (Objects.equals(i, j) && s == d) continue;
+//
+//                Transactions destTx = d.get(j);
+//                Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
+//                if (valueB == null) continue;
+//
+//                boolean matches = isEqualityCheck(condition)
+//                        ? Objects.equals(valueA.toString().trim(), valueB.toString().trim())
+//                        : evaluatePairwiseCondition(valueA, valueB, condition);
+//
+//                if (matches) {
+//                    msi.add(i);
+//                    mdi.add(j);
+//                    map.computeIfAbsent(i, k -> new HashSet<>()).add(j);
+//                    if (!isMultiPairerResolution) {
+//                        claimedDest.add(j);
+//                        break;
+//                    }
+//                }
+//            }
+//        }
+//    }
+
     private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map, boolean isMultiPairerResolution) {
+
+        if (condition.getOperationType() == ReconStatus.OperationType.TEXT_CONTAINS) {
+            boolean bidirectional = Objects.equals(condition.getConditionCategory(), ReconStatus.ConditionCategory.SOURCE_VS_DESTINATION);
+            boolean sameList = (s == d);
+
+            Function<Transactions, Object> fieldAExtractor = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null);
+            Function<Transactions, Object> fieldBExtractor = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null);
+
+            Map<Integer, Set<Integer>> found = Matcher.match(s, csi, fieldAExtractor, d, cdi, fieldBExtractor, bidirectional, sameList);
+
+            Set<Integer> claimedDest = new HashSet<>();
+            for (Map.Entry<Integer, Set<Integer>> entry : found.entrySet()) {
+                Integer i = entry.getKey();
+                for (Integer j : entry.getValue()) {
+                    if (!isMultiPairerResolution && claimedDest.contains(j)) continue;
+
+                    msi.add(i);
+                    mdi.add(j);
+                    map.computeIfAbsent(i, k -> new HashSet<>()).add(j);
+
+                    if (!isMultiPairerResolution) {
+                        claimedDest.add(j);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+
         Set<Integer> claimedDest = new HashSet<>();
         for (Integer i : csi) {
             Transactions sourceTx = s.get(i);
