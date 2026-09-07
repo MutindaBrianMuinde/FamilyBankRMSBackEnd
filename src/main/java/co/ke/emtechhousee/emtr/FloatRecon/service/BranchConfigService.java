@@ -20,9 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Slf4j
@@ -98,6 +100,7 @@ public class BranchConfigService {
         entity.getSuperAgencyExtEntries().addAll(toExtEntities(dto.getSuperAgencyExtEntries()));
 
         if (dto.getStatus() != null) entity.setStatus(dto.getStatus());
+        entity.setUpdatedBy(subsidiaryConfig.getFullNameOrEmail());
 
         branchConfigRepository.save(entity);
 
@@ -168,21 +171,24 @@ public class BranchConfigService {
                 .moduleTypeName(e.getModuleType().getModuleName())
                 .status(e.getStatus())
                 .createdBy(e.getCreatedBy())
+                .createdAt(e.getCreatedAt())
+                .updatedAt(e.getUpdatedAt())
+                .updatedBy(e.getUpdatedBy())
                 .build();
     }
 
-    private List<BranchExtEntry> toExtEntities(List<BranchExtEntryDTO> dtos) {
-        if (dtos == null) return new ArrayList<>();
+    private Set<BranchExtEntry> toExtEntities(List<BranchExtEntryDTO> dtos) {
+        if (dtos == null) return new HashSet<>();
         return dtos.stream()
                 .filter(d -> d.getExtCode() != null && !d.getExtCode().isBlank())
                 .map(d -> BranchExtEntry.builder()
                         .extCode(d.getExtCode().trim())
                         .extMpesaName(d.getExtMpesaName())
                         .build())
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+                .collect(java.util.stream.Collectors.toCollection(HashSet::new));
     }
 
-    private List<BranchExtEntryDTO> toExtDTOs(List<BranchExtEntry> entities) {
+    private List<BranchExtEntryDTO> toExtDTOs(Set<BranchExtEntry> entities) {
         if (entities == null) return new ArrayList<>();
         return entities.stream()
                 .map(e -> BranchExtEntryDTO.builder()
