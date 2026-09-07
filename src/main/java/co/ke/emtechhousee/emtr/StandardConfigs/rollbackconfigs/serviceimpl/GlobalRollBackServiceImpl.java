@@ -307,7 +307,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
                 if (requestSession.getSessionOrder().compareTo(expectedSessionOrder) < 0) {
-                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed");
+                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed. Make sure you select the most recent session");
                 }
             }
             log.warn("starting roll back ");
@@ -694,27 +694,40 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long currentSessionId, Long moduleId) {
+    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long sessionId, Long moduleId) {
         LocalDate targetLocalDate = toLocalDate(targetDate);
         long tStart = System.currentTimeMillis();
 
 
+        Integer currentSessionOrder=null;
 
         Integer maxModuleSession=null;
 
+
+        Long maxModuleSessionId=null;
+
         ModuleSession currentModuleSession=null;
-        if (currentSessionId != null) {
+
+        if (sessionId != null) {
              maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
                     .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
-            log.warn("max session id is {}",maxModuleSession);
-            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
-            log.warn("current module session {}",currentModuleSession);
+
+
+            maxModuleSessionId = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
+                    .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getId();
+            log.warn("max session order is {}",maxModuleSession);
+            log.warn("max module session id is {}",maxModuleSessionId);
+//            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
+            currentModuleSession  = moduleSessionRepository.findById(sessionId).orElseThrow(()->new ResourceNotFoundException("Module session not found")    );
+
+            currentSessionOrder=currentModuleSession.getSessionOrder();
+            log.warn("current session order {}",currentSessionOrder);
         }
 
         for (Transactions transaction : transactions) {
             long tTxn = System.currentTimeMillis();
 
-            if (currentSessionId == null || currentSessionId == 1) {
+            if (sessionId == null || currentSessionOrder == 1) {
                 transaction.setLastCheckedDate(previousDate);
 
             }
@@ -728,7 +741,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 }
 
                 assert currentModuleSession != null;
-                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
+                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate,sessionId,currentModuleSession,maxModuleSessionId);
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
             }
@@ -772,7 +785,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //        log.warn("Current session order :: {} ", sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousDate,maxModuleSession)
-                : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId,moduleSession);
+                : resolveStatusFromPreviousSession(transaction, targetLocalDate,moduleSession);
 //        log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
 //                transaction.getId(), transaction.getOutstandingTrackers(), previousStatus);
 
@@ -817,7 +830,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 .orElse(null);
     }
 
-    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId,ModuleSession moduleSession) {
+    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, ModuleSession moduleSession) {
         var previousOuTracker = transaction.getOutstandingTrackers().stream()
                 .max(Comparator.comparing(NewOutstandingTracker::getLastSeenDate))
                 .stream().max(Comparator.comparingLong(NewOutstandingTracker::getLastSeenSessionId))
