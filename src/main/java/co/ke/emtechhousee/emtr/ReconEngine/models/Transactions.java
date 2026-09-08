@@ -78,6 +78,7 @@ public class Transactions {
     private String refCurrency;
     private String accountCurrency;
     private String transactionCurrency;
+    @Column(precision = 15, scale = 6)
     private BigDecimal rate;
     private String channel;
     private String invoiceId;

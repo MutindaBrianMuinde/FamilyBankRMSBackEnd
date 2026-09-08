@@ -2047,10 +2047,9 @@ public class ReconciliationEngine {
         if (amt != null) {
             txn.setTotalAmount(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
         }
+        
         amt = txn.getRate();
-        if (amt != null) {
-            txn.setRate(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
-        }
+        
         amt = txn.getColumnA();
         if (amt != null) {
             txn.setColumnA(amt.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros());
