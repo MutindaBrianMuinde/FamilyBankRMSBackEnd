@@ -1098,7 +1098,10 @@ public class DynamicAnalyticsService {
 
 
         if (ReconType.DEAL_MATCHING.equals(moduleType.getReconType())) {
-            return generateDealMatchingExcel(date, moduleId, glMaintenanceId, sessionId, status, branchCode); 
+
+             String moduleName = moduleType.getModuleName();
+
+            return generateDealMatchingExcel(date, moduleId, glMaintenanceId, sessionId, status, branchCode, moduleName); 
         }
 
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
@@ -1176,7 +1179,12 @@ public class DynamicAnalyticsService {
 
 
     private byte[] generateDealMatchingExcel(Date date, Long moduleId, Long glMaintenanceId, Long sessionId,
-                                          String status, String branchCode) throws Exception {
+                                          String status, String branchCode, String moduleName) throws Exception {
+
+        boolean isMM = moduleName != null && moduleName.toLowerCase().contains("mm");
+
+        boolean isFX = moduleName != null && moduleName.toLowerCase().contains("fx");
+
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
         boolean matchStatus = "match".equalsIgnoreCase(status) || CONSTANTS.RESOLVED.equalsIgnoreCase(status);
@@ -1257,19 +1265,18 @@ public class DynamicAnalyticsService {
 
             if (!thirdPartyTransactions.isEmpty()) {
                 Sheet sheet = workbook.createSheet("THIRD PARTY");
-                createDealMatchingHeader(sheet.createRow(0), headerStyle);
+                createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
                 int rowNum = 1;
                 for (Transactions transaction : thirdPartyTransactions) {
                     populateDealMatchingRow(
-                            sheet.createRow(rowNum++), transaction
-                    );
+                            sheet.createRow(rowNum++), transaction);
                 }
                 adjustDealMatchingColumnWidths(sheet);
             }
 
             if (!destinationTransactions.isEmpty()) {
                 Sheet sheet = workbook.createSheet("DESTINATION");
-                createDealMatchingHeader(sheet.createRow(0), headerStyle);
+                createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
                 int rowNum = 1;
                 for (Transactions transaction : destinationTransactions) {
                     populateDealMatchingRow(
@@ -1287,19 +1294,40 @@ public class DynamicAnalyticsService {
         }
     }
 
-    private void createDealMatchingHeader(Row headerRow, CellStyle headerStyle) {
-        String[] headers = {
-            "Common Reference",
-            "Party A",
-            "Party B",
-            "Value Date",
-            "Exchange Rate",
-            "Curr Bought",
-            "Amount Bought",
-            "Curr Sold",
-            "Sold Amount",
-            "Sold Date"
-        };
+    private void createDealMatchingHeader(Row headerRow,  CellStyle headerStyle,  boolean isMM) {
+
+        String[] headers;
+
+        if (isMM) {
+
+            headers = new String[]{
+                    "Common Reference",
+                    "Party A",
+                    "Party B",
+                    "Value Date",
+                    "Exchange Rate",
+                    "Curr Lending",
+                    "Amount Lending",
+                    "Curr Borrowed",
+                    "Amount Borrowed",
+                    "Sold Date"
+            };
+
+        } else {
+
+            headers = new String[]{
+                    "Common Reference",
+                    "Party A",
+                    "Party B",
+                    "Value Date",
+                    "Exchange Rate",
+                    "Curr Bought",
+                    "Amount Bought",
+                    "Curr Sold",
+                    "Sold Amount",
+                    "Sold Date"
+            };
+        }
 
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
@@ -1399,9 +1427,6 @@ public class DynamicAnalyticsService {
             sheet.setColumnWidth(i, widths[i] * 256);
         }
     }
-
-
-
 
 
     // ─────────────────────────────────────────────────────────────────────────
