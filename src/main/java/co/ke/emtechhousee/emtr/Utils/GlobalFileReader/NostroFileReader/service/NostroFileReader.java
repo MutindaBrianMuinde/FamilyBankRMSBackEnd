@@ -1441,8 +1441,10 @@ public class NostroFileReader {
             if (field32B != null) {
                 if (field32B.getCurrency() != null) {
                     transaction.setTransactionCurrency(field32B.getCurrency().trim());
+                    transaction.setRefCurrency(field32B.getCurrency().trim());
                 }
                 transaction.setTranAmount(parseNumericString(field32B.getAmount()));
+                transaction.setFxAmount(parseNumericString(field32B.getAmount()));
             } else {
                 log.warn("Field 32B (Principal Amount/Currency) missing in MT320 file: {}", filename);
             }

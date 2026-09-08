@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.FloatRecon.model.FloatReconRecord;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,5 +39,16 @@ public interface FloatReconRecordRepository extends JpaRepository<FloatReconReco
             ORDER BY r.reconDate DESC
             """)
     List<FloatReconRecord> findVarianceRecords(@Param("moduleTypeId") Long moduleTypeId);
+
+    @Modifying
+    @Query("DELETE FROM FloatReconRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate = :reconDate")
+    void deleteByModuleType_IdAndReconDate(@Param("moduleTypeId") Long moduleTypeId,
+                                           @Param("reconDate") Date reconDate);
+
+    @Modifying
+    @Query("DELETE FROM FloatReconRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate BETWEEN :startDate AND :endDate")
+    void deleteByModuleType_IdAndReconDateBetween(@Param("moduleTypeId") Long moduleTypeId,
+                                                   @Param("startDate") Date startDate,
+                                                   @Param("endDate") Date endDate);
 }
 
