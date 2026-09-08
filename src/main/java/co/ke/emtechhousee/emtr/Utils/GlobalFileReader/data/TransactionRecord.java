@@ -27,6 +27,7 @@ public class TransactionRecord {
     private String cardNumber;
     private String agentCode;
     private String finResponseCode;
+    private String description;
 
     private String tranDate;
     private String valueDate;

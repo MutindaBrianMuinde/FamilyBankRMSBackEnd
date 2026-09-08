@@ -1177,13 +1177,11 @@ public class DynamicAnalyticsService {
         return out.toByteArray();
     }
 
-
     private byte[] generateDealMatchingExcel(Date date, Long moduleId, Long glMaintenanceId, Long sessionId,
                                           String status, String branchCode, String moduleName) throws Exception {
 
         boolean isMM = moduleName != null && moduleName.toLowerCase().contains("mm");
-
-        boolean isFX = moduleName != null && moduleName.toLowerCase().contains("fx");
+        // isFX is not directly needed
 
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
@@ -1191,10 +1189,7 @@ public class DynamicAnalyticsService {
         String normalizedBranchCode = normalizeBranchCode(branchCode);
         List<Transactions> transactions;
 
-        /*
-         * Get the transactions using the same filtering logic
-         * already used by the normal Excel report.
-         */
+        // ----- Fetch transactions (same as before) -----
         if (normalizedBranchCode != null) {
             if (allStatuses) {
                 transactions = analyticsRepository
@@ -1224,8 +1219,7 @@ public class DynamicAnalyticsService {
         }
 
         if (transactions == null || transactions.isEmpty()) {
-            throw new RuntimeException(
-                    "No DEAL_MATCHING data found for the specified criteria");
+            throw new RuntimeException("No DEAL_MATCHING data found for the specified criteria");
         }
 
         Workbook workbook = new XSSFWorkbook();
@@ -1235,56 +1229,41 @@ public class DynamicAnalyticsService {
             Font headerFont = workbook.createFont();
             headerFont.setBold(true);
             headerStyle.setFont(headerFont);
-            headerStyle.setFillForegroundColor(
-                    IndexedColors.GREY_25_PERCENT.getIndex());
-            headerStyle.setFillPattern(
-                    FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-            /*
-             * DEAL_MATCHING has two sheets:
-             *
-             * THIRD PARTY
-             * DESTINATION
-             *
-             * Both sheets use exactly the same column structure.
-             */
+            // Split by source (only for sorting, but we'll combine)
             List<Transactions> thirdPartyTransactions = transactions.stream()
                     .filter(t -> t.getSource() != null && "SOURCE".equalsIgnoreCase(t.getSource().name()))
                     .toList();
-
             List<Transactions> destinationTransactions = transactions.stream()
                     .filter(t -> t.getSource() != null && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
                     .toList();
 
-            /*
-             * If your SourceType actually stores THIRD_PARTY instead of
-             * THIRDPARTY, change the condition above to:
-             *
-             * "THIRD_PARTY".equalsIgnoreCase(t.getSource().name())
-             */
+            // Combine both sources into one list
+            List<Transactions> allTransactions = new ArrayList<>();
+            allTransactions.addAll(thirdPartyTransactions);
+            allTransactions.addAll(destinationTransactions);
 
-            if (!thirdPartyTransactions.isEmpty()) {
-                Sheet sheet = workbook.createSheet("THIRD PARTY");
-                createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
-                int rowNum = 1;
-                for (Transactions transaction : thirdPartyTransactions) {
-                    populateDealMatchingRow(
-                            sheet.createRow(rowNum++), transaction);
-                }
-                adjustDealMatchingColumnWidths(sheet);
+            if (allTransactions.isEmpty()) {
+                throw new RuntimeException("No transactions found after filtering by source type");
             }
 
-            if (!destinationTransactions.isEmpty()) {
-                Sheet sheet = workbook.createSheet("DESTINATION");
-                createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
-                int rowNum = 1;
-                for (Transactions transaction : destinationTransactions) {
-                    populateDealMatchingRow(
-                            sheet.createRow(rowNum++), transaction
-                    );
-                }
-                adjustDealMatchingColumnWidths(sheet);
+            // Create a single sheet
+            String sheetName = isMM ? "MM Deals" : "FX Deals";
+            Sheet sheet = workbook.createSheet(sheetName);
+
+            // Create header row (uses same headers as before)
+            createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
+
+            // Populate rows
+            int rowNum = 1;
+            for (Transactions transaction : allTransactions) {
+                populateDealMatchingRow(sheet.createRow(rowNum++), transaction, isMM);
             }
+
+            // Auto-size columns
+            adjustDealMatchingColumnWidths(sheet, isMM);
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             workbook.write(out);
@@ -1294,27 +1273,33 @@ public class DynamicAnalyticsService {
         }
     }
 
-    private void createDealMatchingHeader(Row headerRow,  CellStyle headerStyle,  boolean isMM) {
+    /**
+     * Creates the header row with 10 columns.
+     * For MM: Common Ref, Party A, Party B, Value Date, Rate,
+     *         Curr Lending, Amount Lending, Curr Borrowed, Amount Borrowed, Sold Date
+     * For FX: Common Ref, Party A, Party B, Value Date, Rate,
+     *         Curr Bought, Amount Bought, Curr Sold, Sold Amount, Sold Date
+     */
+    private void createDealMatchingHeader(Row headerRow, CellStyle headerStyle, boolean isMM) {
 
         String[] headers;
 
         if (isMM) {
-
             headers = new String[]{
                     "Common Reference",
                     "Party A",
                     "Party B",
                     "Value Date",
                     "Exchange Rate",
+                    "Description",               // only for MM
                     "Curr Lending",
                     "Amount Lending",
                     "Curr Borrowed",
                     "Amount Borrowed",
                     "Sold Date"
             };
-
         } else {
-
+            // FX – no Description column
             headers = new String[]{
                     "Common Reference",
                     "Party A",
@@ -1336,98 +1321,147 @@ public class DynamicAnalyticsService {
         }
     }
 
-    private void populateDealMatchingRow(Row row, Transactions t) {
-        int col = 0;
+   private void populateDealMatchingRow(Row row, Transactions t, boolean isMM) {
 
-        // 1. Common Reference
-        // Prefer RRN, otherwise use Reference Number
+        // Base columns (0..4) – same for both
+        // 0: Common Ref, 1: Party A, 2: Party B, 3: Value Date, 4: Exchange Rate
+
+        // 0. Common Reference
         String commonReference = t.getRrn();
         if (commonReference == null || commonReference.isBlank()) {
             commonReference = t.getRefNum();
         }
-        Cell cell = row.createCell(col++);
+        Cell cell = row.createCell(0);
         cell.setCellValue(commonReference != null ? commonReference : "");
 
-        // 2. Party A = Column I
-        cell = row.createCell(col++);
+        // 1. Party A
+        cell = row.createCell(1);
         cell.setCellValue(t.getColumnI() != null ? t.getColumnI() : "");
 
-        // 3. Party B = Column J
-        cell = row.createCell(col++);
+        // 2. Party B
+        cell = row.createCell(2);
         cell.setCellValue(t.getColumnJ() != null ? t.getColumnJ() : "");
 
-        // 4. Value Date
-        cell = row.createCell(col++);
+        // 3. Value Date
+        cell = row.createCell(3);
         if (t.getValueDate() != null) {
             cell.setCellValue(t.getValueDate());
             setDateFormat(cell);
         }
 
-        // 5. Exchange Rate
-        cell = row.createCell(col++);
+        // 4. Exchange Rate
+        cell = row.createCell(4);
         if (t.getRate() != null) {
             cell.setCellValue(t.getRate().doubleValue());
         }
 
-        // 6. Curr Bought
-        cell = row.createCell(col++);
-        cell.setCellValue(t.getTransactionCurrency() != null ? t.getTransactionCurrency() : "");
+        if (isMM) {
+            // -------------------- MM --------------------
+            // Column 5: Description
+            cell = row.createCell(5);
+            String desc = t.getColumnN();
+            cell.setCellValue(desc != null && !desc.isBlank() ? desc : "-");
 
-        // 7. Amount Bought
-        cell = row.createCell(col++);
-        if (t.getTranAmount() != null) {
-            cell.setCellValue(t.getFxAmount().doubleValue());
-        }
+            boolean isLending = "Lending".equalsIgnoreCase(desc);
 
-        // 8. Curr Sold
-        cell = row.createCell(col++);
-        cell.setCellValue(t.getRefCurrency() != null ? t.getRefCurrency() : "");
+            // Columns 6-9: Currency/Amount pairs
+            // 6: Curr Lending
+            cell = row.createCell(6);
+            if (isLending && t.getTransactionCurrency() != null) {
+                cell.setCellValue(t.getTransactionCurrency());
+            } else {
+                cell.setCellValue("-");
+            }
 
-        // 9. Sold Amount
-        cell = row.createCell(col++);
-        if (t.getFxAmount() != null) {
-            cell.setCellValue(t.getTranAmount().doubleValue());
-        }
+            // 7: Amount Lending
+            cell = row.createCell(7);
+            if (isLending && t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            } else {
+                cell.setCellValue("-");
+            }
 
-        // 10. Sold Date
-        cell = row.createCell(col++);
-        if (t.getReconDate() != null) {
-            cell.setCellValue(t.getReconDate());
-            setDateFormat(cell);
+            // 8: Curr Borrowed
+            cell = row.createCell(8);
+            if (!isLending && t.getTransactionCurrency() != null) {
+                cell.setCellValue(t.getTransactionCurrency());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 9: Amount Borrowed
+            cell = row.createCell(9);
+            if (!isLending && t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 10: Sold Date
+            cell = row.createCell(10);
+            if (t.getReconDate() != null) {
+                cell.setCellValue(t.getReconDate());
+                setDateFormat(cell);
+            }
+
+        } else {
+            // -------------------- FX --------------------
+            // No Description column; columns 5-8 are currency/amount pairs
+            // 5: Curr Bought
+            cell = row.createCell(5);
+            cell.setCellValue(t.getTransactionCurrency() != null ? t.getTransactionCurrency() : "");
+
+            // 6: Amount Bought
+            cell = row.createCell(6);
+            if (t.getFxAmount() != null) {
+                cell.setCellValue(t.getFxAmount().doubleValue());
+            }
+
+            // 7: Curr Sold
+            cell = row.createCell(7);
+            cell.setCellValue(t.getRefCurrency() != null ? t.getRefCurrency() : "");
+
+            // 8: Sold Amount
+            cell = row.createCell(8);
+            if (t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            }
+
+            // 9: Sold Date
+            cell = row.createCell(9);
+            if (t.getReconDate() != null) {
+                cell.setCellValue(t.getReconDate());
+                setDateFormat(cell);
+            }
         }
     }
-     
 
-     private void setDateFormat(Cell cell) {
+    /** Sets date format for a cell (yyyy-MM-dd) */
+    private void setDateFormat(Cell cell) {
         Workbook workbook = cell.getSheet().getWorkbook();
         CellStyle dateStyle = workbook.createCellStyle();
         CreationHelper creationHelper = workbook.getCreationHelper();
-        dateStyle.setDataFormat(
-                creationHelper
-                        .createDataFormat()
-                        .getFormat("yyyy-MM-dd")
-        );
+        dateStyle.setDataFormat(creationHelper.createDataFormat().getFormat("dd/MMM/yyyy"));
         cell.setCellStyle(dateStyle);
     }
 
-    private void adjustDealMatchingColumnWidths(Sheet sheet) {
-        int[] widths = {
-            25, // Common Reference
-            25, // Party A
-            25, // Party B
-            15, // Value Date
-            15, // Exchange Rate
-            15, // Curr Bought
-            18, // Amount Bought
-            15, // Curr Sold
-            18, // Sold Amount
-            15  // Sold Date
-        };
+   private void adjustDealMatchingColumnWidths(Sheet sheet, boolean isMM) {
+        int[] widths;
+        if (isMM) {
+            widths = new int[]{
+                25, 25, 25, 15, 15, 20,  // Description
+                15, 18, 15, 18, 15
+            };
+        } else {
+            widths = new int[]{
+                25, 25, 25, 15, 15,  // FX (no Description)
+                15, 18, 15, 18, 15
+            };
+        }
         for (int i = 0; i < widths.length; i++) {
             sheet.setColumnWidth(i, widths[i] * 256);
         }
     }
-
 
     // ─────────────────────────────────────────────────────────────────────────
     // DTO Conversion
