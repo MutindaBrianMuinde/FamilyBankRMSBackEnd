@@ -1408,6 +1408,24 @@ public class NostroFileReader {
             TransactionRecord transaction = new TransactionRecord();
 
             // ---------------------------------------------------------
+            // Field 17R – Type of Operation (Lending / Borrowing)
+            // ---------------------------------------------------------
+            String field17R = null;
+            if (mt.getField17R() != null && mt.getField17R().getValue() != null) {
+                field17R = mt.getField17R().getValue().trim();
+            }
+
+            String description = "Borrowing"; // default
+            if ("L".equals(field17R)) {
+                description = "Lending";
+            } else if (field17R != null && !field17R.isEmpty()) {
+                log.info("MT320 file {} has 17R value '{}' – treating as Borrowing.", filename, field17R);
+            } else {
+                log.warn("Field 17R missing in MT320 file {} – defaulting to Borrowing.", filename);
+            }
+            transaction.setColumnN(description);
+
+            // ---------------------------------------------------------
             // TranType: SOURCE -> D, DESTINATION -> C
             // ---------------------------------------------------------
             transaction.setTranType(isOurConfirmation ? "D" : "C");
