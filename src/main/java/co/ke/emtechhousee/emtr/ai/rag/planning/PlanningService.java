@@ -466,15 +466,15 @@ public class PlanningService {
                 StringBuilder sb = new StringBuilder();
                 if (t.getPathVariables() != null) {
                     t.getPathVariables().forEach(pv ->
-                            sb.append(paramLine(pv.getName(), pv.getType(), pv.isRequired())));
+                            sb.append(paramLine(pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue())));
                 }
                 if (t.getRequestParameters() != null) {
                     t.getRequestParameters().forEach(rp ->
-                            sb.append(paramLine(rp.getName(), rp.getType(), rp.isRequired())));
+                            sb.append(paramLine(rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue())));
                 }
                 if (t.getRequestBody() != null && t.getRequestBody().getFields() != null) {
                     t.getRequestBody().getFields().forEach(f ->
-                            sb.append(paramLine(f.getName(), f.getType(), f.isRequired())));
+                            sb.append(paramLine(f.getName(), f.getType(), f.isRequired(), f.getDefaultValue())));
                 }
                 return sb.toString();
             }
@@ -503,35 +503,46 @@ public class PlanningService {
                 if (ref.isPresent()) {
                     ToolDefinitionDto t = ref.get();
                     if (t.getPathVariables() != null)
-                        t.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired()));
+                        t.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
                     if (t.getRequestParameters() != null)
-                        t.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired()));
+                        t.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
                     if (t.getRequestBody() != null && t.getRequestBody().getFields() != null)
-                        t.getRequestBody().getFields().forEach(f -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired()));
+                        t.getRequestBody().getFields().forEach(f -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
                 }
                 continue;
             }
             if (http != null) {
                 if (http.getPathVariables() != null)
-                    http.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired()));
+                    http.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
                 if (http.getRequestParameters() != null)
-                    http.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired()));
+                    http.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
                 if (http.getRequestBody() != null && http.getRequestBody().getFields() != null)
-                    http.getRequestBody().getFields().forEach((SchemaField f) -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired()));
+                    http.getRequestBody().getFields().forEach((SchemaField f) -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
             }
         }
         return sb.toString();
     }
 
-    private void appendUnique(StringBuilder sb, java.util.Set<String> seen, String name, String type, boolean required) {
+    private void appendUnique(StringBuilder sb, java.util.Set<String> seen, String name, String type, boolean required, String defaultValue) {
         if (name == null || name.isBlank() || !seen.add(name)) return;
-        sb.append(paramLine(name, type, required));
+        sb.append(paramLine(name, type, required, defaultValue));
     }
 
-    private String paramLine(String name, String type, boolean required) {
+    private String paramLine(String name, String type, boolean required, String defaultValue) {
         if (name == null || name.isBlank()) return "";
-        return "    - " + name + " (" + (type == null || type.isBlank() ? "string" : type)
-                + (required ? ", required" : ", optional") + ")\n";
+        StringBuilder line = new StringBuilder("    - ")
+                .append(name)
+                .append(" (")
+                .append(type == null || type.isBlank() ? "string" : type)
+                .append(required ? ", required" : ", optional");
+        if (defaultValue != null && !defaultValue.isBlank()) {
+            // Surface the admin-configured default so the planner can include it when the user
+            // hasn't supplied a value. The executor applies the same default deterministically,
+            // so the planner emitting it (or omitting it) both resolve to this value.
+            line.append(", default: ").append(defaultValue.strip());
+        }
+        line.append(")\n");
+        return line.toString();
     }
 
     private ToolPlan parsePlan(String response) {
