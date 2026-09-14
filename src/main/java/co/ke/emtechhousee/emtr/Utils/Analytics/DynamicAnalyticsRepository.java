@@ -198,6 +198,36 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
         );
 
     /**
+     * Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusAndSession —
+     * reads off CreditAmortizationTracker's window instead of NewOutstandingTracker, mirroring
+     * TransactionsRepository.findByOutstandingStatusAtReconDateAndSourceCreditAmortization.
+     * CreditAmortizationTracker has no session columns, so there's no session-based tie-break here.
+     */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+    ORDER BY t.tranDate DESC
+    """)
+        Page<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatus(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                Pageable pageable
+        );
+
+    /**
      * Paginated – transactions by historical status AND source on :date.
      */
     @Query("""
@@ -245,6 +275,33 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 Pageable pageable
         );
 
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusAndSourceAndSession. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+      AND (:source IS NULL OR t.source = :source)
+    ORDER BY t.tranAmount DESC
+    """)
+        Page<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSource(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                Pageable pageable
+        );
+
     /**
      * Full list for Excel – tracker entries with a specific status on :date.
      */
@@ -288,6 +345,30 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 @Param("glIds") List<Long> glIds,
                 @Param("status") String status,
                 @Param("sessionId") Long sessionId
+        );
+
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusForExcel. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+    ORDER BY t.refNum DESC
+    """)
+        List<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatusForExcel(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status
         );
 
 
@@ -344,6 +425,41 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("source") SourceType source,
             @Param("search") String search,
             @Param("sessionId") Long sessionId,
+            Pageable pageable
+    );
+
+    /** Credit-amortization-enabled-module counterpart of searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+      AND (:source IS NULL OR t.source = :source)
+      AND (
+            :search IS NULL
+            OR :search = ''
+            OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+          )
+    ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> searchByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSource(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
+            @Param("source") SourceType source,
+            @Param("search") String search,
             Pageable pageable
     );
 
@@ -512,6 +628,32 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             Pageable pageable
     );
 
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateRangeAndGlIdsAndStatus. */
+    @Query("""
+        SELECT DISTINCT t
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.creditAmortizationTrackers cat
+        WHERE t.glMaintenance.id IN :glIds
+          AND cat.firstSeenDate <= :endDate
+          AND cat.lastSeenDate >= :startDate
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR :status = '*'
+                OR UPPER(cat.status) = UPPER(:status)
+              )
+        ORDER BY t.tranDate DESC
+    """)
+    Page<Transactions> findByCreditAmortizationTrackerDateRangeAndGlIdsAndStatus(
+            @Param("startDate") Date startDate,
+            @Param("endDate")   Date endDate,
+            @Param("glIds")     List<Long> glIds,
+            @Param("status")    String status,
+            Pageable pageable
+    );
+
     /** Paginated ALL records (matched OR outstanding) touching the range at any point. */
     @Query("""
         SELECT t
@@ -571,23 +713,6 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
             @Param("sessionId") Long sessionId
     );
 
-
-    @Query("""
-        SELECT t FROM Transactions t
-        JOIN FETCH t.glMaintenance gm
-        JOIN FETCH gm.moduleType mt
-        WHERE t.reconDate = :date
-          AND t.status = :status
-          AND t.glMaintenance.id IN :glIds
-          AND (:sessionId IS NULL OR t.matchedOnSessionId = :sessionId)
-        ORDER BY t.refNum DESC
-    """)
-    List<Transactions> findRecordsByDateAndStatusAndGlIdsForExcel(
-            @Param("date")      Date date,
-            @Param("status") String status,
-            @Param("glIds")     List<Long> glIds,
-            @Param("sessionId") Long sessionId
-    );
 
 
     /** Search matched transactions on :date with keyword and optional source filter. */
@@ -1196,6 +1321,33 @@ WHERE t.glMaintenance.id IN :glIds
                     Pageable pageable
             );
 
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode. */
+    @Query("""
+        SELECT DISTINCT t
+        FROM Transactions t
+        JOIN FETCH t.glMaintenance gm
+        JOIN FETCH gm.moduleType mt
+        JOIN t.creditAmortizationTrackers cat
+        WHERE t.glMaintenance.id IN :glIds
+          AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+          AND cat.firstSeenDate <= :date
+          AND cat.lastSeenDate >= :date
+          AND (
+                :status IS NULL
+                OR UPPER(:status) = 'ALL'
+                OR :status = '*'
+                OR UPPER(cat.status) = UPPER(:status)
+              )
+        ORDER BY t.tranDate DESC
+        """)
+            Page<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndBranchCode(
+                    @Param("date") Date date,
+                    @Param("glIds") List<Long> glIds,
+                    @Param("status") String status,
+                    @Param("branchCode") String branchCode,
+                    Pageable pageable
+            );
+
 
     @Query("""
     SELECT DISTINCT t
@@ -1241,6 +1393,35 @@ WHERE t.glMaintenance.id IN :glIds
                 @Param("source") SourceType source,
                 @Param("branchCode") String branchCode,
                 @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
+
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+      AND (:source IS NULL OR t.source = :source)
+    ORDER BY t.tranAmount DESC
+    """)
+        Page<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSourceAndBranchCode(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                @Param("branchCode") String branchCode,
                 Pageable pageable
         );
 
@@ -1297,6 +1478,43 @@ WHERE t.glMaintenance.id IN :glIds
                 @Param("search") String search,
                 @Param("branchCode") String branchCode,
                 @Param("sessionId") Long sessionId,
+                Pageable pageable
+        );
+
+    /** Credit-amortization-enabled-module counterpart of searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+      AND (:source IS NULL OR t.source = :source)
+      AND (
+            :search IS NULL
+            OR :search = ''
+            OR LOWER(t.tranId) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.rrn) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.tranParticular) LIKE LOWER(CONCAT('%', :search, '%'))
+          )
+    ORDER BY t.tranDate DESC
+    """)
+        Page<Transactions> searchByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSourceAndBranchCode(
+                @Param("date") Date date,
+                @Param("glIds") List<Long> glIds,
+                @Param("status") String status,
+                @Param("source") SourceType source,
+                @Param("search") String search,
+                @Param("branchCode") String branchCode,
                 Pageable pageable
         );
 
@@ -1576,6 +1794,32 @@ WHERE t.glMaintenance.id IN :glIds
             @Param("glIds") List<Long> glIds,
             @Param("status") String status,
             @Param("sessionId") Long sessionId,
+            @Param("branchCode") String branchCode
+    );
+
+    /** Credit-amortization-enabled-module counterpart of findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode. */
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    JOIN t.creditAmortizationTrackers cat
+    WHERE t.glMaintenance.id IN :glIds
+      AND LOWER(COALESCE(t.branch, '')) = LOWER(:branchCode)
+      AND cat.firstSeenDate <= :date
+      AND cat.lastSeenDate >= :date
+      AND (
+            :status IS NULL
+            OR UPPER(:status) = 'ALL'
+            OR :status = '*'
+            OR UPPER(cat.status) = UPPER(:status)
+          )
+    ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findByCreditAmortizationTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status,
             @Param("branchCode") String branchCode
     );
 
