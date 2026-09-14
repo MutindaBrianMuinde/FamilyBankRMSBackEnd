@@ -371,6 +371,21 @@ public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, 
                 @Param("status") String status
         );
 
+    @Query("""
+    SELECT DISTINCT t
+    FROM Transactions t
+    JOIN FETCH t.glMaintenance gm
+    JOIN FETCH gm.moduleType mt
+    WHERE t.glMaintenance.id IN :glIds
+      AND t.lastCheckedDate = :date
+      AND UPPER(t.status) = UPPER(:status)
+    ORDER BY t.refNum DESC
+    """)
+    List<Transactions> findByReconDateAndGlIdsAndStatusForExcel(
+            @Param("date") Date date,
+            @Param("glIds") List<Long> glIds,
+            @Param("status") String status
+    );
 
     /**
      * Search with keyword – uses historical tracker status on :date.

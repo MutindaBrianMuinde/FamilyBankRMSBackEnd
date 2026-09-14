@@ -1209,6 +1209,10 @@ public class DynamicAnalyticsService {
         boolean hasBranch = branchCode != null;
 
         if (creditAmortizationEnabled) {
+            if (status.equalsIgnoreCase(CONSTANTS.MOVEMENT) || status.equalsIgnoreCase(CONSTANTS.RESOLVED)) {
+                return analyticsRepository.findByReconDateAndGlIdsAndStatusForExcel(date, glIds, status);
+            }
+
             if (hasBranch) {
                 return analyticsRepository
                         .findByCreditAmortizationTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
@@ -1229,42 +1233,18 @@ public class DynamicAnalyticsService {
 
         if (hasBranch) {
             if (allStatuses) {
-                return analyticsRepository
-                        .findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(
-                                date,
-                                glIds,
-                                sessionId,
-                                branchCode
-                        );
+                return analyticsRepository.findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(date, glIds, sessionId, branchCode);
             }
 
             if (matchStatus) {
-                return analyticsRepository
-                        .findMatchesByDateAndGlIdsForExcelAndBranchCode(
-                                date,
-                                glIds,
-                                sessionId,
-                                branchCode
-                        );
+                return analyticsRepository.findMatchesByDateAndGlIdsForExcelAndBranchCode(date, glIds, sessionId, branchCode);
             }
 
-            return analyticsRepository
-                    .findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
-                            date,
-                            glIds,
-                            status,
-                            sessionId,
-                            branchCode
-                    );
+            return analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(date, glIds, status, sessionId, branchCode);
         }
 
         if (allStatuses) {
-            return analyticsRepository
-                    .findAllByDateAndGlIdsAndSessionForExcel(
-                            date,
-                            glIds,
-                            sessionId
-                    );
+            return analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
         }
 
         if (matchStatus) {
