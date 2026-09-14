@@ -1,4 +1,4 @@
-project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
+project-dir: C:\Users\user\Documents\development\recon_files\
 
 production: false
 samesite: Strict
@@ -56,9 +56,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: root
-    password: admin
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: recon_user
+    password: StrongPassword123
 
 
 
