@@ -95,10 +95,9 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 .orElseThrow(() -> new RuntimeException("GL Maintenance not found"));
         log.info("Found GL Maintenance to be processed: {}", glMaintenance);
 
-       
         Date processingDate = parseDate(request.getSettlementDate());
 
-        //  Guard: block if COMPLETED or IN_PROGRESS 
+        // ── Guard: block if COMPLETED or IN_PROGRESS ──
         reconMgtRepo.findByModuleTypeAndReconDate(moduleType, processingDate).ifPresent(existing -> {
             if (ReconMgtStatus.COMPLETED.equals(existing.getStatus())) {
                 audit.log("Kenswitch Settlements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
@@ -124,7 +123,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             }
         });
 
-        //  Mark IN_PROGRESS
+        // ── Mark IN_PROGRESS ──
         reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                 executionStartTime, executionStartTime, ModuleType.ProcessType.SETTLEMENT,
                 ReconMgtStatus.IN_PROGRESS, null);
@@ -155,14 +154,13 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
             }
             fileName += fileConfig.getFileExtension();
 
-
             String fullPath = normaliseTrailingSlash(sourceLocation.getLocalPath()) + fileName;
 
             log.info("Processing Kenswitch file: {}", fullPath);
 
             File file = new File(fullPath);
             if (!file.exists()) {
-                throw new RuntimeException("File not found: " + fullPath);
+                throw new ResourceNotFoundException("File not found: " + fullPath); 
             }
 
             try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
@@ -228,7 +226,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                 }
             }
 
-            //  Mark COMPLETED 
+            // ── Mark COMPLETED ──
             reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
                     executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
                     ReconMgtStatus.COMPLETED, null);
@@ -247,7 +245,21 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                     .totalSkipped(totalSkipped)
                     .build();
 
+        } catch (ResourceNotFoundException ex) {
+            // ── File not found: audit, persist FAILED, then rethrow ──
+            log.error("Kenswitch file not found: {}", ex.getMessage());
+            audit.log("Kenswitch Settlement", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date", request.getSettlementDate(),
+                           "module", moduleType.getModuleName(),
+                           "error", ex.getMessage()),
+                    "Settlement FAILED - file not found: " + ex.getMessage());
+
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
+            throw ex;   // rethrow so global handler returns 404
+
         } catch (Exception ex) {
+            // ── All other errors: audit, persist FAILED, return a FAILED response ──
             log.error("Kenswitch Settlement FAILED for moduleTypeId={}, date={}: {}",
                     request.getModuleTypeId(), request.getSettlementDate(), ex.getMessage(), ex);
 
@@ -258,15 +270,7 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                            "error", String.valueOf(ex.getMessage())),
                     "Settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
 
-            //  Mark FAILED
-            try {
-                reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
-                        executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
-                        ReconMgtStatus.FAILED, null);
-            } catch (Exception statusEx) {
-                log.error("Kenswitch Could not persist FAILED status for moduleTypeId={}, date={}: {}",
-                        request.getModuleTypeId(), request.getSettlementDate(), statusEx.getMessage(), statusEx);
-            }
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
 
             return SettlementProcessResponse.builder()
                     .status("FAILED")
@@ -275,6 +279,20 @@ public class KenswitchSettlementProcessor implements SettlementProcessor, Postin
                     .totalInserted(totalInserted)
                     .totalSkipped(totalSkipped)
                     .build();
+        }
+    }
+
+    private void persistFailedStatus(ModuleType moduleType, GlMaintenance glMaintenance,
+                                  Date processingDate, Instant executionStartTime,
+                                  SettlementProcessRequest request) {
+        try {
+            reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                    ReconMgtStatus.FAILED, null);
+        } catch (Exception statusEx) {
+            log.error("Could not persist FAILED status for moduleTypeId={}, date={}: {}",
+                    request.getModuleTypeId(), request.getSettlementDate(),
+                    statusEx.getMessage(), statusEx);
         }
     }
 
