@@ -191,41 +191,97 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
         List<Settlements> batch = new ArrayList<>();
 
         try {
+
             FileConfig reconFileConfig = fileConfigRepository
-                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.SETTLEMENT)
+                    .findByGlMaintenanceIdAndFileType(
+                            glMaintenance.getId(),
+                            FileType.SETTLEMENT)
                     .orElseThrow(() -> new RuntimeException(
-                            "Movements File config not found for GL Maintenance: " + glMaintenance.getId()));
+                            "Movements File config not found for GL Maintenance: "
+                                    + glMaintenance.getId()));
 
             FileConfig feeFileConfig = fileConfigRepository
-                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.CHARGES)
+                    .findByGlMaintenanceIdAndFileType(
+                            glMaintenance.getId(),
+                            FileType.CHARGES)
                     .orElseThrow(() -> new RuntimeException(
-                            "Fees File config not found for GL Maintenance: " + glMaintenance.getId()));
+                            "Fees File config not found for GL Maintenance: "
+                                    + glMaintenance.getId()));
 
             SourceLocation sourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(reconFileConfig.getId())
                     .orElseThrow(() -> new RuntimeException(
-                            "Movement Source location not found for file config: " + reconFileConfig.getId()));
+                            "Movement Source location not found for file config: "
+                                    + reconFileConfig.getId()));
 
             SourceLocation feeSourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(feeFileConfig.getId())
                     .orElseThrow(() -> new RuntimeException(
-                            "Fee Source location not found for file config: " + feeFileConfig.getId()));
+                            "Fee Source location not found for file config: "
+                                    + feeFileConfig.getId()));
 
             FileConfig movementFileConfig = sourceLocation.getReconFileConfig();
             FileConfig feeMovementFileConfig = feeSourceLocation.getReconFileConfig();
 
-            String basePath   = normaliseTrailingSlash(sourceLocation.getLocalPath());
-            String folderName = buildFolderName(request.getSettlementDate());
-            String folderPath = basePath + folderName + "/";
+            /*
+             * Resolve folder path from SourceLocation configuration.
+             *
+             * Example:
+             * /home/kennyweche/DevApps/Springboot/recon_data/Credit_CARDS/{date:dd.MM.yyyy}-Afternoon/
+             *
+             * For 2026-09-22:
+             * /home/kennyweche/DevApps/Springboot/recon_data/Credit_CARDS/22.09.2026-Afternoon/
+             */
+            String configuredPath = sourceLocation.getLocalPath();
 
-            String movementsFileName = buildMovementsFileName(movementFileConfig, request.getSettlementDate());
-            String feesFileName      = buildFeesFileName(feeMovementFileConfig, request.getSettlementDate());
+            if (configuredPath == null || configuredPath.trim().isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "Credit Card SourceLocation local path is not configured for FileConfig id: "
+                                + movementFileConfig.getId());
+            }
 
-            parseMovementsFile(folderPath, movementsFileName, moduleType, glMaintenance,
-                    request.getSettlementDate(), batch, c);
+            Date settlementDate = parseDate(request.getSettlementDate());
 
-            parseFeesFile(folderPath, feesFileName, moduleType, glMaintenance,
-                    request.getSettlementDate(), batch, c);
+            String dateFolderSegment =
+                    new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
+
+            String folderPath = configuredPath
+                    .replace("{date:dd.MM.yyyy}", dateFolderSegment);
+
+            folderPath = normaliseTrailingSlash(folderPath);
+
+            log.info("Resolved Credit Card settlement path: {}", folderPath);
+
+            String movementsFileName =
+                    buildMovementsFileName(
+                            movementFileConfig,
+                            request.getSettlementDate());
+
+            String feesFileName =
+                    buildFeesFileName(
+                            feeMovementFileConfig,
+                            request.getSettlementDate());
+
+            log.info("Resolved Credit Card movements file: {}", movementsFileName);
+            log.info("Resolved Credit Card fees file: {}", feesFileName);
+
+            parseMovementsFile(
+                    folderPath,
+                    movementsFileName,
+                    moduleType,
+                    glMaintenance,
+                    request.getSettlementDate(),
+                    batch,
+                    c);
+
+            parseFeesFile(
+                    folderPath,
+                    feesFileName,
+                    moduleType,
+                    glMaintenance,
+                    request.getSettlementDate(),
+                    batch,
+                    c);
 
             if (!batch.isEmpty()) {
                 settlementsRepository.saveAll(batch);
@@ -1299,18 +1355,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 .orElse("");
     }
 
-    /**
-     * Build the date-named sub-folder, e.g. {@code 05.05.2026-Afternoon}.
-     */
-    private String buildFolderName(String settlementDate) {
-        try {
-            Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
-            return new SimpleDateFormat("dd.MM.yyyy").format(d) + "-Afternoon";
-        } catch (ParseException e) {
-            throw new RuntimeException("Cannot build folder name from date: " + settlementDate, e);
-        }
-    }
-
+   
     /**
      * Build the movements file name, e.g.:
      * {@code Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv}

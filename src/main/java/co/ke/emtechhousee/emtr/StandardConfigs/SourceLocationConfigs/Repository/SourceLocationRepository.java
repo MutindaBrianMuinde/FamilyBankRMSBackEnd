@@ -87,5 +87,8 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     @Query("SELECT s FROM SourceLocation s LEFT JOIN FETCH s.reconFileConfig WHERE s.id = :id")
     Optional<SourceLocation> findByIdWithFileConfig(@Param("id") Long id);
+
+    Optional<SourceLocation> findByReconFileConfig_Id(Long fileConfigId);
+    List<SourceLocation> findAllByReconFileConfig_Id(Long fileConfigId);
 }
 
