@@ -38,6 +38,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.SubsidiaryConfigurations.Service.
 import co.ke.emtechhousee.emtr.FloatRecon.service.FloatReconService;
 import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Models.ProcessingStatus;
 import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.Services.GlobalRollbackRequestService;
+import co.ke.emtechhousee.emtr.ReconEngine.services.scanner.FileScanPreprocessor;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.EntityResponse;
@@ -102,6 +103,7 @@ public class ReconciliationEngine {
     private EntityManager entityManager;
     private final CreditService creditService;
     private final Grams grams = new Grams(this::getFieldValue, this::getStringForTPI, this::safeLower, this::ngrams3, this::containsLogic);
+    private final FileScanPreprocessor fileScanPreprocessor; 
 
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
         Instant executionStartTime = Instant.now();
@@ -192,6 +194,22 @@ public class ReconciliationEngine {
             boolean isThirdPartyCombined = Boolean.TRUE.equals(moduleType.getIsThirdPartyCombinedFiles());
 
             reconProgressTracker.update(moduleTypeId, "Loading files", 15);
+
+
+            if (Boolean.TRUE.equals(moduleType.getScanCoreFiles())) {
+                reconProgressTracker.update(moduleTypeId, "Scanning files for duplicates", 20);
+                try {
+                    fileScanPreprocessor.preprocessIfEnabled(moduleType, processingDateStr, session);
+                } catch (Exception scanEx) {
+                    log.error("scanFile: scan stage threw unexpectedly for module={} date={} " +
+                              "— continuing with original files",
+                              moduleType.getModuleName(), processingDateStr, scanEx);
+                }
+            } else {
+                log.debug("scanFile: disabled on module={} — skipping scan stage",
+                          moduleType.getModuleName());
+            }
+
             helperMethods.getRecords(validatedGls, processingDateStr, processingDate, allCoreRecords, allThirdPartyRecords, bridgedRecords, isCoreCombined, isThirdPartyCombined, hasBridgeFile, moduleType, session, proceedOnFileMiss, allGlBalances);
             lockRegistry.updateActivity(lockKey);
             reconProgressTracker.update(moduleTypeId, "Preparing records", 45);

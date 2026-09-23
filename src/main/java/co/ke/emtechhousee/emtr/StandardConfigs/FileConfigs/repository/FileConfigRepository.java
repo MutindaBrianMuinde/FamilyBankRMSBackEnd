@@ -130,4 +130,15 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     boolean existsByFileNameAndFileTypeAndSessionIsNull(String fileName, FileType fileType);
 
 
+   @Query("""
+    SELECT fc FROM FileConfig fc
+    JOIN fc.glMaintenance gl
+    WHERE gl.moduleType.id = :moduleTypeId
+      AND gl.moduleType.scanCoreFiles = true
+      AND fc.status = true
+          AND fc.fileType = :fileType
+    """)
+    List<FileConfig> findScanEnabledByModuleType(@Param("moduleTypeId") Long moduleTypeId, @Param("fileType") FileType fileType);
+
+
 }

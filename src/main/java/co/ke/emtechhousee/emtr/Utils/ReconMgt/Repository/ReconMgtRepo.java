@@ -173,4 +173,8 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
         ORDER BY r.reconDate DESC
     """)
     List<Date> findDistinctReconDatesByModuleIds(@Param("moduleIds") List<Long> moduleIds);
+
+    /** Module type IDs with a COMPLETED ReconMgt run on :reconDate — i.e. "initiated" for that date. */
+    @Query("SELECT DISTINCT r.moduleType.id FROM ReconMgt r WHERE r.reconDate = :reconDate AND r.status = 'COMPLETED'")
+    List<Long> findModuleTypeIdsWithReconDate(@Param("reconDate") Date reconDate);
 }
