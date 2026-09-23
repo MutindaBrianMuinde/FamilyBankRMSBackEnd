@@ -29,6 +29,7 @@ public class ModuleRequestDTO {
     private Boolean byPassNormalMatching = false;
     private Boolean autoBalanceMatching = false;
     private Boolean autoCleanDuplicates = false;
+    private Boolean scanCoreFiles = false;
     private Boolean glNumberMatchWithStatementAccount = false;
     private Boolean hasVarianceCheck = false;
     private Boolean hasSourceBalance = false;
