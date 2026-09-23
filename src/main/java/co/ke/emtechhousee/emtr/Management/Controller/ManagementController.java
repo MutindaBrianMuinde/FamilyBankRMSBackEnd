@@ -40,4 +40,20 @@ public class ManagementController {
                             .build());
         }
     }
+
+    @GetMapping("/initiation-trend")
+    public ResponseEntity<?> getInitiationTrend(
+            @RequestParam("reconDate") @DateTimeFormat(pattern = "yyyy-MM-dd") Date reconDate
+    ) {
+        try {
+            return ResponseEntity.ok(managementService.getInitiationTrend(reconDate));
+        } catch (Exception e) {
+            log.error("Error fetching initiation trend: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error fetching initiation trend.")
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build());
+        }
+    }
 }

@@ -107,6 +107,19 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
             ReconMgtStatus status
     );
 
+    /** Most recent completed run for a module on or before :reconDate — used to show "last initiated date" as of a given viewing date. */
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndReconDateLessThanEqualOrderByReconDateDesc(
+            Long moduleTypeId,
+            ReconMgtStatus status,
+            Date reconDate
+    );
+
+    /** Most recent run of any status for a module on or before :reconDate — used to surface retry count / failure reason for the latest attempt. */
+    Optional<ReconMgt> findTopByModuleType_IdAndReconDateLessThanEqualOrderByReconDateDescCreatedAtDesc(
+            Long moduleTypeId,
+            Date reconDate
+    );
+
     Optional<ReconMgt> findTopByModuleType_IdAndStatusOrderByReconDateAsc(Long moduleTypeId, ReconMgtStatus status);
 
 
