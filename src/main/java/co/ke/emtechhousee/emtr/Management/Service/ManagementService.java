@@ -8,7 +8,9 @@ import co.ke.emtechhousee.emtr.Auth.policies.entities.PoliciesConfig;
 import co.ke.emtechhousee.emtr.Auth.policies.jointables.PolicyRole;
 import co.ke.emtechhousee.emtr.Auth.policies.repositories.PolicyRoleRepository;
 import co.ke.emtechhousee.emtr.Management.DTO.AssigneeDTO;
+import co.ke.emtechhousee.emtr.Management.DTO.DailyInitiationCountDTO;
 import co.ke.emtechhousee.emtr.Management.DTO.ModuleInitiationStatusDTO;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
@@ -17,6 +19,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -32,6 +39,7 @@ import java.util.stream.Collectors;
 public class ManagementService {
 
     private static final String INITIALIZE_RECONCILIATION_PERMISSION = "INITIALIZE_RECONCILIATION";
+    private static final int TREND_WINDOW_DAYS = 30;
 
     private final ModuleTypeRepo moduleTypeRepo;
     private final ReconMgtRepo reconMgtRepo;
@@ -47,19 +55,75 @@ public class ManagementService {
         // rather than re-querying per module.
         Map<String, String> nameToEmail = initiated ? buildFullNameToEmailMap() : Map.of();
 
+        LocalDate viewDate = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+
         return moduleTypeRepo.findAll().stream()
                 .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
                 .filter(moduleType -> initiatedModuleIds.contains(moduleType.getId()) == initiated)
-                .map(moduleType -> ModuleInitiationStatusDTO.builder()
-                        .moduleTypeId(moduleType.getId())
-                        .moduleName(moduleType.getModuleName())
-                        .reconType(moduleType.getReconType())
-                        .initiated(initiated)
-                        .assignedTo(initiated
-                                ? resolveInitiators(moduleType.getId(), reconDate, nameToEmail)
-                                : resolveEligibleInitiators(moduleType.getId()))
-                        .build())
+                .map(moduleType -> {
+                    LocalDate lastInitiatedDate = resolveLastInitiatedDate(moduleType.getId(), reconDate);
+                    ReconMgt latestAttempt = reconMgtRepo
+                            .findTopByModuleType_IdAndReconDateLessThanEqualOrderByReconDateDescCreatedAtDesc(moduleType.getId(), reconDate)
+                            .orElse(null);
+
+                    return ModuleInitiationStatusDTO.builder()
+                            .moduleTypeId(moduleType.getId())
+                            .moduleName(moduleType.getModuleName())
+                            .reconType(moduleType.getReconType())
+                            .initiated(initiated)
+                            .assignedTo(initiated
+                                    ? resolveInitiators(moduleType.getId(), reconDate, nameToEmail)
+                                    : resolveEligibleInitiators(moduleType.getId()))
+                            .lastInitiatedDate(lastInitiatedDate != null ? lastInitiatedDate.toString() : null)
+                            .daysSinceLastInitiated(lastInitiatedDate != null
+                                    ? ChronoUnit.DAYS.between(lastInitiatedDate, viewDate)
+                                    : null)
+                            .retryCount(latestAttempt != null ? latestAttempt.getRetryCount() : null)
+                            .failureReason(latestAttempt != null && latestAttempt.getStatus() == ReconMgtStatus.FAILED
+                                    ? latestAttempt.getSummaryMessage()
+                                    : null)
+                            .build();
+                })
                 .toList();
+    }
+
+    /** Most recent COMPLETED run's reconDate for this module on or before reconDate, or null if never run. */
+    private LocalDate resolveLastInitiatedDate(Long moduleTypeId, Date reconDate) {
+        return reconMgtRepo.findTopByModuleType_IdAndStatusAndReconDateLessThanEqualOrderByReconDateDesc(moduleTypeId, ReconMgtStatus.COMPLETED, reconDate)
+                .map(ReconMgt::getReconDate)
+                // Hibernate returns java.sql.Date for a @Temporal(DATE) field, and java.sql.Date.toInstant()
+                // throws UnsupportedOperationException (it has no time-of-day component) — go via epoch millis instead.
+                .map(date -> Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate())
+                .orElse(null);
+    }
+
+    /** Daily initiated/not-initiated counts across active modules for the TREND_WINDOW_DAYS days ending on reconDate. */
+    public List<DailyInitiationCountDTO> getInitiationTrend(Date reconDate) {
+        Set<Long> activeModuleIds = moduleTypeRepo.findAll().stream()
+                .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
+                .map(ModuleType::getId)
+                .collect(Collectors.toSet());
+        int totalActive = activeModuleIds.size();
+
+        LocalDate endDate = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        List<DailyInitiationCountDTO> trend = new ArrayList<>();
+
+        for (int offset = TREND_WINDOW_DAYS - 1; offset >= 0; offset--) {
+            LocalDate day = endDate.minusDays(offset);
+            Date dayAsDate = Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant());
+
+            Set<Long> initiatedIds = new HashSet<>(reconMgtRepo.findModuleTypeIdsWithReconDate(dayAsDate));
+            initiatedIds.retainAll(activeModuleIds);
+            int initiatedCount = initiatedIds.size();
+
+            trend.add(DailyInitiationCountDTO.builder()
+                    .date(day.toString())
+                    .initiatedCount(initiatedCount)
+                    .notInitiatedCount(totalActive - initiatedCount)
+                    .build());
+        }
+
+        return trend;
     }
 
     /** Distinct name+email of whoever completed a ReconMgt run for this module on reconDate. */
