@@ -94,4 +94,6 @@ public class SourceLocationRequest {
 
     private Integer dateOffsetDays;
 
+    private Boolean renameFilesEnabled;
+
 }

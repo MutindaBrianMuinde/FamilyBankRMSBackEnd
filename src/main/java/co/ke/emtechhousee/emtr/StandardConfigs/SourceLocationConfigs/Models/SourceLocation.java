@@ -185,6 +185,10 @@ public class SourceLocation {
     @Column(name = "date_offset_days")
     private Integer dateOffsetDays = 0;
 
+    @Builder.Default
+    @Column(name = "rename_files_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean renameFilesEnabled = false;
+
     public enum TargetType {
         FILE,  
         FOLDER
