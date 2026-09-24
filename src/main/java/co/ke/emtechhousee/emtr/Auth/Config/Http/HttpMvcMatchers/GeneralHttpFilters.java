@@ -135,6 +135,7 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // Management Reports
                                 .requestMatchers("api/v1/management-reports/modules-by-initiation-status").access(p.configPolicy("MANAGEMENT_REPORTS"))
                                 .requestMatchers("api/v1/management-reports/initiation-trend").access(p.configPolicy("MANAGEMENT_REPORTS"))
+                                .requestMatchers("api/v1/management-reports/export").access(p.configPolicy("MANAGEMENT_REPORTS"))
 
                                 // Summary
                                 .requestMatchers(HttpMethod.GET, "api/v1/summary/config").access(p.configPolicy("VIEW_SUMMARY_CONFIGURATION"))
