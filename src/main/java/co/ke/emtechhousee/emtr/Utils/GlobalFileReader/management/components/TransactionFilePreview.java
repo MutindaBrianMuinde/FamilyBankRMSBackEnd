@@ -20,6 +20,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatE
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileRenameService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final FileRenameService fileRenameService;
     /**
      * Process reconciliation file and extract transactions.
      * This method loads configurations from the database and processes files.
@@ -93,6 +95,12 @@ public class TransactionFilePreview {
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+            }
+
+            // Rename files if enabled on source location (before listing)
+            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+                log.info("[FileRename] Rename enabled for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+                fileRenameService.renameReportFiles(fileDir);
             }
 
             List<File> reconFiles;
@@ -252,6 +260,12 @@ public class TransactionFilePreview {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
+            // Rename files if enabled on source location (before listing)
+            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+                log.info("[FileRename] Rename enabled for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+                fileRenameService.renameReportFiles(fileDir);
+            }
+
             log.info("Processing recon files in local path: {}", localPath);
 
             List<File> reconFiles;
@@ -407,6 +421,13 @@ public class TransactionFilePreview {
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
+
+        // Rename files if enabled on source location (before listing)
+        if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+            log.info("[FileRename] Rename enabled for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+            fileRenameService.renameReportFiles(fileDir);
+        }
+
         log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
         List<File> reconFiles;
