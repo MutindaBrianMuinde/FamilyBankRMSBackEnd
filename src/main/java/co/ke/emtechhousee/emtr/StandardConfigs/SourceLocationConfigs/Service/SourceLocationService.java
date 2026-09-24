@@ -103,6 +103,8 @@ public class SourceLocationService {
                 .fromEmails(request.getFromEmails())
                 .dateOffsetDays(request.getDateOffsetDays())
                 .renameFilesEnabled(request.getRenameFilesEnabled() != null ? request.getRenameFilesEnabled() : false)
+                .postRenameMoveEnabled(request.getPostRenameMoveEnabled() != null ? request.getPostRenameMoveEnabled() : false)
+                .stagingPath(request.getStagingPath())
                 .build();
 
         SourceLocation savedSource = sourceLocationRepository.save(sourceLocation);
@@ -174,6 +176,8 @@ public class SourceLocationService {
         sourceLocation.setFromEmails(request.getFromEmails());
         sourceLocation.setDateOffsetDays(request.getDateOffsetDays());
         sourceLocation.setRenameFilesEnabled(request.getRenameFilesEnabled() != null ? request.getRenameFilesEnabled() : false);
+        sourceLocation.setPostRenameMoveEnabled(request.getPostRenameMoveEnabled() != null ? request.getPostRenameMoveEnabled() : false);
+        sourceLocation.setStagingPath(request.getStagingPath());
 
         if (request.getStatus() != null) {
             sourceLocation.setStatus(request.getStatus());
@@ -291,6 +295,8 @@ public class SourceLocationService {
                 .password(sourceLocation.getPassword())
                 .dateOffsetDays(sourceLocation.getDateOffsetDays())
                 .renameFilesEnabled(sourceLocation.getRenameFilesEnabled())
+                .postRenameMoveEnabled(sourceLocation.getPostRenameMoveEnabled())
+                .stagingPath(sourceLocation.getStagingPath())
                 .build();
     }
 
