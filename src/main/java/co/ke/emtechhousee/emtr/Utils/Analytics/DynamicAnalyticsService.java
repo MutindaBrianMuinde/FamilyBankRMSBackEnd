@@ -40,6 +40,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -65,6 +66,8 @@ public class DynamicAnalyticsService {
     private final ReconStatusRepo reconStatusRepo;
     private final ReconMgtService reconMgtService;
     private final ObjectMapper objectMapper;
+    private final ModuleStatusTrendPdfGenerator moduleStatusTrendPdfGenerator;
+    private final ModuleStatusTrendExcelGenerator moduleStatusTrendExcelGenerator;
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -305,6 +308,35 @@ public class DynamicAnalyticsService {
         }
 
         return response;
+    }
+
+    /** Renders the same data getModuleAnalyticsTrend returns as a downloadable PDF/Excel file. */
+    @SuppressWarnings("unchecked")
+    public byte[] exportModuleAnalyticsTrend(Long moduleId, int days, Date anchorDate, String format) throws Exception {
+        EntityResponse<Map<String, Object>> trendResponse = getModuleAnalyticsTrend(moduleId, days, anchorDate);
+        if (trendResponse.getStatusCode() != HttpStatus.OK.value()) {
+            throw new ResourceValidationException(trendResponse.getMessage());
+        }
+
+        Map<String, Object> payload = trendResponse.getEntity();
+        List<Map<String, Object>> trend = (List<Map<String, Object>>) payload.getOrDefault("trend", List.of());
+
+        String moduleName = moduleTypeRepo.findById(moduleId)
+                .map(ModuleType::getModuleName)
+                .orElse("Module " + moduleId);
+
+        String latestReconDateStr = (String) payload.get("latestReconDate");
+        LocalDate reportAnchorDate = latestReconDateStr != null
+                ? LocalDate.parse(latestReconDateStr)
+                : LocalDate.now();
+
+        if ("pdf".equalsIgnoreCase(format)) {
+            return moduleStatusTrendPdfGenerator.generate(moduleName, days, reportAnchorDate, trend);
+        } else if ("excel".equalsIgnoreCase(format)) {
+            return moduleStatusTrendExcelGenerator.generate(moduleName, days, reportAnchorDate, trend);
+        }
+
+        throw new ResourceValidationException("Invalid format '" + format + "' — expected 'pdf' or 'excel'.");
     }
 
     private Map<String, Object> summarizeGlAnalyticsForTrend(List<GLReconMgt> glReconMgts) {
