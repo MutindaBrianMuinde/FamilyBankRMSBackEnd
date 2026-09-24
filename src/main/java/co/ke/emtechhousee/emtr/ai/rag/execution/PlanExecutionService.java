@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.ai.rag.execution.ToolExecutionEngine.StepExecutio
 import co.ke.emtechhousee.emtr.ai.rag.model.AiResponseChunk;
 import co.ke.emtechhousee.emtr.ai.rag.planning.PlanningDtos.PlanStep;
 import co.ke.emtechhousee.emtr.ai.rag.planning.PlanningDtos.ToolPlan;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -36,6 +37,7 @@ public class PlanExecutionService {
     private final ToolExecutionEngine executionEngine;
     private final ToolFailureRecoveryService recoveryService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final ObjectMapper objectMapper;
 
     /** Matches CompositeToolTestRunner's cap — never auto-execute an unbounded plan. */
     private static final int HARD_STEP_CAP = 25;
@@ -54,7 +56,7 @@ public class PlanExecutionService {
         if (steps == null || steps.isEmpty()) {
             String msg = "There were no steps to run.";
             messagingTemplate.convertAndSend(destination, AiResponseChunk.execDone(sessionId, 0, 0, msg));
-            return new ExecutionOutcome(msg, 0, false);
+            return ExecutionOutcome.of(msg, 0, false);
         }
 
         int total = Math.min(steps.size(), HARD_STEP_CAP);
@@ -76,7 +78,7 @@ public class PlanExecutionService {
             String msg = "I couldn't verify your session, so I didn't run anything. Please reload and try again.";
             messagingTemplate.convertAndSend(destination, AiResponseChunk.execDone(sessionId, 0, total, msg));
             log.warn("Execution aborted: missing auth context for session {}", sessionId);
-            return new ExecutionOutcome(msg, 0, false);
+            return ExecutionOutcome.of(msg, 0, false);
         }
 
         int succeeded = 0;
@@ -99,6 +101,37 @@ public class PlanExecutionService {
                         .toolId(step.getTool()).success(false)
                         .message("Unexpected error: " + e.getMessage())
                         .build();
+            }
+
+            // ── Phase 4: the composite paused mid-graph for the user to confirm inferred/missing
+            //    inputs. Stream a STEP_CONFIRM frame, snapshot the run (cursor + remaining plan
+            //    steps + tallies), and stop — the outer handler persists it for resume on 'proceed'.
+            if (result.isPaused() && result.getPending() != null) {
+                var pending = result.getPending();
+                log.info("║   ⏸ step {}/{} '{}' paused for confirmation (node {})",
+                        stepIndex, total, step.getTool(), pending.getPendingNodeId());
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.stepConfirm(sessionId, pending));
+
+                List<PlanStep> remaining = new java.util.ArrayList<>(steps.subList(i + 1, total));
+                PausedRunState paused = PausedRunState.builder()
+                        .compositeToolId(pending.getCompositeToolId())
+                        .pendingNodeId(pending.getPendingNodeId())
+                        .pendingNodeLabel(pending.getPendingNodeLabel())
+                        .proposedInputs(pending.getProposedInputs())
+                        .inferredParams(pending.getInferredParams())
+                        .missingParams(pending.getMissingParams())
+                        .accumulatedOutputs(pending.getAccumulatedOutputs())
+                        .depth(pending.getDepth())
+                        .prompt(pending.getPrompt())
+                        .destination(destination)
+                        .sessionId(sessionId)
+                        .planStepIndex(i)
+                        .planTotalSteps(total)
+                        .remainingStepsJson(serializeSteps(remaining))
+                        .succeededSoFar(succeeded)
+                        .failedSoFar(failed)
+                        .build();
+                return ExecutionOutcome.paused(pending.getPrompt(), i, paused);
             }
 
             if (result.isSuccess()) {
@@ -125,12 +158,175 @@ public class PlanExecutionService {
                 sessionId, succeeded, failed);
         messagingTemplate.convertAndSend(destination,
                 AiResponseChunk.execDone(sessionId, succeeded, failed, summary));
-        return new ExecutionOutcome(summary, total, capped);
+        return ExecutionOutcome.of(summary, total, capped);
     }
 
     /** Outcome of executing (a slice of) a plan. {@code ranCount} is how many steps were attempted
-     *  this run; {@code capped} is true when the plan had more steps than the hard cap allowed. */
-    public record ExecutionOutcome(String summary, int ranCount, boolean capped) {}
+     *  this run; {@code capped} is true when the plan had more steps than the hard cap allowed;
+     *  {@code paused} carries a resumable snapshot when the run stopped for user confirmation. */
+    public record ExecutionOutcome(String summary, int ranCount, boolean capped, PausedRunState paused) {
+        public static ExecutionOutcome of(String summary, int ranCount, boolean capped) {
+            return new ExecutionOutcome(summary, ranCount, capped, null);
+        }
+        public static ExecutionOutcome paused(String summary, int ranCount, PausedRunState paused) {
+            return new ExecutionOutcome(summary, ranCount, false, paused);
+        }
+        public boolean isPaused() { return paused != null; }
+    }
+
+    private String serializeSteps(List<PlanStep> steps) {
+        try {
+            return objectMapper.writeValueAsString(steps);
+        } catch (Exception e) {
+            log.warn("Failed to serialize remaining plan steps: {}", e.getMessage());
+            return "[]";
+        }
+    }
+
+    /**
+     * Resume a previously-paused composite run at its pending node with the user-confirmed inputs,
+     * then continue the remaining plan steps (which may pause again). Mirrors {@link #execute}'s
+     * streaming + pause handling.
+     */
+    public ExecutionOutcome resume(PausedRunState paused, java.util.Map<String, Object> confirmedInputs,
+                                   AgentAuthContext auth) {
+        String destination = paused.getDestination();
+        String sessionId = paused.getSessionId();
+        int total = paused.getPlanTotalSteps();
+        int succeeded = paused.getSucceededSoFar();
+        int failed = paused.getFailedSoFar();
+
+        if (auth == null || (!auth.hasToken() && !auth.hasRefreshToken())) {
+            String msg = "I couldn't verify your session, so I didn't continue. Please reload and try again.";
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.execDone(sessionId, succeeded, failed, msg));
+            return ExecutionOutcome.of(msg, 0, false);
+        }
+
+        int pausedStepIndex = paused.getPlanStepIndex();
+        String label = paused.getPendingNodeLabel() != null ? paused.getPendingNodeLabel() : "step";
+        messagingTemplate.convertAndSend(destination,
+                AiResponseChunk.stepStart(sessionId, pausedStepIndex + 1, total, label));
+
+        ToolExecutionEngine.ResumeCursor cursor = ToolExecutionEngine.ResumeCursor.builder()
+                .compositeToolId(paused.getCompositeToolId())
+                .pendingNodeId(paused.getPendingNodeId())
+                .confirmedInputs(confirmedInputs != null ? confirmedInputs : paused.getProposedInputs())
+                .accumulatedOutputs(paused.getAccumulatedOutputs())
+                .depth(paused.getDepth())
+                .build();
+
+        StepExecution result;
+        try {
+            result = executionEngine.resumeComposite(paused.getCompositeToolId(), cursor, auth);
+        } catch (Exception e) {
+            log.error("Resume failed for composite {}: {}", paused.getCompositeToolId(), e.getMessage(), e);
+            result = StepExecution.builder().toolId(paused.getCompositeToolId()).success(false)
+                    .message("Unexpected error resuming: " + e.getMessage()).build();
+        }
+
+        // The resumed composite may pause AGAIN (a later node needs confirmation).
+        if (result.isPaused() && result.getPending() != null) {
+            var pending = result.getPending();
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.stepConfirm(sessionId, pending));
+            PausedRunState next = pausedFrom(pending, destination, sessionId, pausedStepIndex, total,
+                    paused.getRemainingStepsJson(), succeeded, failed);
+            return ExecutionOutcome.paused(pending.getPrompt(), 0, next);
+        }
+
+        if (result.isSuccess()) {
+            succeeded++;
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.stepResult(
+                    sessionId, pausedStepIndex + 1, total, label, true, "Done."));
+        } else {
+            failed++;
+            String explanation = recoveryService.explainFailure(
+                    result.getToolId(), result.getDocId(), result.getMessage(), result.getResponseBody());
+            String message = explanation != null ? explanation
+                    : (result.getMessage() != null ? result.getMessage() : "This step could not be completed.");
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.stepResult(
+                    sessionId, pausedStepIndex + 1, total, label, false, message));
+        }
+
+        // Continue the remaining plan steps after the resumed one.
+        List<PlanStep> remaining = deserializeSteps(paused.getRemainingStepsJson());
+        int baseIndex = pausedStepIndex + 1; // 0-based index of first remaining step
+        for (int j = 0; j < remaining.size(); j++) {
+            PlanStep step = remaining.get(j);
+            int stepIndex = baseIndex + j + 1; // 1-based display
+            String slabel = stepLabel(step);
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.stepStart(sessionId, stepIndex, total, slabel));
+
+            StepExecution r;
+            try {
+                r = executionEngine.execute(step.getTool(), step.getParameters(), auth);
+            } catch (Exception e) {
+                r = StepExecution.builder().toolId(step.getTool()).success(false)
+                        .message("Unexpected error: " + e.getMessage()).build();
+            }
+
+            if (r.isPaused() && r.getPending() != null) {
+                var pending = r.getPending();
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.stepConfirm(sessionId, pending));
+                List<PlanStep> stillRemaining = new java.util.ArrayList<>(remaining.subList(j + 1, remaining.size()));
+                PausedRunState next = pausedFrom(pending, destination, sessionId, baseIndex + j, total,
+                        serializeSteps(stillRemaining), succeeded, failed);
+                return ExecutionOutcome.paused(pending.getPrompt(), j, next);
+            }
+
+            if (r.isSuccess()) {
+                succeeded++;
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.stepResult(
+                        sessionId, stepIndex, total, slabel, true, "Done."));
+            } else {
+                failed++;
+                String explanation = recoveryService.explainFailure(
+                        r.getToolId(), r.getDocId(), r.getMessage(), r.getResponseBody());
+                String message = explanation != null ? explanation
+                        : (r.getMessage() != null ? r.getMessage() : "This step could not be completed.");
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.stepResult(
+                        sessionId, stepIndex, total, slabel, false, message));
+            }
+        }
+
+        String summary = buildSummary(succeeded, failed, total, false);
+        messagingTemplate.convertAndSend(destination, AiResponseChunk.execDone(sessionId, succeeded, failed, summary));
+        return ExecutionOutcome.of(summary, total, false);
+    }
+
+    /** Build a PausedRunState from a fresh PendingConfirmation + plan context. */
+    private PausedRunState pausedFrom(ToolExecutionEngine.PendingConfirmation pending, String destination,
+                                      String sessionId, int planStepIndex, int total, String remainingJson,
+                                      int succeeded, int failed) {
+        return PausedRunState.builder()
+                .compositeToolId(pending.getCompositeToolId())
+                .pendingNodeId(pending.getPendingNodeId())
+                .pendingNodeLabel(pending.getPendingNodeLabel())
+                .proposedInputs(pending.getProposedInputs())
+                .inferredParams(pending.getInferredParams())
+                .missingParams(pending.getMissingParams())
+                .accumulatedOutputs(pending.getAccumulatedOutputs())
+                .depth(pending.getDepth())
+                .prompt(pending.getPrompt())
+                .destination(destination)
+                .sessionId(sessionId)
+                .planStepIndex(planStepIndex)
+                .planTotalSteps(total)
+                .remainingStepsJson(remainingJson)
+                .succeededSoFar(succeeded)
+                .failedSoFar(failed)
+                .build();
+    }
+
+    private List<PlanStep> deserializeSteps(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json,
+                    objectMapper.getTypeFactory().constructCollectionType(List.class, PlanStep.class));
+        } catch (Exception e) {
+            log.warn("Failed to deserialize remaining plan steps: {}", e.getMessage());
+            return List.of();
+        }
+    }
 
     private String stepLabel(PlanStep step) {
         if (step.getWhy() != null && !step.getWhy().isBlank()) return step.getWhy();

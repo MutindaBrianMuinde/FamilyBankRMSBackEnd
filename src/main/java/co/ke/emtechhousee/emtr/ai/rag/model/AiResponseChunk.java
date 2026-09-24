@@ -81,6 +81,14 @@ public class AiResponseChunk {
     private Integer succeededCount;
     private Integer failedCount;
 
+    // ── Phase 4: per-step confirmation ──────────────────────────────────────────
+    /**
+     * Present on STEP_CONFIRM frames — the pending step whose inferred/missing inputs need the
+     * user's confirmation before it runs. The client renders proposed inputs with a Proceed/Cancel
+     * (and optional edit) affordance; on "proceed" the run resumes from this node.
+     */
+    private co.ke.emtechhousee.emtr.ai.rag.execution.ToolExecutionEngine.PendingConfirmation pendingConfirmation;
+
     // ──────────────────────────────────────────────────────────────────────────
     // Static factory methods — keeps handler code clean and readable
     // ──────────────────────────────────────────────────────────────────────────
@@ -258,6 +266,22 @@ public class AiResponseChunk {
                 .succeededCount(succeededCount)
                 .failedCount(failedCount)
                 .message(message)
+                .build();
+    }
+
+    /**
+     * Sent when a composite run pauses mid-graph awaiting the user's confirmation of a step's
+     * inferred/missing inputs (Phase 4). The client shows the proposed inputs and a Proceed/Cancel
+     * control; replying "proceed" resumes the run from the pending node.
+     */
+    public static AiResponseChunk stepConfirm(
+            String sessionId,
+            co.ke.emtechhousee.emtr.ai.rag.execution.ToolExecutionEngine.PendingConfirmation pending) {
+        return AiResponseChunk.builder()
+                .type("STEP_CONFIRM")
+                .sessionId(sessionId)
+                .message(pending != null ? pending.getPrompt() : "Please confirm to continue.")
+                .pendingConfirmation(pending)
                 .build();
     }
 }

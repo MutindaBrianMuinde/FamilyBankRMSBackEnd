@@ -134,6 +134,12 @@ public class AiChatHandler {
                 return; // confirm/reject fully handled this turn; amend falls through to re-plan
             }
         }
+        if (execState == co.ke.emtechhousee.emtr.ai.rag.execution.ConversationExecutionState.State.AWAITING_STEP_CONFIRM) {
+            boolean handled = handleStepConfirmationTurn(message, destination, conversationId, authContext);
+            if (handled) {
+                return; // proceed/reject fully handled this turn; amend falls through to re-plan
+            }
+        }
 
         // ── Step 1: Route through Orchestrator ────────────────────────────────
         RouterClassification classification = classifyMessage(message, conversationId);
@@ -226,7 +232,13 @@ public class AiChatHandler {
                 try {
                     var outcome = planExecutionService.execute(destination, sessionId, plan, authContext);
                     summary = outcome.summary();
-                    if (outcome.capped()) {
+                    if (outcome.isPaused()) {
+                        // A composite step paused for the user to confirm inferred/missing inputs.
+                        // Persist the resumable snapshot; the next 'proceed' turn resumes it.
+                        executionStateService.markAwaitingStepConfirm(conversationId, outcome.paused());
+                        log.info("║  [CONFIRM-GATE] Run paused at node '{}' — awaiting user confirmation",
+                                outcome.paused().getPendingNodeId());
+                    } else if (outcome.capped()) {
                         // The plan exceeded the per-run cap. Persist the UN-RUN remainder as a fresh
                         // proposed plan so a follow-up "proceed with the rest" resumes it via the normal
                         // confirmation gate — instead of losing the steps and re-planning from scratch.
@@ -263,6 +275,68 @@ public class AiChatHandler {
             }
             default -> {
                 // AMEND — discard the stale plan and let normal routing re-plan with the new turn.
+                executionStateService.reset(conversationId);
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Handle a turn while a composite run is paused awaiting per-step confirmation (Phase 4).
+     *
+     * @return true if fully handled (proceed/reject); false if amending (fall through to re-plan).
+     */
+    private boolean handleStepConfirmationTurn(
+            AiChatMessage message, String destination, String conversationId,
+            co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext authContext) {
+        String sessionId = message.getSessionId();
+        var intent = confirmationIntentDetector.detect(message.getQuestion());
+        log.info("║  [STEP-CONFIRM-GATE] conversation={} reply=\"{}\" → intent={}",
+                conversationId, message.getQuestion(), intent);
+
+        switch (intent) {
+            case CONFIRM -> {
+                var pausedOpt = executionStateService.getPausedRun(conversationId);
+                if (pausedOpt.isEmpty()) {
+                    executionStateService.reset(conversationId);
+                    String msg = "Sorry — I've lost track of the step I was waiting on. Could you restate what you'd like me to do?";
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.clarify(sessionId, msg));
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                    appendAssistantTurn(conversationId, msg);
+                    return true;
+                }
+                executionStateService.markExecuting(conversationId);
+                var paused = pausedOpt.get();
+                String summary;
+                try {
+                    // Resume with the proposed inputs as confirmed (frontend edit path arrives in 4e).
+                    var outcome = planExecutionService.resume(paused, paused.getProposedInputs(), authContext);
+                    summary = outcome.summary();
+                    if (outcome.isPaused()) {
+                        executionStateService.markAwaitingStepConfirm(conversationId, outcome.paused());
+                    } else {
+                        executionStateService.markDone(conversationId);
+                    }
+                } catch (Exception e) {
+                    log.error("║  ✗ Resume failed: {}", e.getMessage(), e);
+                    summary = "Something went wrong while continuing: " + e.getMessage();
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.error(sessionId, summary));
+                    executionStateService.markExecutionFailed(conversationId);
+                }
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                appendAssistantTurn(conversationId, summary);
+                return true;
+            }
+            case REJECT -> {
+                executionStateService.reset(conversationId);
+                String msg = "Okay — I've stopped here and won't run the remaining steps.";
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.chunk(sessionId, msg));
+                messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                appendAssistantTurn(conversationId, msg);
+                return true;
+            }
+            default -> {
+                // AMEND — cancel the paused run and let normal routing re-plan with the new turn.
                 executionStateService.reset(conversationId);
                 return false;
             }

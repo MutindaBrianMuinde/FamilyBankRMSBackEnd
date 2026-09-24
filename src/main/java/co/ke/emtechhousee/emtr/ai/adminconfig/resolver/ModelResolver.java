@@ -164,6 +164,34 @@ public class ModelResolver {
     }
 
     /**
+     * Resolve a chat model by its registry id (e.g. an {@code LlmNodeConfig.modelId} override),
+     * falling back to the profile's Brain LLM when the id is blank or not found/buildable. Used by
+     * the composite execution engine so a resolver node can honor a per-node model override.
+     */
+    public ChatModel chatByIdOrBrain(String modelId) {
+        if (modelId != null && !modelId.isBlank()) {
+            try {
+                java.util.UUID id = java.util.UUID.fromString(modelId.trim());
+                AiModelConfig cfg = modelRepo.findById(id).orElse(null);
+                if (cfg != null) {
+                    Optional<ChatModel> built = modelFactory.tryBuildChatModel(cfg);
+                    if (built.isPresent()) {
+                        log.info("Resolver using node model override: {}/{}", cfg.getProvider(), cfg.getName());
+                        return built.get();
+                    }
+                    log.warn("Resolver model override {}/{} could not be built — falling back to Brain LLM",
+                            cfg.getProvider(), cfg.getName());
+                } else {
+                    log.warn("Resolver model override id '{}' not found — falling back to Brain LLM", modelId);
+                }
+            } catch (IllegalArgumentException badUuid) {
+                log.warn("Resolver model override '{}' is not a valid model id — falling back to Brain LLM", modelId);
+            }
+        }
+        return brainChat();
+    }
+
+    /**
      * Build a chat model from config, with caching by signature.
      */
     private ChatModel buildChatModel(AiModelConfig config, String role) {

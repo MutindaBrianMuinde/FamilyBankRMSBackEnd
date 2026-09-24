@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.CompositeToo
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.GraphEdge;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.GraphNode;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.InlineHttpConfig;
+import co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.LlmNodeConfig;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.HttpStatusMapping;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.PathVariable;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.ToolDefinitionDtos.RequestBody;
@@ -17,6 +18,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -65,6 +70,8 @@ public class ToolExecutionEngine {
     private final CompositeToolService compositeToolService;
     private final AgentTokenService agentTokenService;
     private final RestTemplate aiRestTemplate;
+    private final co.ke.emtechhousee.emtr.ai.adminconfig.resolver.ModelResolver modelResolver;
+    private final com.fasterxml.jackson.databind.ObjectMapper aiObjectMapper;
 
     @Value("${server.port:3324}")
     private int serverPort;
@@ -89,6 +96,45 @@ public class ToolExecutionEngine {
         private String message;
         /** The tool's linked KB doc chunk id, for error-recovery lookups. */
         private String docId;
+
+        /**
+         * When true, the composite run stopped BEFORE a step because it needs the user to confirm
+         * inferred/missing inputs (Phase 4). {@link #pending} carries the resumable cursor; the run
+         * did NOT execute the pending node. success is false while paused (nothing completed).
+         */
+        private boolean paused;
+        private PendingConfirmation pending;
+    }
+
+    /**
+     * A resumable cursor for a composite run paused awaiting user confirmation (Phase 4).
+     *
+     * <p>Carries everything needed to re-enter {@code executeComposite} at exactly the pending node
+     * without re-running any completed step: the composite tool id, the pending node id, the inputs
+     * proposed for that node (deterministic + resolver-inferred), which of those were inferred/missing
+     * (so the UI can flag them), and the accumulated prior-step outputs to seed the resumed run.
+     */
+    @Data
+    @Builder
+    public static class PendingConfirmation {
+        /** Composite tool id whose graph is paused. */
+        private String compositeToolId;
+        /** Node id we are about to execute but paused before. */
+        private String pendingNodeId;
+        /** Human label of the pending node (for the confirm UI). */
+        private String pendingNodeLabel;
+        /** All inputs proposed for the pending node (deterministic + inferred). */
+        private Map<String, Object> proposedInputs;
+        /** Param names whose values were INFERRED by a resolver (need confirmation). */
+        private List<String> inferredParams;
+        /** Required param names that are still MISSING (no value/binding/default). */
+        private List<String> missingParams;
+        /** Accumulated prior-step outputs (ref -> data), to seed the resumed run. */
+        private Map<String, Object> accumulatedOutputs;
+        /** Depth in the composite nesting stack at which the pause occurred. */
+        private int depth;
+        /** A short, user-facing description of what will run next. */
+        private String prompt;
     }
 
     /**
@@ -121,7 +167,7 @@ public class ToolExecutionEngine {
         }
         Optional<CompositeToolDto> composite = safeGetComposite(toolId);
         if (composite.isPresent()) {
-            return executeComposite(composite.get(), parameters, liveAuth);
+            return executeComposite(composite.get(), parameters, liveAuth, new java.util.HashSet<>(), 1);
         }
         // Neither registry knows this id — surface a clear, diagnosable error.
         List<String> knownAtomic = safeListToolIds();
@@ -189,9 +235,33 @@ public class ToolExecutionEngine {
      * HTTP node succeeds; the last HTTP node's outcome is surfaced as the step result.
      */
     private StepExecution executeComposite(CompositeToolDto composite, Map<String, Object> parameters, AgentAuthContext auth) {
+        return executeComposite(composite, parameters, auth, new java.util.HashSet<>(), 1);
+    }
+
+    /**
+     * Execute a composite tool graph, supporting nested composite references. A reference node whose
+     * {@code toolRef} is itself a composite tool runs that tool's sub-graph via the same procedure
+     * (bounded by a visited-set for cycle safety and a depth cap). LLM-resolver nodes are still
+     * pass-throughs in this phase (Phase 3 executes them); deterministic {@code request.<field>}
+     * bindings feed inputs to subsequent nodes.
+     */
+    private StepExecution executeComposite(CompositeToolDto composite, Map<String, Object> parameters,
+                                           AgentAuthContext auth, java.util.Set<String> visited, int depth) {
+        return executeComposite(composite, parameters, auth, visited, depth, null);
+    }
+
+    /**
+     * Execute (or resume) a composite graph. When {@code resume} is non-null and targets THIS
+     * composite, the walk seeds the accumulated outputs + confirmed inputs and re-enters at the
+     * pending node — so already-completed, side-effecting steps are never re-run (Phase 4).
+     */
+    private StepExecution executeComposite(CompositeToolDto composite, Map<String, Object> parameters,
+                                           AgentAuthContext auth, java.util.Set<String> visited, int depth,
+                                           ResumeCursor resume) {
         String compositeId = composite.getCompositeToolId();
         Map<String, Object> inputs = new HashMap<>(parameters != null ? parameters : Map.of());
-        log.info("┌─ [EXEC] Composite tool requested: toolId='{}' ({})", compositeId, composite.getName());
+        log.info("┌─ [EXEC] Composite tool requested: toolId='{}' ({}) depth={}{}", compositeId, composite.getName(), depth,
+                resume != null ? " [RESUME @" + resume.pendingNodeId + "]" : "");
 
         if (!composite.isEnabled()) {
             log.info("└─ [EXEC] Aborted: composite '{}' disabled", compositeId);
@@ -199,11 +269,26 @@ public class ToolExecutionEngine {
                     .message("Tool '" + compositeId + "' is disabled and cannot be executed.").build();
         }
 
+        // Cycle / depth protection for nested composite references.
+        if (visited.contains(compositeId)) {
+            log.warn("└─ [EXEC] Aborted: composite '{}' forms a reference cycle {}", compositeId, visited);
+            return StepExecution.builder().toolId(compositeId).success(false)
+                    .message("This tool references itself (cycle detected) and cannot run.").build();
+        }
+        if (depth > CompositeToolService.MAX_COMPOSITE_DEPTH) {
+            log.warn("└─ [EXEC] Aborted: composite '{}' exceeds max nesting depth {}", compositeId, CompositeToolService.MAX_COMPOSITE_DEPTH);
+            return StepExecution.builder().toolId(compositeId).success(false)
+                    .message("This tool nests composite tools too deeply (max "
+                            + CompositeToolService.MAX_COMPOSITE_DEPTH + ").").build();
+        }
+        visited.add(compositeId);
+
         CanvasGraph graph = composite.getGraph();
         try {
             compositeToolService.validateGraph(graph);
         } catch (IllegalArgumentException e) {
             log.warn("└─ [EXEC] Composite '{}' graph invalid: {}", compositeId, e.getMessage());
+            visited.remove(compositeId);
             return StepExecution.builder().toolId(compositeId).success(false)
                     .message("This tool's definition is invalid: " + e.getMessage()).build();
         }
@@ -211,7 +296,30 @@ public class ToolExecutionEngine {
         Map<String, GraphNode> byId = new HashMap<>();
         for (GraphNode n : graph.getNodes()) byId.put(n.getId(), n);
 
-        GraphNode current = compositeToolService.firstOperationalNode(graph);
+        // Accumulated per-step outputs for output-chaining bindings (<ref>.output.<field>) and as
+        // context for resolver nodes. Keyed by the node's stable ref (toolRef if any, else node id).
+        Map<String, Object> outputs = new LinkedHashMap<>();
+        // Track which input keys were INFERRED by a resolver (vs deterministic), to drive the pause
+        // decision. Confirmed-on-resume inputs are treated as deterministic (removed from this set).
+        java.util.Set<String> inferredKeys = new java.util.HashSet<>();
+
+        GraphNode current;
+        String incomingEdgeType = "success"; // how we arrived at `current` (start → success)
+        boolean resumingHere = resume != null && compositeId.equals(resume.compositeToolId);
+        if (resumingHere) {
+            // Seed prior outputs + confirmed inputs and re-enter at the pending node. The confirmed
+            // inputs are now user-approved → deterministic, so this node won't pause again on them.
+            if (resume.accumulatedOutputs != null) outputs.putAll(resume.accumulatedOutputs);
+            if (resume.confirmedInputs != null) inputs.putAll(resume.confirmedInputs);
+            current = byId.get(resume.pendingNodeId);
+            if (current == null) {
+                visited.remove(compositeId);
+                return StepExecution.builder().toolId(compositeId).success(false)
+                        .message("Could not resume — the step to continue from no longer exists.").build();
+            }
+        } else {
+            current = compositeToolService.firstOperationalNode(graph);
+        }
         int executed = 0;
         int httpNodes = 0;
         boolean overallSuccess = true;
@@ -221,40 +329,117 @@ public class ToolExecutionEngine {
             String type = current.getType() == null ? "" : current.getType().toLowerCase(Locale.ROOT);
             if ("end".equals(type)) break;
 
+            // ── PAUSE DECISION (Phase 4) ──────────────────────────────────────────
+            // Before running an HTTP/composite node, check whether every REQUIRED input is satisfied
+            // deterministically. If any required param was resolver-inferred or is missing, pause and
+            // return a resumable cursor instead of executing (auto-proceed only on deterministic).
+            if (("http".equals(type)) && !(resumingHere && current.getId().equals(resume.pendingNodeId))) {
+                PendingConfirmation pc = pauseDecision(current, compositeId, inputs, inferredKeys, outputs, depth);
+                if (pc != null) {
+                    visited.remove(compositeId);
+                    return StepExecution.builder().toolId(compositeId).success(false)
+                            .paused(true).pending(pc)
+                            .message(pc.getPrompt()).build();
+                }
+            }
+            // On the resumed node itself, we proceed once (the user already confirmed its inputs).
+            resumingHere = false;
+
             boolean stepOk = true;
             if ("http".equals(type)) {
                 httpNodes++;
-                HttpContract contract = resolveNodeContract(current);
-                if (contract == null) {
-                    log.warn("│  ✗ [EXEC] composite '{}' node '{}' has no resolvable endpoint", compositeId, current.getId());
-                    lastHttp = StepExecution.builder().toolId(compositeId).success(false)
-                            .message("A step in this tool has no resolvable endpoint.").build();
+                if (compositeToolService.isCompositeReference(current)) {
+                    // Nested composite: run the referenced tool's whole graph as a sub-run, sharing
+                    // the current inputs and the visited-set/depth for cycle + depth protection.
+                    Optional<CompositeToolDto> sub = safeGetComposite(current.getToolRef());
+                    if (sub.isEmpty()) {
+                        lastHttp = StepExecution.builder().toolId(compositeId).success(false)
+                                .message("A referenced tool ('" + current.getToolRef() + "') could not be found.").build();
+                        overallSuccess = false;
+                        break;
+                    }
+                    lastHttp = executeComposite(sub.get(), inputs, auth, visited, depth + 1);
+                    if (lastHttp.isPaused()) {
+                        // A nested composite paused for confirmation — bubble the cursor up unchanged.
+                        visited.remove(compositeId);
+                        return lastHttp;
+                    }
+                    stepOk = lastHttp.isSuccess();
+                    if (!stepOk) overallSuccess = false;
+                    outputs.put(refOf(current), lastHttp.getData() != null ? lastHttp.getData() : lastHttp.getResponseBody());
+                    executed++;
+                } else {
+                    HttpContract contract = resolveNodeContract(current);
+                    if (contract == null) {
+                        log.warn("│  ✗ [EXEC] composite '{}' node '{}' has no resolvable endpoint", compositeId, current.getId());
+                        lastHttp = StepExecution.builder().toolId(compositeId).success(false)
+                                .message("A step in this tool has no resolvable endpoint.").build();
+                        overallSuccess = false;
+                        break;
+                    }
+                    lastHttp = callHttp(compositeId, null, contract, inputs, auth);
+                    stepOk = lastHttp.isSuccess();
+                    if (!stepOk) overallSuccess = false;
+                    outputs.put(refOf(current), lastHttp.getData() != null ? lastHttp.getData() : lastHttp.getResponseBody());
+                    executed++;
+                }
+            } else if ("llm".equals(type)) {
+                // Execute the resolver per the user's design. Behavior is derived from context:
+                //  - arrived via a FAILURE edge  → interpret the prior error into a user-facing message
+                //  - next node is HTTP/composite → produce that node's input parameters
+                //  - no next node (end of flow)  → produce a final summary
+                GraphNode next = nextNode(graph, byId, current, true);
+                ResolverOutcome ro = runResolver(current, incomingEdgeType, next, inputs, outputs, lastHttp);
+                executed++;
+                if (ro.paramsForNext != null && next != null) {
+                    // Merge only keys that match the next node's declared parameter names.
+                    Map<String, Object> mapped = constrainToContract(ro.paramsForNext, next);
+                    inputs.putAll(mapped);
+                    // These were produced by the resolver's inference → flag for confirmation so the
+                    // pause decision on the next node treats them as needing user approval.
+                    inferredKeys.addAll(mapped.keySet());
+                }
+                if (ro.message != null && !ro.message.isBlank()) {
+                    // Carry the resolver's message forward as the surfaced outcome text.
+                    if (lastHttp == null) lastHttp = StepExecution.builder().toolId(compositeId).build();
+                    lastHttp.setMessage(ro.message);
+                }
+                // A resolver on a failure edge is terminal for this branch (it explained the error).
+                if ("failure".equalsIgnoreCase(incomingEdgeType)) {
                     overallSuccess = false;
+                    if (lastHttp != null) lastHttp.setSuccess(false);
                     break;
                 }
-                lastHttp = callHttp(compositeId, null, contract, inputs, auth);
-                stepOk = lastHttp.isSuccess();
-                if (!stepOk) overallSuccess = false;
-                executed++;
-            } else if ("llm".equals(type)) {
-                // LLM resolver not executed here (parity with the current test-runner behavior).
-                log.info("│   [EXEC] composite '{}' LLM node '{}' passed through", compositeId, current.getId());
-                executed++;
+                // Otherwise follow the resolver's own success edge to the next node.
+                GraphNode after = nextNode(graph, byId, current, true);
+                incomingEdgeType = "success";
+                current = after;
+                continue;
             } else {
                 // start/unknown — skip to next.
                 current = nextNode(graph, byId, current, true);
+                incomingEdgeType = "success";
                 continue;
             }
 
-            // Follow the success/failure edge; apply any request.* bindings to feed the next node.
+            // Follow the success/failure edge; apply deterministic bindings to feed the next node.
             GraphNode next = nextNode(graph, byId, current, stepOk);
-            applyRequestBindings(graph, current, next, inputs);
+            applyBindings(graph, current, next, inputs, outputs, inferredKeys);
+            incomingEdgeType = stepOk ? "success" : "failure";
             current = next;
-            if (!stepOk) break; // stop after a failed node (its failure edge, if any, already chosen)
+            if (!stepOk) {
+                // If the failure edge leads to a resolver, let it run to interpret the error;
+                // otherwise stop here.
+                if (current != null && "llm".equalsIgnoreCase(current.getType())) {
+                    continue;
+                }
+                break;
+            }
         }
 
         if (httpNodes == 0 && lastHttp == null) {
             log.info("└─ [EXEC] Composite '{}' had no HTTP nodes to execute", compositeId);
+            visited.remove(compositeId);
             return StepExecution.builder().toolId(compositeId).success(false)
                     .message("This tool has no runnable steps.").build();
         }
@@ -267,6 +452,7 @@ public class ToolExecutionEngine {
         if (overallSuccess && (result.getMessage() == null || result.getMessage().isBlank())) {
             result.setMessage("Succeeded");
         }
+        visited.remove(compositeId);
         return result;
     }
 
@@ -458,25 +644,357 @@ public class ToolExecutionEngine {
     }
 
     /**
-     * Apply deterministic {@code request.<field>} edge bindings from the traversed edge onto the
-     * shared inputs so the next node can read them. Output-chaining bindings
-     * ({@code <toolId>.output.<field>}) are a later enhancement and are ignored here.
+     * Apply deterministic edge bindings from the traversed edge onto the shared inputs so the next
+     * node can read them. Two forms are supported, both resolved WITHOUT an LLM call:
+     * <ul>
+     *   <li>{@code request.<field>} — copy from the original run inputs.</li>
+     *   <li>{@code <sourceRef>.output.<field>} — copy from a prior step's recorded output.</li>
+     * </ul>
      */
-    private void applyRequestBindings(CanvasGraph graph, GraphNode from, GraphNode to, Map<String, Object> inputs) {
+    private void applyBindings(CanvasGraph graph, GraphNode from, GraphNode to,
+                              Map<String, Object> inputs, Map<String, Object> outputs,
+                              java.util.Set<String> inferredKeys) {
         if (to == null || graph.getEdges() == null) return;
         for (GraphEdge e : graph.getEdges()) {
             if (from.getId().equals(e.getSourceNodeId()) && to.getId().equals(e.getTargetNodeId())
                     && e.getBindings() != null) {
                 e.getBindings().forEach((targetParam, ref) -> {
-                    if (ref != null && ref.startsWith("request.")) {
-                        String field = ref.substring("request.".length());
-                        if (inputs.containsKey(field)) {
-                            inputs.put(targetParam, inputs.get(field));
-                        }
+                    Object val = resolveBindingRef(ref, inputs, outputs);
+                    if (val != null) {
+                        inputs.put(targetParam, val);
+                        // A deterministic binding supplies this value → no confirmation needed.
+                        if (inferredKeys != null) inferredKeys.remove(targetParam);
                     }
                 });
             }
         }
+    }
+
+    /** Resolve a binding reference token to a value, or null if it can't be resolved. */
+    private Object resolveBindingRef(String ref, Map<String, Object> inputs, Map<String, Object> outputs) {
+        if (ref == null || ref.isBlank()) return null;
+        if (ref.startsWith("request.")) {
+            String field = ref.substring("request.".length());
+            return inputs.get(field);
+        }
+        // <sourceRef>.output.<field> — read from the prior step's recorded output object.
+        int marker = ref.indexOf(".output.");
+        if (marker > 0) {
+            String sourceRef = ref.substring(0, marker);
+            String field = ref.substring(marker + ".output.".length());
+            Object source = outputs.get(sourceRef);
+            return readField(source, field);
+        }
+        return null;
+    }
+
+    /** Read a (possibly dotted) field path from a Map/POJO-ish output object. */
+    @SuppressWarnings("unchecked")
+    private Object readField(Object source, String path) {
+        if (source == null || path == null || path.isBlank()) return null;
+        Object cur = source;
+        for (String seg : path.split("\\.")) {
+            if (cur instanceof Map<?, ?> m) {
+                cur = ((Map<String, Object>) m).get(seg);
+            } else {
+                return null;
+            }
+            if (cur == null) return null;
+        }
+        return cur;
+    }
+
+    /** Stable reference token for a node: its toolRef if set, else its node id. */
+    private String refOf(GraphNode node) {
+        return node.getToolRef() != null && !node.getToolRef().isBlank() ? node.getToolRef().trim() : node.getId();
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // Pause / resume (Phase 4)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /** Resume cursor passed back into the engine to continue a paused composite run. */
+    @Data
+    @Builder
+    public static class ResumeCursor {
+        private String compositeToolId;
+        private String pendingNodeId;
+        private Map<String, Object> confirmedInputs;
+        private Map<String, Object> accumulatedOutputs;
+        private int depth;
+    }
+
+    /**
+     * Resume a previously-paused composite run at its pending node with the user-confirmed inputs.
+     * Completed steps are NOT re-run (their outputs are seeded from the cursor).
+     */
+    public StepExecution resumeComposite(String compositeToolId, ResumeCursor cursor, AgentAuthContext auth) {
+        AgentAuthContext liveAuth = auth;
+        if (auth != null) {
+            String freshToken = agentTokenService.resolveValidAccessToken(auth);
+            if (freshToken == null) {
+                return StepExecution.builder().toolId(compositeToolId).success(false)
+                        .message("Your login session has expired and could not be refreshed. Please log in again and retry.")
+                        .build();
+            }
+            liveAuth = auth.withAccessToken(freshToken);
+        }
+        Optional<CompositeToolDto> composite = safeGetComposite(compositeToolId);
+        if (composite.isEmpty()) {
+            return StepExecution.builder().toolId(compositeToolId).success(false)
+                    .message("Could not resume — the tool no longer exists.").build();
+        }
+        return executeComposite(composite.get(), cursor.getConfirmedInputs(), liveAuth,
+                new java.util.HashSet<>(), Math.max(1, cursor.getDepth()), cursor);
+    }
+
+    /**
+     * Decide whether to pause before executing {@code node}. Returns a {@link PendingConfirmation}
+     * when any REQUIRED parameter of the node is resolver-inferred or missing (no value / binding /
+     * default); returns {@code null} to auto-proceed when every required param is deterministic.
+     */
+    PendingConfirmation pauseDecision(GraphNode node, String compositeId, Map<String, Object> inputs,
+                                              java.util.Set<String> inferredKeys, Map<String, Object> outputs, int depth) {
+        HttpContract c = resolveNodeContract(node);
+        if (c == null) return null; // composite refs / unresolved handled elsewhere
+
+        List<String> inferred = new java.util.ArrayList<>();
+        List<String> missing = new java.util.ArrayList<>();
+
+        java.util.function.BiConsumer<String, Boolean> check = (name, required) -> {
+            if (name == null || name.isBlank()) return;
+            boolean present = inputs.containsKey(name) && inputs.get(name) != null;
+            if (inferredKeys.contains(name)) {
+                inferred.add(name);              // value came from resolver inference → confirm
+            } else if (required && !present) {
+                missing.add(name);               // required but unsatisfied → ask
+            }
+        };
+
+        if (c.getPathVariables() != null)
+            c.getPathVariables().forEach(pv -> {
+                boolean hasDefault = pv.getDefaultValue() != null && !pv.getDefaultValue().isBlank();
+                check.accept(pv.getName(), pv.isRequired() && !hasDefault);
+            });
+        if (c.getRequestParameters() != null)
+            c.getRequestParameters().forEach(rp -> {
+                boolean hasDefault = rp.getDefaultValue() != null && !rp.getDefaultValue().isBlank();
+                check.accept(rp.getName(), rp.isRequired() && !hasDefault);
+            });
+        if (c.getRequestBody() != null && c.getRequestBody().getFields() != null)
+            c.getRequestBody().getFields().forEach(f -> {
+                boolean hasDefault = f.getDefaultValue() != null && !f.getDefaultValue().isBlank();
+                check.accept(f.getName(), f.isRequired() && !hasDefault);
+            });
+
+        if (inferred.isEmpty() && missing.isEmpty()) {
+            return null; // all deterministic → auto-proceed
+        }
+
+        String label = node.getLabel() != null ? node.getLabel() : node.getId();
+        String prompt;
+        if (!missing.isEmpty()) {
+            prompt = "Before I run \"" + label + "\", I still need: " + String.join(", ", missing)
+                    + (inferred.isEmpty() ? "." : "; and please confirm: " + String.join(", ", inferred) + ".");
+        } else {
+            prompt = "I inferred these inputs for \"" + label + "\": " + String.join(", ", inferred)
+                    + ". Reply 'proceed' to run it, or tell me what to change.";
+        }
+
+        // Only surface the node's declared params in the proposed set (avoid leaking unrelated inputs).
+        java.util.Set<String> names = contractParamNames(node);
+        Map<String, Object> proposed = new LinkedHashMap<>();
+        for (String n : names) if (inputs.containsKey(n)) proposed.put(n, inputs.get(n));
+
+        return PendingConfirmation.builder()
+                .compositeToolId(compositeId)
+                .pendingNodeId(node.getId())
+                .pendingNodeLabel(label)
+                .proposedInputs(proposed)
+                .inferredParams(inferred)
+                .missingParams(missing)
+                .accumulatedOutputs(new LinkedHashMap<>(outputs))
+                .depth(depth)
+                .prompt(prompt)
+                .build();
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // LLM Resolver node execution (Phase 3)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /** Outcome of a resolver node: params to feed the next node, and/or a user-facing message. */
+    private static class ResolverOutcome {
+        Map<String, Object> paramsForNext;
+        String message;
+    }
+
+    /**
+     * Run an LLM-Resolver node. Its behavior is derived from context (never hardcoded to a scenario):
+     * <ul>
+     *   <li>arrived via a <b>failure</b> edge → interpret the prior step's error into a clear,
+     *       user-facing message ({@code message} set).</li>
+     *   <li>next node is HTTP/composite → produce that node's input parameters
+     *       ({@code paramsForNext} set), constrained later to the node's declared parameter names.</li>
+     *   <li>no next node → produce a final summary ({@code message} set).</li>
+     * </ul>
+     * Honors {@link LlmNodeConfig#getModelId()} when set, else the profile Brain LLM.
+     */
+    private ResolverOutcome runResolver(GraphNode llmNode, String incomingEdgeType, GraphNode next,
+                                        Map<String, Object> inputs, Map<String, Object> outputs,
+                                        StepExecution lastStep) {
+        ResolverOutcome outcome = new ResolverOutcome();
+        LlmNodeConfig cfg = llmNode.getLlmConfig();
+        String instruction = cfg != null && cfg.getInstruction() != null ? cfg.getInstruction() : "";
+        boolean failurePath = "failure".equalsIgnoreCase(incomingEdgeType);
+        boolean producesParams = !failurePath && next != null
+                && "http".equalsIgnoreCase(next.getType());
+
+        String system;
+        if (failurePath) {
+            system = """
+                You are an error-interpretation resolver inside a tool workflow. A previous step failed.
+                Read the run context and the failed step's response, then explain, in one or two plain
+                sentences for a non-technical user, what went wrong and what they could do about it.
+                Respond with ONLY JSON: {"message": "<explanation>"}.
+                """;
+        } else if (producesParams) {
+            system = """
+                You are a parameter-mapping resolver inside a tool workflow. Using the run context and
+                prior step outputs, produce the input parameters for the NEXT step. Use EXACTLY the
+                parameter names listed for the next step — do not invent, rename, or add keys. If you
+                cannot determine a required value, omit it (do not fabricate).
+                Respond with ONLY JSON: {"parameters": { ... }}.
+                """;
+        } else {
+            system = """
+                You are a summarizing resolver at the end of a tool workflow. Using the run context and
+                step outputs, write a short, plain-language summary of what was accomplished for the user.
+                Respond with ONLY JSON: {"message": "<summary>"}.
+                """;
+        }
+
+        StringBuilder ctx = new StringBuilder();
+        ctx.append("RUN INPUTS: ").append(safeJson(inputs)).append("\n");
+        ctx.append("PRIOR STEP OUTPUTS: ").append(safeJson(outputs)).append("\n");
+        if (lastStep != null) {
+            ctx.append("LAST STEP: success=").append(lastStep.isSuccess())
+               .append(", message=").append(nullSafe(lastStep.getMessage()))
+               .append(", response=").append(safeJson(lastStep.getResponseBody())).append("\n");
+        }
+        if (producesParams) {
+            ctx.append("NEXT STEP PARAMETERS (use these EXACT names):\n").append(describeContract(next)).append("\n");
+        }
+        if (!instruction.isBlank()) {
+            ctx.append("RESOLVER INSTRUCTION: ").append(instruction).append("\n");
+        }
+
+        try {
+            ChatModel model = modelResolver.chatByIdOrBrain(cfg != null ? cfg.getModelId() : null);
+            String raw = model.call(new Prompt(List.of(
+                    new SystemMessage(system),
+                    new UserMessage(ctx.toString())
+            ))).getResult().getOutput().getText();
+            log.info("│   [EXEC] resolver '{}' ({}) → {}", llmNode.getId(),
+                    failurePath ? "error" : producesParams ? "params" : "summary", truncate(raw, 200));
+
+            Map<String, Object> json = parseJsonObject(raw);
+            if (json != null) {
+                Object msg = json.get("message");
+                if (msg != null) outcome.message = String.valueOf(msg);
+                Object params = json.get("parameters");
+                if (params instanceof Map<?, ?> pm) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> typed = (Map<String, Object>) pm;
+                    outcome.paramsForNext = typed;
+                }
+            } else if (raw != null && !raw.isBlank()) {
+                // Non-JSON output: treat as a message (best-effort).
+                outcome.message = raw.strip();
+            }
+        } catch (Exception e) {
+            log.warn("│   [EXEC] resolver '{}' failed: {}", llmNode.getId(), e.getMessage());
+            outcome.message = "The assistant step could not be completed: " + e.getMessage();
+        }
+        return outcome;
+    }
+
+    /** Keep only keys matching the next node's declared parameter names (path/query/body). */
+    private Map<String, Object> constrainToContract(Map<String, Object> proposed, GraphNode next) {
+        Map<String, Object> allowed = new LinkedHashMap<>();
+        if (proposed == null) return allowed;
+        java.util.Set<String> names = contractParamNames(next);
+        proposed.forEach((k, v) -> { if (names.contains(k)) allowed.put(k, v); });
+        return allowed;
+    }
+
+    /** Collect a node's declared input parameter names (from its resolved HTTP contract). */
+    private java.util.Set<String> contractParamNames(GraphNode node) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        HttpContract c = resolveNodeContract(node);
+        if (c == null) return names;
+        if (c.getPathVariables() != null) c.getPathVariables().forEach(pv -> names.add(pv.getName()));
+        if (c.getRequestParameters() != null) c.getRequestParameters().forEach(rp -> names.add(rp.getName()));
+        if (c.getRequestBody() != null && c.getRequestBody().getFields() != null)
+            c.getRequestBody().getFields().forEach(f -> names.add(f.getName()));
+        return names;
+    }
+
+    /** Render a node's parameter contract as a compact list for the resolver prompt. */
+    private String describeContract(GraphNode node) {
+        HttpContract c = resolveNodeContract(node);
+        if (c == null) return "  (unknown)";
+        StringBuilder sb = new StringBuilder();
+        if (c.getPathVariables() != null) c.getPathVariables().forEach(pv ->
+                sb.append("  - ").append(pv.getName()).append(" (").append(pv.getType()).append(", path)\n"));
+        if (c.getRequestParameters() != null) c.getRequestParameters().forEach(rp ->
+                sb.append("  - ").append(rp.getName()).append(" (").append(rp.getType()).append(", query)\n"));
+        if (c.getRequestBody() != null && c.getRequestBody().getFields() != null)
+            c.getRequestBody().getFields().forEach(f ->
+                sb.append("  - ").append(f.getName()).append(" (").append(f.getType()).append(", body)\n"));
+        return sb.length() == 0 ? "  (no parameters)" : sb.toString();
+    }
+
+    private Map<String, Object> parseJsonObject(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String text = raw.strip();
+        // Strip common markdown fences.
+        if (text.startsWith("```")) {
+            int nl = text.indexOf('\n');
+            if (nl > 0) text = text.substring(nl + 1);
+            if (text.endsWith("```")) text = text.substring(0, text.length() - 3);
+            text = text.strip();
+        }
+        try {
+            return aiObjectMapper.readValue(text, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            // Try to extract the first {...} block.
+            int a = text.indexOf('{');
+            int b = text.lastIndexOf('}');
+            if (a >= 0 && b > a) {
+                try {
+                    return aiObjectMapper.readValue(text.substring(a, b + 1),
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                } catch (Exception ignored) { /* fall through */ }
+            }
+            return null;
+        }
+    }
+
+    private String safeJson(Object o) {
+        if (o == null) return "null";
+        try {
+            return aiObjectMapper.writeValueAsString(o);
+        } catch (Exception e) {
+            return String.valueOf(o);
+        }
+    }
+
+    private String nullSafe(String s) { return s == null ? "" : s; }
+
+    private String truncate(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
     // ══════════════════════════════════════════════════════════════════════════

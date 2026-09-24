@@ -50,7 +50,9 @@ public class ConversationExecutionState {
         /** Execution could not proceed (e.g. no auth context, engine error). */
         EXECUTION_FAILED,
         /** The planner needs more information before a plan can be proposed. */
-        AWAITING_INFO
+        AWAITING_INFO,
+        /** A composite run paused mid-graph awaiting the user's confirm/proceed for a step (Phase 4). */
+        AWAITING_STEP_CONFIRM
     }
 
     @Id
@@ -74,6 +76,11 @@ public class ConversationExecutionState {
     @Lob
     @Column(name = "pending_request")
     private String pendingRequest;
+
+    /** A paused composite run (PausedRunState JSON) while state == AWAITING_STEP_CONFIRM; else null. */
+    @Lob
+    @Column(name = "pending_step_json")
+    private String pendingStepJson;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

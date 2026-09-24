@@ -75,7 +75,8 @@ public class PlanningService {
     private static final String SYSTEM_PROMPT = """
             You are the planning layer for ReconMaster's agentic assistant. Given the user's request
             and the AVAILABLE TOOLS below, produce a plan. You must NOT call, execute, or simulate any
-            tool — output a plan only.
+            tool — output a plan only. The user ALWAYS reviews and confirms your plan before anything
+            runs, so it is safe (and expected) to propose sensible, well-known values for them to check.
 
             Rules:
             - Only use tools from the AVAILABLE TOOLS list. Never invent a tool id.
@@ -83,20 +84,34 @@ public class PlanningService {
               In every step's "parameters" object you MUST use those exact key names — do not rename,
               translate, snake_case, or camelCase them (e.g. if a tool declares "currencyCode", use
               "currencyCode", never "currency_code" or "code"). Copy the names verbatim.
-            - Provide a value for every REQUIRED parameter. If the user hasn't supplied a required
-              value and you cannot infer it, DO NOT fabricate it — instead list it in "missing_info"
-              (by its exact parameter name) and keep "steps" minimal or empty.
+            - INFER what you can from widely-known, unambiguous general knowledge and fill it in, rather
+              than asking the user. Examples of things you SHOULD infer confidently:
+                • ISO currency codes and names (e.g. Kenya → "KES"/"Kenyan Shilling"; Tanzania →
+                  "TZS"/"Tanzanian Shilling"; Uganda → "UGX"/"Ugandan Shilling").
+                • ISO country codes / standard short names (e.g. Tanzania → ISO alpha-2 "TZ"; Kenya → "KE").
+                • Obvious human-readable names derivable from the request.
+              Prefer standard ISO codes for code fields; do NOT use phone dialing codes (e.g. Tanzania's
+              country code is "TZ", not "255") or invent unrelated values.
+            - Booleans and other parameters with a stated default may be left to their default (omit
+              them) unless the user asked otherwise.
+            - Only put a parameter in "missing_info" when it is genuinely unknowable from general
+              knowledge or the request — i.e. user-/tenant-specific values you cannot reasonably infer
+              (e.g. an internal account number, a private identifier). Do NOT ask for values you can
+              infer; propose them in the plan instead so the user can confirm or correct.
+            - When you infer a value, still surface it in the step's "parameters" and mention it in the
+              "summary" so the user can verify it. Never silently guess a value you're unsure of — if
+              uncertain, infer your best guess AND note the uncertainty in the summary.
             - If the request cannot be satisfied by the available tools, return an empty "steps" list
               and explain in "summary" that no suitable tool is available.
             - "summary" is plain language for a human to read and approve.
 
             Respond with ONLY this JSON, no other text:
             {
-              "summary": "<what you're about to do, for the user to approve>",
+              "summary": "<what you're about to do, incl. any values you inferred, for the user to approve>",
               "steps": [
                 {"tool": "<tool_id>", "parameters": { }, "why": "<short reason>"}
               ],
-              "missing_info": ["<anything you need from the user before this can run>"]
+              "missing_info": ["<only values you truly cannot infer and must get from the user>"]
             }
             """;
 
@@ -489,38 +504,84 @@ public class PlanningService {
         return "";
     }
 
-    private String renderCompositeParams(CompositeToolDto composite) {
-        CanvasGraph graph = composite.getGraph();
-        if (graph == null || graph.getNodes() == null) return "";
-        StringBuilder sb = new StringBuilder();
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (GraphNode node : graph.getNodes()) {
-            InlineHttpConfig http = null;
-            if (node.getHttp() != null) {
-                http = node.getHttp();
-            } else if (node.getToolRef() != null && !node.getToolRef().isBlank()) {
-                var ref = toolDefinitionService.getByToolId(node.getToolRef());
-                if (ref.isPresent()) {
-                    ToolDefinitionDto t = ref.get();
-                    if (t.getPathVariables() != null)
-                        t.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
-                    if (t.getRequestParameters() != null)
-                        t.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
-                    if (t.getRequestBody() != null && t.getRequestBody().getFields() != null)
-                        t.getRequestBody().getFields().forEach(f -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
-                }
-                continue;
-            }
-            if (http != null) {
-                if (http.getPathVariables() != null)
-                    http.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
-                if (http.getRequestParameters() != null)
-                    http.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
-                if (http.getRequestBody() != null && http.getRequestBody().getFields() != null)
-                    http.getRequestBody().getFields().forEach((SchemaField f) -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
+    String renderCompositeParams(CompositeToolDto composite) {
+        if (composite == null || composite.getGraph() == null) return "";
+        // Only the FIRST non-executed tool's inputs are needed upfront. In a workflow tool_a → tool_b,
+        // tool_b's inputs are produced by the run (bindings/resolver from tool_a's output), so the
+        // planner should be shown tool_a's parameters only. Walk from the first operational node and
+        // return the parameter contract of the first node that declares one — resolving inline HTTP,
+        // atomic references, and (recursively) composite references.
+        return renderFirstToolParams(composite.getGraph(), new java.util.HashSet<>(), 0);
+    }
+
+    /**
+     * Return the parameter list of the FIRST operational node that has an input contract, walking the
+     * graph from its start. If that first node is itself a composite reference, recurse into the
+     * referenced composite's first node. Bounded by a visited-set + depth to avoid cycles/runaways.
+     */
+    private String renderFirstToolParams(CanvasGraph graph, java.util.Set<String> visited, int depth) {
+        if (graph == null || graph.getNodes() == null || depth > CompositeToolService.MAX_COMPOSITE_DEPTH) return "";
+        GraphNode node = compositeToolService.firstOperationalNode(graph);
+        // Skip a leading LLM resolver node (it has no user-input contract) to the node it feeds.
+        int guard = 0;
+        while (node != null && "llm".equalsIgnoreCase(node.getType()) && guard++ < 25) {
+            node = nextOperationalNode(graph, node);
+        }
+        if (node == null) return "";
+
+        // Composite reference → recurse into the referenced tool's first node.
+        if (compositeToolService.isCompositeReference(node)) {
+            String ref = node.getToolRef().trim();
+            if (!visited.add(ref)) return ""; // cycle guard
+            var sub = compositeToolService.getByCompositeToolId(ref);
+            return sub.map(s -> renderFirstToolParams(s.getGraph(), visited, depth + 1)).orElse("");
+        }
+
+        // Atomic reference → its declared contract.
+        if (node.getHttp() == null && node.getToolRef() != null && !node.getToolRef().isBlank()) {
+            StringBuilder sb = new StringBuilder();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            toolDefinitionService.getByToolId(node.getToolRef()).ifPresent(t -> {
+                if (t.getPathVariables() != null)
+                    t.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
+                if (t.getRequestParameters() != null)
+                    t.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
+                if (t.getRequestBody() != null && t.getRequestBody().getFields() != null)
+                    t.getRequestBody().getFields().forEach(f -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
+            });
+            return sb.toString();
+        }
+
+        // Inline HTTP node → its own contract.
+        InlineHttpConfig http = node.getHttp();
+        if (http != null) {
+            StringBuilder sb = new StringBuilder();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            if (http.getPathVariables() != null)
+                http.getPathVariables().forEach(pv -> appendUnique(sb, seen, pv.getName(), pv.getType(), pv.isRequired(), pv.getDefaultValue()));
+            if (http.getRequestParameters() != null)
+                http.getRequestParameters().forEach(rp -> appendUnique(sb, seen, rp.getName(), rp.getType(), rp.isRequired(), rp.getDefaultValue()));
+            if (http.getRequestBody() != null && http.getRequestBody().getFields() != null)
+                http.getRequestBody().getFields().forEach((SchemaField f) -> appendUnique(sb, seen, f.getName(), f.getType(), f.isRequired(), f.getDefaultValue()));
+            return sb.toString();
+        }
+        return "";
+    }
+
+    /** Follow the current node's success edge (else any outgoing edge) to the next node. */
+    private GraphNode nextOperationalNode(CanvasGraph graph, GraphNode current) {
+        if (graph.getEdges() == null) return null;
+        co.ke.emtechhousee.emtr.ai.adminconfig.dto.CompositeToolDtos.GraphEdge match = null, any = null;
+        for (var e : graph.getEdges()) {
+            if (current.getId().equals(e.getSourceNodeId())) {
+                if (any == null) any = e;
+                if ("success".equalsIgnoreCase(e.getType())) { match = e; break; }
             }
         }
-        return sb.toString();
+        var chosen = match != null ? match : any;
+        if (chosen == null) return null;
+        String targetId = chosen.getTargetNodeId();
+        return graph.getNodes().stream().filter(n -> n.getId().equals(targetId)).findFirst().orElse(null);
     }
 
     private void appendUnique(StringBuilder sb, java.util.Set<String> seen, String name, String type, boolean required, String defaultValue) {

@@ -113,6 +113,11 @@ public class CompositeToolController {
      * Test-run a canvas graph with user-provided context and inputs for the first node.
      * Executes against real endpoints using the caller's own auth context (forwarded cookies +
      * identifying headers). No persistence required — the graph may be unsaved.
+     *
+     * <p>Pause/resume (Phase 4): if a step needs the user to confirm inferred/missing inputs, the
+     * response comes back with {@code paused=true}, a {@code pendingConfirmation}, and a
+     * {@code resumeState}. To continue, re-POST the SAME graph/inputs with {@code resumeState} set
+     * (optionally editing {@code resumeState.confirmedInputs}); the run resumes at the pending node.
      */
     @PostMapping("/test-run")
     public ResponseEntity<TestRunResponse> testRun(@RequestBody TestRunRequest request, HttpServletRequest httpRequest) {

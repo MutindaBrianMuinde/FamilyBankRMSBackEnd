@@ -90,8 +90,12 @@ public final class CompositeToolDtos {
         // HTTP node fields
         /** inline | reference (only for http nodes) */
         private String httpMode;
-        /** toolId of an existing atomic tool (when httpMode == reference) */
+        /** toolId of an existing atomic tool, or compositeToolId of an existing composite tool
+         *  (when httpMode == reference) */
         private String toolRef;
+        /** Kind of the referenced tool when httpMode == reference: "atomic" | "composite".
+         *  Optional/nullable for older graphs; the engine falls back to registry lookup when absent. */
+        private String refKind;
         /** inline HTTP definition (when httpMode == inline) */
         private InlineHttpConfig http;
 
@@ -225,6 +229,26 @@ public final class CompositeToolDtos {
         private Map<String, Object> inputs;
         /** How many steps to run at most (safety cap). Null → run to a terminal/end node. */
         private Integer maxSteps;
+        /** When resuming a paused test run: the snapshot returned by the prior paused response,
+         *  optionally with user-edited confirmedInputs. Null for a fresh run. */
+        private TestResumeState resumeState;
+    }
+
+    /**
+     * A serializable snapshot of a paused TEST run, round-tripped between a paused
+     * {@link TestRunResponse} and the follow-up resume {@link TestRunRequest}. Mirrors the live
+     * engine's resume cursor but travels through the HTTP request/response (the test panel is
+     * stateless), so the test preview can simulate pause → proceed exactly like the live path.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TestResumeState {
+        private String pendingNodeId;
+        private Map<String, Object> confirmedInputs;   // proposed (user-editable) inputs to run with
+        private Map<String, Object> accumulatedOutputs;
+        private int depth;
     }
 
     @Data
@@ -254,5 +278,25 @@ public final class CompositeToolDtos {
         private boolean success;
         private String message;
         private List<TestStepResult> steps;
+        /** True when the run paused awaiting confirmation of a step's inferred/missing inputs. */
+        private boolean paused;
+        /** The pending node label + proposed/inferred/missing inputs (present when paused). */
+        private TestPendingConfirmation pendingConfirmation;
+        /** The resumable snapshot to send back on 'proceed' (present when paused). */
+        private TestResumeState resumeState;
+    }
+
+    /** UI payload describing a paused test step (parity with the engine's PendingConfirmation). */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TestPendingConfirmation {
+        private String pendingNodeId;
+        private String pendingNodeLabel;
+        private Map<String, Object> proposedInputs;
+        private List<String> inferredParams;
+        private List<String> missingParams;
+        private String prompt;
     }
 }

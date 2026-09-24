@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
  * Service for managing Composite (canvas-authored) Tool Definitions (Phase 3/4).
@@ -38,6 +40,7 @@ public class CompositeToolService {
     public CompositeToolDto create(CompositeToolRequest request, String createdBy) {
         String compositeToolId = resolveCompositeToolId(request);
         validateGraph(request.getGraph());
+        validateCompositeReferences(request.getGraph(), compositeToolId);
 
         if (repository.existsByCompositeToolId(compositeToolId)) {
             throw new IllegalArgumentException("A tool with ID '" + compositeToolId + "' already exists");
@@ -84,6 +87,11 @@ public class CompositeToolService {
             }
             entity.setCompositeToolId(compositeToolId);
         }
+
+        // Reject reference cycles / over-depth chains / disabled references, using both the current
+        // and (if renaming) the new id as the "self" identity so a rename can't sneak in a cycle.
+        validateCompositeReferences(request.getGraph(), compositeToolId);
+        validateCompositeReferences(request.getGraph(), previousCompositeToolId);
 
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
@@ -228,6 +236,76 @@ public class CompositeToolService {
         return graph.getNodes().stream()
                 .filter(n -> !"start".equalsIgnoreCase(n.getType()) && !"end".equalsIgnoreCase(n.getType()))
                 .findFirst().orElse(null);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // Composite-reference validation (Phase 2: nested composite tools)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /** Max nesting depth for referenced composite tools (runtime + save-time guard). */
+    public static final int MAX_COMPOSITE_DEPTH = 5;
+
+    /** True when a graph node references another composite tool (vs an atomic tool or inline HTTP). */
+    public boolean isCompositeReference(GraphNode node) {
+        if (node == null) return false;
+        boolean isReference = "reference".equalsIgnoreCase(node.getHttpMode())
+                || (node.getToolRef() != null && !node.getToolRef().isBlank() && node.getHttp() == null);
+        if (!isReference || node.getToolRef() == null || node.getToolRef().isBlank()) return false;
+        if ("composite".equalsIgnoreCase(node.getRefKind())) return true;
+        // refKind may be absent on older graphs — fall back to registry membership.
+        if ("atomic".equalsIgnoreCase(node.getRefKind())) return false;
+        return repository.existsByCompositeToolId(node.getToolRef());
+    }
+
+    /**
+     * Validate that a graph's composite references form no cycle and don't exceed the max nesting
+     * depth, treating {@code selfCompositeToolId} as the tool being saved (which does not yet exist,
+     * or is being updated). Throws {@link IllegalArgumentException} with a clear message on any
+     * cycle, over-depth chain, or reference to a disabled/unknown composite.
+     */
+    public void validateCompositeReferences(CanvasGraph graph, String selfCompositeToolId) {
+        if (graph == null || graph.getNodes() == null) return;
+        Deque<String> stack = new ArrayDeque<>();
+        if (selfCompositeToolId != null && !selfCompositeToolId.isBlank()) {
+            stack.push(selfCompositeToolId);
+        }
+        validateGraphReferencesRec(graph, stack, 1);
+    }
+
+    private void validateGraphReferencesRec(CanvasGraph graph, Deque<String> stack, int depth) {
+        if (graph.getNodes() == null) return;
+        for (GraphNode node : graph.getNodes()) {
+            if (!isCompositeReference(node)) continue;
+            String ref = node.getToolRef().trim();
+
+            if (stack.contains(ref)) {
+                throw new IllegalArgumentException(
+                        "This tool would reference itself (cycle detected via composite tool '" + ref
+                        + "'). A tool cannot include itself, directly or indirectly.");
+            }
+            if (depth >= MAX_COMPOSITE_DEPTH) {
+                throw new IllegalArgumentException(
+                        "Composite tools are nested too deeply (max " + MAX_COMPOSITE_DEPTH
+                        + "). Flatten the chain around '" + ref + "'.");
+            }
+
+            CompositeToolDefinition child = repository.findByCompositeToolId(ref).orElse(null);
+            if (child == null) {
+                throw new IllegalArgumentException(
+                        "Referenced composite tool '" + ref + "' does not exist.");
+            }
+            if (!child.isEnabled()) {
+                throw new IllegalArgumentException(
+                        "Referenced composite tool '" + ref + "' is disabled. Enable it, or remove the reference.");
+            }
+
+            CanvasGraph childGraph = parseGraph(child.getGraph());
+            if (childGraph != null) {
+                stack.push(ref);
+                validateGraphReferencesRec(childGraph, stack, depth + 1);
+                stack.pop();
+            }
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════

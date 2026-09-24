@@ -65,6 +65,7 @@ public class ConversationExecutionService {
         s.setState(State.IDLE);
         s.setPendingPlanJson(null);
         s.setPendingRequest(null);
+        s.setPendingStepJson(null);
         repository.save(s);
         log.debug("Conversation {} → IDLE (reset)", conversationId);
     }
@@ -75,6 +76,7 @@ public class ConversationExecutionService {
         s.setState(State.DONE);
         s.setPendingPlanJson(null);
         s.setPendingRequest(null);
+        s.setPendingStepJson(null);
         repository.save(s);
     }
 
@@ -89,6 +91,26 @@ public class ConversationExecutionService {
     @Transactional
     public void markAwaitingInfo(String conversationId) {
         transition(conversationId, State.AWAITING_INFO);
+    }
+
+    /** Persist a paused composite run and move to AWAITING_STEP_CONFIRM (Phase 4). */
+    @Transactional
+    public void markAwaitingStepConfirm(String conversationId, PausedRunState paused) {
+        ConversationExecutionState s = load(conversationId);
+        s.setState(State.AWAITING_STEP_CONFIRM);
+        s.setPendingStepJson(serializePaused(paused));
+        repository.save(s);
+        log.debug("Conversation {} → AWAITING_STEP_CONFIRM (node {})", conversationId,
+                paused != null ? paused.getPendingNodeId() : null);
+    }
+
+    /** Read the paused composite run awaiting confirmation, if any. */
+    @Transactional(readOnly = true)
+    public Optional<PausedRunState> getPausedRun(String conversationId) {
+        return repository.findByConversationId(conversationId)
+                .map(ConversationExecutionState::getPendingStepJson)
+                .filter(json -> json != null && !json.isBlank())
+                .flatMap(this::deserializePaused);
     }
 
     // ── internals ──────────────────────────────────────────────────────────────
@@ -123,6 +145,24 @@ public class ConversationExecutionService {
             return Optional.of(objectMapper.readValue(json, ToolPlan.class));
         } catch (Exception e) {
             log.warn("Failed to deserialize pending plan: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private String serializePaused(PausedRunState paused) {
+        try {
+            return paused == null ? null : objectMapper.writeValueAsString(paused);
+        } catch (Exception e) {
+            log.warn("Failed to serialize paused run: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private Optional<PausedRunState> deserializePaused(String json) {
+        try {
+            return Optional.of(objectMapper.readValue(json, PausedRunState.class));
+        } catch (Exception e) {
+            log.warn("Failed to deserialize paused run: {}", e.getMessage());
             return Optional.empty();
         }
     }
