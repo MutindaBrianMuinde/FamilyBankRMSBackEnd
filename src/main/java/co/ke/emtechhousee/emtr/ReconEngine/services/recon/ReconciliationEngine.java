@@ -567,7 +567,7 @@ public class ReconciliationEngine {
                                              Instant executionStartTime, ReconMgtStatus status, ModuleSession session,
                                              Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts) {
         final int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        for (int attempt = 1; true; attempt++) {
             try {
                 reconMgtService.saveReconMgtDetails(moduleType, validatedGls, reconDate, executionStartTime, Instant.now(),
                         ModuleType.ProcessType.RECONCILIATION, status, session, glStatusCounts);
@@ -814,7 +814,7 @@ public class ReconciliationEngine {
 
         persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords, predicted);
         creditService.flushLedgerEntries();
-        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
+//        persistResults(moduleType, allCoreTransactionsByDupKey, allThirdPartyTransactionsByDupKey, matchResult, unmatchedCore, unmatchedThirdParty, chargesCore, chargesThirdParty, bridgeRecords);
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
             String reconDateStr = processingDate.toInstant()
