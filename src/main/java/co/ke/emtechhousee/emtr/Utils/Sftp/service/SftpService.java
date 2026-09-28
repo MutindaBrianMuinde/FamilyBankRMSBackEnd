@@ -31,6 +31,10 @@ import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Pattern;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import org.springframework.beans.BeanUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +49,9 @@ public class SftpService {
     private final UserRepository userRepository;
     private static final Pattern TOKEN_PATTERN = Pattern.compile("\\{([^}]+)}");
 
+    private static final String MISSING_STAGING_PATH_MSG =
+        "staging_path is required when ModuleType.reconType = CLEARING";
+
     @Value("${secret.key}")
     private String secretHashKey;
 
@@ -56,20 +63,25 @@ public class SftpService {
         processSftpFiles(location, date, false, jobId);
     }
 
+    
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
         progressTracker.start(jobId);
         validateSourceType(location);
-        validateSftpConfig(location);
-        progressTracker.update(jobId, "Validating configuration", 20);
+
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
-        SourceHandler handler = handlerFactory.getHandler("SFTP");
+        // Resolve effective location (staging_path for CLEARING) BEFORE validating SFTP config
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location, fileConfig);
+        validateSftpConfig(effectiveLocation);
+
+        progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
 
+        SourceHandler handler = handlerFactory.getHandler("SFTP");
         try {
-            handler.process(location, fileConfig, date, jobId);
+            handler.process(effectiveLocation, fileConfig, date, jobId);
         } catch (Exception e) {
             String reason = e instanceof SftpException ?
                     "Remote file not found. Check configured path and file name. Detail: " + e.getMessage() :
@@ -81,7 +93,6 @@ public class SftpService {
             throw new ResourceNotFoundException(reason);
         }
         progressTracker.complete(jobId, "Single-file download complete");
-
         log.info("Single-file download complete for location id={}", location.getId());
     }
 
@@ -106,29 +117,29 @@ public class SftpService {
         String jobId;
     }
 
-
-
     @Transactional(readOnly = true)
     public SftpJobSpec buildJobSpec(SourceLocation location, Date date, boolean isCron, String jobId) {
         validateSourceType(location);
-        validateSftpConfig(location);
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location, fileConfig);
+        validateSftpConfig(effectiveLocation);
+
         return SftpJobSpec.builder()
-                .hostname(location.getHostname())
-                .port(location.getPort())
-                .username(location.getUsername())
-                .password(safeDecrypt(location.getPassword()))
-                .remotePathTemplate(location.getRemotePath())
-                .localPathTemplate(location.getLocalPath())
+                .hostname(effectiveLocation.getHostname())
+                .port(effectiveLocation.getPort())
+                .username(effectiveLocation.getUsername())
+                .password(safeDecrypt(effectiveLocation.getPassword()))
+                .remotePathTemplate(effectiveLocation.getRemotePath())
+                .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped if CLEARING
                 .fileDateFormat(fileConfig.getFileDateFormat())
                 .fileConfig(fileConfig)
                 .date(date)
-                .createdBy(location.getCreatedBy())
-                .updatedBy(location.getUpdatedBy())
-                .createdByEmail(location.getCreatedByEmail())
-                .updatedByEmail(location.getUpdatedByEmail())
+                .createdBy(effectiveLocation.getCreatedBy())
+                .updatedBy(effectiveLocation.getUpdatedBy())
+                .createdByEmail(effectiveLocation.getCreatedByEmail())
+                .updatedByEmail(effectiveLocation.getUpdatedByEmail())
                 .isCron(isCron)
                 .jobId(jobId)
                 .build();
@@ -148,7 +159,7 @@ public class SftpService {
         SftpJobSpec spec = buildJobSpec(location, date, isCron, jobId);
 
         String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
-
+        
         SourceLocation probeLocation = SourceLocation.builder()
                 .sourceType(SourceType.SFTP)
                 .hostname(spec.getHostname())
@@ -156,7 +167,8 @@ public class SftpService {
                 .username(spec.getUsername())
                 .password(spec.getPassword())
                 .remotePath(remoteTemplate)
-                .localPath(spec.getLocalPathTemplate())
+                .localPath(spec.getLocalPathTemplate())   // already effective
+                .stagingPath(location.getStagingPath())   // keep for reference
                 .build();
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
@@ -373,5 +385,51 @@ public class SftpService {
             log.warn("Failed to decrypt value, returning as-is: {}", value);
             return value;
         }
+    }
+
+    /**
+     * Walks SourceLocation -> FileConfig -> GlMaintenance -> ModuleType -> ReconType
+     * Safe against any lazy/optional link being null.
+     */
+    private boolean isClearingReconType(FileConfig fileConfig) {
+        if (fileConfig == null) return false;
+        GlMaintenance gl = fileConfig.getGlMaintenance();
+        if (gl == null) return false;
+        ModuleType moduleType = gl.getModuleType();
+        if (moduleType == null) return false;
+        return moduleType.getReconType() == ReconType.CLEARING;
+    }
+
+    /**
+     * Returns the effective local (landing) path for this SourceLocation.
+     * CLEARING modules land files in staging_path; everything else uses local_path.
+     */
+    private String resolveEffectiveLocalPath(SourceLocation location, FileConfig fileConfig) {
+        if (isClearingReconType(fileConfig)) {
+            String staging = location.getStagingPath();
+            if (staging == null || staging.isBlank()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        MISSING_STAGING_PATH_MSG, "MISSING_STAGING_PATH");
+            }
+            log.info("ModuleType reconType=CLEARING — overriding localPath=[{}] with stagingPath=[{}]",
+                    location.getLocalPath(), staging);
+            return staging;
+        }
+        return location.getLocalPath();
+    }
+
+    /**
+     * Returns a shallow copy of the location whose localPath is the effective one.
+     * We copy rather than mutate so we don't dirty a managed entity mid-transaction.
+     */
+    private SourceLocation withEffectiveLocalPath(SourceLocation location, FileConfig fileConfig) {
+        String effective = resolveEffectiveLocalPath(location, fileConfig);
+        if (Objects.equals(effective, location.getLocalPath())) {
+            return location;
+        }
+        SourceLocation copy = new SourceLocation();
+        BeanUtils.copyProperties(location, copy);
+        copy.setLocalPath(effective);
+        return copy;
     }
 }
