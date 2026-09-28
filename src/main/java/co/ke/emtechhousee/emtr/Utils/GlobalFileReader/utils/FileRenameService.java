@@ -12,9 +12,6 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -27,14 +24,29 @@ public class FileRenameService {
     private static final Pattern SESSION_DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})/(\\d{4})");
     private static final Pattern SESSION_NUMBER_PATTERN = Pattern.compile("(\\d+)");
 
+    /**
+     * Scans the directory for Report*.xls files and renames them based on metadata.
+     * Files remain in the same directory after rename.
+     * 
+     * @param directory The directory to scan for files
+     */
     public void renameReportFiles(File directory) {
-        if (directory == null || !directory.exists() || !directory.isDirectory()) {
-            log.warn("[FileRename] Invalid directory provided: {}", directory);
+        renameAndMoveReportFiles(directory, null, false);
+    }
+
+    public void renameAndMoveReportFiles(File stagingDirectory, String destinationBasePath, boolean moveEnabled) {
+        if (stagingDirectory == null || !stagingDirectory.exists() || !stagingDirectory.isDirectory()) {
+            log.warn("[FileRename] Invalid staging directory provided: {}", stagingDirectory);
             return;
         }
 
+        log.info("[FileRename] Scanning staging directory for Report*.xls files: {}", stagingDirectory.getAbsolutePath());
+        if (moveEnabled) {
+            log.info("[FileRename] Post-rename move ENABLED. Destination base: {}", destinationBasePath);
+        }
+
         // List all files matching Report*.xls (case-insensitive)
-        File[] reportFiles = directory.listFiles(new FilenameFilter() {
+        File[] reportFiles = stagingDirectory.listFiles(new FilenameFilter() {
             @Override
             public boolean accept(File dir, String name) {
                 String nameLower = name.toLowerCase();
@@ -44,21 +56,28 @@ public class FileRenameService {
         });
 
         if (reportFiles == null || reportFiles.length == 0) {
-            log.info("[FileRename] No Report*.xls files found in directory");
+            log.info("[FileRename] No Report*.xls files found in staging directory");
             return;
         }
+
+        log.info("[FileRename] Found {} Report*.xls file(s) to process", reportFiles.length);
 
         // Track used names to handle duplicates
         Map<String, Integer> nameTracker = new HashMap<>();
         int renamedCount = 0;
+        int movedCount = 0;
         int skippedCount = 0;
 
         for (File file : reportFiles) {
             try {
-                boolean renamed = processAndRenameFile(file, nameTracker);
-                if (renamed) {
+                RenameResult result = processAndRenameFile(file, nameTracker, destinationBasePath, moveEnabled);
+                if (result.renamed) {
                     renamedCount++;
-                } else {
+                }
+                if (result.moved) {
+                    movedCount++;
+                }
+                if (!result.renamed && !result.moved) {
                     skippedCount++;
                 }
             } catch (Exception e) {
@@ -67,54 +86,85 @@ public class FileRenameService {
             }
         }
 
-        log.info("[FileRename] Completed: {} renamed, {} skipped", renamedCount, skippedCount);
+        log.info("[FileRename] Completed: {} renamed, {} moved, {} skipped", renamedCount, movedCount, skippedCount);
     }
 
-    private boolean processAndRenameFile(File file, Map<String, Integer> nameTracker) {
+    /**
+     * Result object for rename/move operations
+     */
+    private static class RenameResult {
+        boolean renamed;
+        boolean moved;
+        String newFileName;
+
+        RenameResult(boolean renamed, boolean moved, String newFileName) {
+            this.renamed = renamed;
+            this.moved = moved;
+            this.newFileName = newFileName;
+        }
+    }
+
+    /**
+     * Processes a single file: reads metadata, renames it, and optionally moves to destination.
+     */
+    private RenameResult processAndRenameFile(File file, Map<String, Integer> nameTracker, 
+                                               String destinationBasePath, boolean moveEnabled) {
         String reportName = null;
         String sessionDateRaw = null;
         String sessionNoRaw = null;
 
+        // Read metadata from the XLS file
         try (FileInputStream fis = new FileInputStream(file);
              Workbook workbook = WorkbookFactory.create(fis)) {
 
             Sheet sheet = workbook.getSheetAt(0);
             if (sheet == null) {
                 log.warn("[FileRename] SKIP (no sheet): {}", file.getName());
-                return false;
+                return new RenameResult(false, false, null);
             }
 
+            // Row 3, Col B (0-indexed: row 2, col 1) = Report Name
             reportName = getCellValueAsString(sheet, 2, 1);
+
+            // Row 9, Col B (0-indexed: row 8, col 1) = Session Date
             sessionDateRaw = getCellValueAsString(sheet, 8, 1);
+
+            // Row 9, Col C (0-indexed: row 8, col 2) = Session Number
             sessionNoRaw = getCellValueAsString(sheet, 8, 2);
+            
+            // Debug: log what we found
+            log.info("[FileRename] File '{}': reportName='{}', sessionDate='{}', sessionNo='{}'", 
+                    file.getName(), reportName, sessionDateRaw, sessionNoRaw);
 
         } catch (IOException e) {
             log.error("[FileRename] ERROR reading file '{}': {}", file.getName(), e.getMessage());
-            return false;
+            return new RenameResult(false, false, null);
         }
 
         // Validate report name
         if (reportName == null || reportName.isBlank()) {
             log.warn("[FileRename] SKIP (no report name): {}", file.getName());
-            return false;
+            return new RenameResult(false, false, null);
         }
 
         // Extract and validate session date
         String sessionDate = extractSessionDate(sessionDateRaw);
         if (sessionDate == null) {
             log.warn("[FileRename] SKIP (missing/invalid session date '{}' ): {}", sessionDateRaw, file.getName());
-            return false;
+            return new RenameResult(false, false, null);
         }
 
         // Extract and validate session number
         String sessionNo = extractSessionNumber(sessionNoRaw);
         if (sessionNo == null) {
             log.warn("[FileRename] SKIP (missing/invalid session number '{}'): {}", sessionNoRaw, file.getName());
-            return false;
+            return new RenameResult(false, false, null);
         }
 
         // Clean report name: replace whitespace with _, strip non-word chars
         String reportNameClean = cleanReportName(reportName);
+
+        // Determine file extension
         String extension = file.getName().toLowerCase().endsWith(".xlsx") ? ".xlsx" : ".xls";
 
         // Build new filename
@@ -131,16 +181,149 @@ public class FileRenameService {
             nameTracker.put(newName, 1);
         }
 
+        boolean renamed = false;
+        boolean moved = false;
+
         // Check if file already has the correct name
-        if (file.getName().equals(newName)) {
+        if (!file.getName().equals(newName)) {
+            // Perform the rename (in place)
+            renamed = renameFile(file, newName);
+            if (renamed) {
+                // Update file reference to the renamed file
+                file = new File(file.getParent(), newName);
+            }
+        } else {
             log.debug("[FileRename] File already correctly named: {}", file.getName());
+        }
+
+        // If move is enabled, move the file to the appropriate destination folder
+        if (moveEnabled && destinationBasePath != null && !destinationBasePath.isBlank()) {
+            log.info("[FileRename] Move enabled - attempting move for: {} to base: {}", file.getName(), destinationBasePath);
+            moved = moveFileToDestination(file, newName, destinationBasePath);
+        } else {
+            log.debug("[FileRename] Move not enabled or no destination path. moveEnabled={}, destinationBasePath={}", 
+                    moveEnabled, destinationBasePath);
+        }
+
+        return new RenameResult(renamed, moved, newName);
+    }
+
+    /**
+     * Determines the destination subfolder based on filename content and moves the file.
+     * 
+     * Rules:
+     * - Contains "FCY" → /FCY/FCY_Thirdparty/
+     * - Contains "Outward" → /OUTWARDS/
+     * - Contains "Inward" → /INWARDS/
+     * 
+     * @param file The file to move (already renamed)
+     * @param fileName The new filename
+     * @param destinationBasePath The base destination path
+     * @return true if move succeeded, false otherwise
+     */
+    private boolean moveFileToDestination(File file, String fileName, String destinationBasePath) {
+        log.info("[FileRename] Attempting to move file: {} to destination base: {}", fileName, destinationBasePath);
+        
+        String subFolder = determineDestinationSubfolder(fileName);
+        
+        if (subFolder == null) {
+            log.warn("[FileRename] MOVE SKIP - No matching rule (FCY/Outward/Inward) found for file: {}", fileName);
             return false;
         }
 
-        // Perform the rename
-        return renameFile(file, newName);
+        log.info("[FileRename] Determined subfolder: {} for file: {}", subFolder, fileName);
+
+        // Normalize the destination base path
+        String normalizedBasePath = destinationBasePath;
+        if (normalizedBasePath.endsWith(File.separator)) {
+            normalizedBasePath = normalizedBasePath.substring(0, normalizedBasePath.length() - 1);
+        }
+        
+        // Check if the destination path already ends with the target subfolder (avoid duplication)
+        // Handle both simple (INWARDS) and nested (FCY/FCY_Thirdparty) subfolders
+        String basePathUpper = normalizedBasePath.toUpperCase();
+        String subFolderUpper = subFolder.toUpperCase();
+        
+        String fullDestinationPath;
+        if (basePathUpper.endsWith(subFolderUpper) || 
+            basePathUpper.endsWith(subFolderUpper.replace(File.separator, "/")) ||
+            basePathUpper.contains(File.separator + subFolderUpper) ||
+            basePathUpper.contains("/" + subFolderUpper)) {
+            // Path already contains the subfolder, don't append again
+            log.info("[FileRename] Destination path '{}' already contains subfolder '{}', not appending", 
+                    destinationBasePath, subFolder);
+            fullDestinationPath = destinationBasePath;
+        } else {
+            // Append subfolder to base path
+            fullDestinationPath = normalizedBasePath + File.separator + subFolder;
+        }
+
+        // Ensure destination directory exists
+        File destDir = new File(fullDestinationPath);
+        if (!destDir.exists()) {
+            boolean created = destDir.mkdirs();
+            if (!created) {
+                log.error("[FileRename] MOVE FAILED - Cannot create destination directory: {}", fullDestinationPath);
+                return false;
+            }
+            log.info("[FileRename] Created destination directory: {}", fullDestinationPath);
+        }
+
+        // Move the file
+        Path sourcePath = file.toPath();
+        Path targetPath = destDir.toPath().resolve(fileName);
+
+        try {
+            Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            log.info("[FileRename] MOVED: {} -> {}", file.getName(), targetPath);
+            return true;
+        } catch (IOException e) {
+            log.error("[FileRename] MOVE FAILED: {} to {} - {}", file.getName(), targetPath, e.getMessage());
+            return false;
+        }
     }
 
+    /**
+     * Determines the destination subfolder based on filename content.
+     * 
+     * Rules (case-insensitive):
+     * - Contains "FCY" → FCY/FCY_Thirdparty
+     * - Contains "Outward" → OUTWARDS
+     * - Contains "Inward" → INWARDS
+     * 
+     * @param fileName The filename to analyze
+     * @return The subfolder path, or null if cannot be determined
+     */
+    private String determineDestinationSubfolder(String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+
+        String fileNameUpper = fileName.toUpperCase();
+
+        // Check for FCY (Foreign Cheques)
+        if (fileNameUpper.contains("FCY")) {
+            return "FCY" + File.separator + "FCY_Thirdparty";
+        }
+
+        // Check for Outward (Local EFTs and Local Cheques - Outward)
+        if (fileNameUpper.contains("OUTWARD")) {
+            return "OUTWARDS";
+        }
+
+        // Check for Inward (Local EFTs and Local Cheques - Inward)
+        if (fileNameUpper.contains("INWARD")) {
+            return "INWARDS";
+        }
+
+        // If none of the rules match, log and return null
+        log.debug("[FileRename] No destination rule matched for filename: {}", fileName);
+        return null;
+    }
+
+    /**
+     * Gets cell value as string, handling different cell types.
+     */
     private String getCellValueAsString(Sheet sheet, int rowIndex, int colIndex) {
         Row row = sheet.getRow(rowIndex);
         if (row == null) {
@@ -158,6 +341,7 @@ public class FileRenameService {
                     return cell.getStringCellValue().trim();
                 case NUMERIC:
                     if (DateUtil.isCellDateFormatted(cell)) {
+                        // Format date as M/d/yyyy to match expected pattern
                         java.util.Date date = cell.getDateCellValue();
                         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("M/d/yyyy");
                         return sdf.format(date);
@@ -191,6 +375,10 @@ public class FileRenameService {
         }
     }
 
+    /**
+     * Extracts session date from raw value and formats as yyyyMMdd.
+     * Expected input format: M/d/yyyy or MM/dd/yyyy
+     */
     private String extractSessionDate(String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
             return null;
@@ -203,7 +391,6 @@ public class FileRenameService {
                 int day = Integer.parseInt(matcher.group(2));
                 int year = Integer.parseInt(matcher.group(3));
 
-                // Format as yyyyMMdd
                 return String.format("%04d%02d%02d", year, month, day);
             } catch (NumberFormatException e) {
                 log.debug("[FileRename] Failed to parse session date: {}", rawValue);
@@ -214,6 +401,9 @@ public class FileRenameService {
         return null;
     }
 
+    /**
+     * Extracts numeric session number from raw value.
+     */
     private String extractSessionNumber(String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
             return null;
@@ -227,26 +417,28 @@ public class FileRenameService {
         return null;
     }
 
+    /**
+     * Cleans report name by replacing whitespace with underscore and removing non-word characters.
+     */
     private String cleanReportName(String reportName) {
         if (reportName == null) {
             return "";
         }
         
-        // Replace whitespace with underscore
         String cleaned = reportName.replaceAll("\\s+", "_");
-        
-        // Remove non-word characters (keep letters, digits, underscore, hyphen)
         cleaned = cleaned.replaceAll("[^\\w_-]", "");
         
         return cleaned;
     }
 
+    /**
+     * Performs the actual file rename using Files.move.
+     */
     private boolean renameFile(File source, String newName) {
         Path sourcePath = source.toPath();
         Path targetPath = sourcePath.resolveSibling(newName);
 
         try {
-            // Try atomic move first
             Files.move(sourcePath, targetPath, StandardCopyOption.ATOMIC_MOVE);
             log.info("[FileRename] RENAMED: {} -> {}", source.getName(), newName);
             return true;

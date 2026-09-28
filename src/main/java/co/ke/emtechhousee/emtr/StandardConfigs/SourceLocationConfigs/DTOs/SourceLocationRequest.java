@@ -96,4 +96,8 @@ public class SourceLocationRequest {
 
     private Boolean renameFilesEnabled;
 
+    private Boolean postRenameMoveEnabled;
+
+    private String stagingPath;
+
 }
