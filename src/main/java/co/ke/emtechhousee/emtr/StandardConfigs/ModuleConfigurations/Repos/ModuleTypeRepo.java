@@ -70,4 +70,6 @@ AND (
             @Param("reconType") ReconType reconType,
             Pageable pageable);
 
+    boolean existsByIdAndCreditAmortizationEnabledTrue(Long id);
+
 }

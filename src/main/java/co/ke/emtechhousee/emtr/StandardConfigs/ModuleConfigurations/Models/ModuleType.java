@@ -94,6 +94,9 @@ public class ModuleType {
     @Column(columnDefinition = "boolean default false")
     private Boolean postVarianceCheck;
 
+    @Column(name = "scan_core_files", columnDefinition = "boolean default false")
+    private Boolean scanCoreFiles = false;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
     @UpdateTimestamp

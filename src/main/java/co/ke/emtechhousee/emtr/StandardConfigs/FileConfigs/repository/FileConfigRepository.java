@@ -101,7 +101,7 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
             Long id
     );
 
-    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(Long glMaintenanceId, SourceType sourceType, Long sessionId, Boolean status);
+    List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderByIdAsc(Long glMaintenanceId, SourceType sourceType, Long sessionId, Boolean status);
 
     List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSessionIsNullAndStatus(Long glMaintenanceId, SourceType sourceType, Boolean status);
     List<FileConfig> findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderBySession_SessionOrderAsc(Long glMaintenanceId, SourceType sourceType, Long sessionId, Boolean status);
@@ -128,6 +128,17 @@ public interface FileConfigRepository extends JpaRepository<FileConfig, Long> {
     );
 
     boolean existsByFileNameAndFileTypeAndSessionIsNull(String fileName, FileType fileType);
+
+
+   @Query("""
+    SELECT fc FROM FileConfig fc
+    JOIN fc.glMaintenance gl
+    WHERE gl.moduleType.id = :moduleTypeId
+      AND gl.moduleType.scanCoreFiles = true
+      AND fc.status = true
+          AND fc.fileType = :fileType
+    """)
+    List<FileConfig> findScanEnabledByModuleType(@Param("moduleTypeId") Long moduleTypeId, @Param("fileType") FileType fileType);
 
 
 }

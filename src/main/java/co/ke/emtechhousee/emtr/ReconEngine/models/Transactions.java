@@ -53,6 +53,7 @@ public class Transactions {
     private String accountNumber;
     @Column(length = 500)
     private String tranId;
+    private String trnRefNo;
     private String branch;
     @Temporal(TemporalType.DATE)
     private Date tranDate;
@@ -77,6 +78,7 @@ public class Transactions {
     private String refCurrency;
     private String accountCurrency;
     private String transactionCurrency;
+    @Column(precision = 15, scale = 6)
     private BigDecimal rate;
     private String channel;
     private String invoiceId;
