@@ -68,16 +68,15 @@ public class SftpService {
     public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
         progressTracker.start(jobId);
         validateSourceType(location);
+        validateSftpConfig(location);
 
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
-        // Resolve effective location (staging_path for CLEARING) BEFORE validating SFTP config
-        SourceLocation effectiveLocation = withEffectiveLocalPath(location, fileConfig);
-        validateSftpConfig(effectiveLocation);
-
         progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
+
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
         try {
@@ -93,6 +92,7 @@ public class SftpService {
             throw new ResourceNotFoundException(reason);
         }
         progressTracker.complete(jobId, "Single-file download complete");
+
         log.info("Single-file download complete for location id={}", location.getId());
     }
 
@@ -120,11 +120,12 @@ public class SftpService {
     @Transactional(readOnly = true)
     public SftpJobSpec buildJobSpec(SourceLocation location, Date date, boolean isCron, String jobId) {
         validateSourceType(location);
+        validateSftpConfig(location);
+
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
-        SourceLocation effectiveLocation = withEffectiveLocalPath(location, fileConfig);
-        validateSftpConfig(effectiveLocation);
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
 
         return SftpJobSpec.builder()
                 .hostname(effectiveLocation.getHostname())
@@ -132,7 +133,7 @@ public class SftpService {
                 .username(effectiveLocation.getUsername())
                 .password(safeDecrypt(effectiveLocation.getPassword()))
                 .remotePathTemplate(effectiveLocation.getRemotePath())
-                .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped if CLEARING
+                .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped when postRenameMoveEnabled
                 .fileDateFormat(fileConfig.getFileDateFormat())
                 .fileConfig(fileConfig)
                 .date(date)
@@ -161,15 +162,15 @@ public class SftpService {
         String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
         
         SourceLocation probeLocation = SourceLocation.builder()
-                .sourceType(SourceType.SFTP)
-                .hostname(spec.getHostname())
-                .port(spec.getPort())
-                .username(spec.getUsername())
-                .password(spec.getPassword())
-                .remotePath(remoteTemplate)
-                .localPath(spec.getLocalPathTemplate())   // already effective
-                .stagingPath(location.getStagingPath())   // keep for reference
-                .build();
+            .sourceType(SourceType.SFTP)
+            .hostname(spec.getHostname())
+            .port(spec.getPort())
+            .username(spec.getUsername())
+            .password(spec.getPassword())
+            .remotePath(remoteTemplate)
+            .localPath(spec.getLocalPathTemplate())   // already effective
+            .stagingPath(location.getStagingPath())   // preserved for reference / cleanup
+            .build();
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
 
@@ -387,43 +388,39 @@ public class SftpService {
         }
     }
 
-    /**
-     * Walks SourceLocation -> FileConfig -> GlMaintenance -> ModuleType -> ReconType
-     * Safe against any lazy/optional link being null.
+   /**
+     * When post_rename_move_enabled is on, the SFTP layer should land files in
+     * staging_path so the downstream rename/move step can pick them up.
      */
-    private boolean isClearingReconType(FileConfig fileConfig) {
-        if (fileConfig == null) return false;
-        GlMaintenance gl = fileConfig.getGlMaintenance();
-        if (gl == null) return false;
-        ModuleType moduleType = gl.getModuleType();
-        if (moduleType == null) return false;
-        return moduleType.getReconType() == ReconType.CLEARING;
+    private boolean shouldUseStagingPath(SourceLocation location) {
+        return Boolean.TRUE.equals(location.getPostRenameMoveEnabled());
     }
 
     /**
-     * Returns the effective local (landing) path for this SourceLocation.
-     * CLEARING modules land files in staging_path; everything else uses local_path.
+     * Effective local (landing) path for this SourceLocation.
+     * - postRenameMoveEnabled = true  → staging_path
+     * - otherwise                     → local_path
      */
-    private String resolveEffectiveLocalPath(SourceLocation location, FileConfig fileConfig) {
-        if (isClearingReconType(fileConfig)) {
+    private String resolveEffectiveLocalPath(SourceLocation location) {
+        if (shouldUseStagingPath(location)) {
             String staging = location.getStagingPath();
             if (staging == null || staging.isBlank()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         MISSING_STAGING_PATH_MSG, "MISSING_STAGING_PATH");
             }
-            log.info("ModuleType reconType=CLEARING — overriding localPath=[{}] with stagingPath=[{}]",
-                    location.getLocalPath(), staging);
+            log.info("postRenameMoveEnabled=true — overriding localPath=[{}] with stagingPath=[{}] for location id={}",
+                    location.getLocalPath(), staging, location.getId());
             return staging;
         }
         return location.getLocalPath();
     }
 
     /**
-     * Returns a shallow copy of the location whose localPath is the effective one.
-     * We copy rather than mutate so we don't dirty a managed entity mid-transaction.
+     * Shallow copy of the location whose localPath is the effective one.
+     * Copy (not mutate) so we don't dirty a managed entity inside @Transactional.
      */
-    private SourceLocation withEffectiveLocalPath(SourceLocation location, FileConfig fileConfig) {
-        String effective = resolveEffectiveLocalPath(location, fileConfig);
+    private SourceLocation withEffectiveLocalPath(SourceLocation location) {
+        String effective = resolveEffectiveLocalPath(location);
         if (Objects.equals(effective, location.getLocalPath())) {
             return location;
         }
