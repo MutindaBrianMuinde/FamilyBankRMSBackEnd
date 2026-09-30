@@ -415,18 +415,29 @@ public class SftpService {
         return location.getLocalPath();
     }
 
-    /**
-     * Shallow copy of the location whose localPath is the effective one.
-     * Copy (not mutate) so we don't dirty a managed entity inside @Transactional.
-     */
+
     private SourceLocation withEffectiveLocalPath(SourceLocation location) {
         String effective = resolveEffectiveLocalPath(location);
         if (Objects.equals(effective, location.getLocalPath())) {
             return location;
         }
-        SourceLocation copy = new SourceLocation();
-        BeanUtils.copyProperties(location, copy);
-        copy.setLocalPath(effective);
-        return copy;
+
+        return SourceLocation.builder()
+                .id(location.getId())
+                .sourceType(location.getSourceType())
+                .localPath(effective)
+                .remotePath(location.getRemotePath())
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(location.getPassword())
+                .stagingPath(location.getStagingPath())
+                .postRenameMoveEnabled(location.getPostRenameMoveEnabled())
+                .renameFilesEnabled(location.getRenameFilesEnabled())
+                .createdBy(location.getCreatedBy())
+                .updatedBy(location.getUpdatedBy())
+                .createdByEmail(location.getCreatedByEmail())
+                .updatedByEmail(location.getUpdatedByEmail())
+                .build();
     }
 }
