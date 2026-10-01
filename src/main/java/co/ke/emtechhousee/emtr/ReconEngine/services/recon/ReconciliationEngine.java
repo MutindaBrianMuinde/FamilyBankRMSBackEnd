@@ -226,8 +226,10 @@ public class ReconciliationEngine {
 
             PendingRecon loaded = new PendingRecon(moduleType, gls, validatedGls, tpis, mrcs, dupConfig, processingDateStr, processingDate, sessionId,
                     session, hasBridgeFile, allCoreRecords, allThirdPartyRecords, bridgedRecords, allGlBalances, executionStartTime);
+            boolean coreMismatch = dateInterceptor.verify(moduleType, allCoreRecords, reconDate);
+            boolean tpMismatch = dateInterceptor.verify(moduleType, allThirdPartyRecords, reconDate);
 
-            if(!proceedOnDateMismatch && dateInterceptor.verify(moduleType, allCoreRecords, reconDate)) {
+            if (!proceedOnDateMismatch && (coreMismatch || tpMismatch)) {
                 paused = true;
                 pendingReconStore.put(moduleTypeId, loaded);
                 reconProgressTracker.awaitingDateDecision(moduleTypeId);
@@ -2371,7 +2373,7 @@ public class ReconciliationEngine {
         ));
 
         EntityResponse<Object> entityResponse = new EntityResponse<>();
-        entityResponse.setMessage("Core transaction dates do not match the recon date. Do you wish to proceed regardless?");
+        entityResponse.setMessage("Some transaction dates do not match the recon date. Do you wish to proceed regardless?");
         entityResponse.setStatusCode(202);
         entityResponse.setReconStatus(false);
         entityResponse.setEntity(details);
