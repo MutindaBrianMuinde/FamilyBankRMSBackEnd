@@ -62,6 +62,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 import java.lang.reflect.Field;
@@ -224,7 +225,13 @@ public class ReconciliationEngine {
             lockRegistry.updateActivity(lockKey);
             reconProgressTracker.update(moduleTypeId, "Preparing records", 45);
 
-            PendingRecon loaded = new PendingRecon(moduleType, gls, validatedGls, tpis, mrcs, dupConfig, processingDateStr, processingDate, sessionId,
+
+            List<String> coreDup = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
+                    ? new ArrayList<>(dupConfig.getSourceColumns()) : List.of();
+            List<String> thirdPartyDup = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
+                    ? new ArrayList<>(dupConfig.getDestinationColumns()) : List.of();
+
+            PendingRecon loaded = new PendingRecon(moduleType, gls, validatedGls, tpis, mrcs, coreDup, thirdPartyDup, processingDateStr, processingDate, sessionId,
                     session, hasBridgeFile, allCoreRecords, allThirdPartyRecords, bridgedRecords, allGlBalances, executionStartTime);
             boolean coreMismatch = dateInterceptor.verify(moduleType, allCoreRecords, reconDate);
             boolean tpMismatch = dateInterceptor.verify(moduleType, allThirdPartyRecords, reconDate);
@@ -271,6 +278,7 @@ public class ReconciliationEngine {
     }
 
 
+    @Transactional
     public ResponseEntity<EntityResponse<?>> resumeReconciliation(Long moduleTypeId, boolean proceed) {
         cancelScheduledAutoCancel(moduleTypeId);
 
@@ -278,6 +286,8 @@ public class ReconciliationEngine {
         if (pending == null) {
             throw new ResourceNotFoundException("No reconciliation is currently awaiting a date-mismatch decision for module: " + moduleTypeId);
         }
+
+        pending = reattach(pending);
 
         if (!proceed) {
             return cancelPending(pending, "Reconciliation cancelled — core transaction dates did not match the recon date.");
@@ -337,6 +347,32 @@ public class ReconciliationEngine {
         return ResponseEntity.ok(body);
     }
 
+    private PendingRecon reattach(PendingRecon p) {
+        ModuleType moduleType = entityManager.merge(p.moduleType());
+        List<GlMaintenance> gls = p.gls().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<GlMaintenance> validatedGls = p.validatedGls().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<TransactionPairIdentifier> tpis = p.tpis().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<MatchingRuleConfig> mrcs = p.mrcs().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        ModuleSession session = p.session() != null ? entityManager.merge(p.session()) : null;
+
+        return new PendingRecon(
+                moduleType, gls, validatedGls, tpis, mrcs,
+                p.coreDup(), p.thirdPartyDup(),
+                p.processingDateStr(), p.processingDate(), p.sessionId(),
+                session, p.hasBridgeFile(),
+                p.allCoreRecords(), p.allThirdPartyRecords(), p.bridgedRecords(),
+                p.allGlBalances(), p.executionStartTime()
+        );
+    }
+
     private EntityResponse<Object> runPhase(PendingRecon pending) {
         ModuleType moduleType = pending.moduleType();
         List<GlMaintenance> gls = pending.gls();
@@ -349,7 +385,6 @@ public class ReconciliationEngine {
         ModuleSession session = pending.session();
         List<TransactionPairIdentifier> tpis = pending.tpis();
         List<MatchingRuleConfig> mrcs = pending.mrcs();
-        DuplicateKeysIdentifier dupConfig = pending.dupConfig();
         Long moduleTypeId = moduleType.getId();
 
         if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
@@ -433,10 +468,8 @@ public class ReconciliationEngine {
         List<Transactions> coreDuplicates;
         List<Transactions> thirdPartyDuplicates;
 
-        List<String> coreColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
-                ? dupConfig.getSourceColumns() : List.of();
-        List<String> tpColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
-                ? dupConfig.getDestinationColumns() : List.of();
+        List<String> coreColumns = pending.coreDup();
+        List<String> tpColumns = pending.thirdPartyDup();
 
         final Function<Transactions, String> coreKeyFn = coreColumns.isEmpty() ? null :
                 txn -> {
