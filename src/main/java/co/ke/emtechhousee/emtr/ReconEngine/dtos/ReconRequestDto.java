@@ -18,4 +18,7 @@ public class ReconRequestDto {
 
     @Builder.Default
     private Boolean proceedOnFileMiss = false;
+
+    @Builder.Default
+    private Boolean proceedOnDateMismatch = false;
 }

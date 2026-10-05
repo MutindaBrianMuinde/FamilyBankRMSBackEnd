@@ -72,7 +72,7 @@ public class ReconEngineController {
             }
 
             if (hasSingleDate) {
-                return rangeHandler.executeDate(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
+                return rangeHandler.executeDate(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()), Boolean.TRUE.equals(reconRequest.getProceedOnDateMismatch()));
             }
             return  rangeHandler.executeRange(reconRequest);
         } catch (FileMissChoiceException fmce) {
@@ -86,6 +86,21 @@ public class ReconEngineController {
                     .reconStatus(false)
                     .build();
 
+            return ResponseEntity.badRequest().body(errorResponse);
+        }
+    }
+
+    @PostMapping("/date-decision")
+    public ResponseEntity<?> submitDateDecision(@RequestBody DateDecisionRequest request) {
+        try {
+            return reconciliationEngine.resumeReconciliation(request.moduleTypeId(), Boolean.TRUE.equals(request.proceed()));
+        } catch (Exception e) {
+            log.error("Error resuming reconciliation after date decision: {}", e.getMessage(), e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .reconStatus(false)
+                    .build();
             return ResponseEntity.badRequest().body(errorResponse);
         }
     }

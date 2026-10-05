@@ -58,6 +58,12 @@ public class ReconProgressTracker {
         store(moduleTypeId, new ReconProgress("Failed", lastPercentage, message, Status.FAILED, Instant.now()));
     }
 
+    public void awaitingDateDecision(Long moduleTypeId) {
+        ReconProgress previous = progressByModuleId.get(moduleTypeId);
+        int percentage = previous != null ? previous.percentage() : 0;
+        store(moduleTypeId, new ReconProgress("Awaiting date decision", percentage, "Core transaction dates do not match the recon date. Awaiting decision to proceed or cancel.", Status.AWAITING_DATE_DECISION, Instant.now()));
+    }
+
     public ReconProgress getProgress(Long moduleTypeId) {
         return progressByModuleId.get(moduleTypeId);
     }
@@ -80,7 +86,7 @@ public class ReconProgressTracker {
 
     private record RangeContext(int index, int total) {}
 
-    public enum Status { RUNNING, COMPLETED, FAILED }
+    public enum Status { RUNNING, COMPLETED, FAILED, AWAITING_DATE_DECISION }
 
     public record ReconProgress(String stage, int percentage, String message, Status status, Instant updatedAt) {}
 }

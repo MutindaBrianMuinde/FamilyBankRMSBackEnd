@@ -37,14 +37,15 @@ public class RangeHandler {
     private final ReconProgressTracker reconProgressTracker;
     private final ReconHelperMethods helperMethods;
 
-    public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss) throws Exception {
-        return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss);
+    public ResponseEntity<?> executeDate(Long moduleTypeId, String reconDate, Long sessionId, boolean proceedOnFileMiss, boolean proceedOnDateMismatch) throws Exception {
+        return reconciliationEngine.executeReconciliation(moduleTypeId, reconDate, sessionId, proceedOnFileMiss, proceedOnDateMismatch);
     }
 
     public ResponseEntity<?> executeRange(ReconRequestDto reconRequest) throws Exception {
         Long moduleTypeId        = reconRequest.getModuleTypeId();
         Long sessionId           = reconRequest.getSessionId();
         boolean proceedOnFileMiss = Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss());
+        boolean proceedOnDateMismatch = Boolean.TRUE.equals(reconRequest.getProceedOnDateMismatch());
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow(() -> new ResourceNotFoundException("Module type not found: " + moduleTypeId));
         if (!moduleType.getReconType().supportsDateRange()) {
             throw new ResourceValidationException("Range reconciliation feature currently only supports " +
@@ -66,12 +67,20 @@ public class RangeHandler {
             ResponseEntity<?> lastResponse = null;
             for (int i = 0; i < dates.size(); i++) {
                 reconProgressTracker.advanceRangeDate(moduleTypeId, i);
+                ResponseEntity<?> response;
                 try {
-                    lastResponse = reconciliationEngine.executeReconciliation(moduleTypeId, dates.get(i), sessionId, proceedOnFileMiss);
-
+                    response = reconciliationEngine.executeReconciliation(moduleTypeId, dates.get(i), sessionId, proceedOnFileMiss, proceedOnDateMismatch);
                 } catch (FileMissChoiceException fmce) {
                     return buildFileMissResponse(fmce);
                 }
+
+                if (response.getStatusCode().value() == 202) {
+                    // Paused for a date-mismatch decision — stop the range here. The frontend
+                    // resolves this single date via /date-decision, then must re-submit the
+                    // range for the remaining dates; range-level resume isn't supported.
+                    return response;
+                }
+                lastResponse = response;
             }
 
             Map<String, Object> summary = new LinkedHashMap<>();
