@@ -110,7 +110,13 @@ public class RangeHandler {
         body.put("status",       "FILE_MISSING_ACTION_REQUIRED");
         body.put("missingCount", fmce.getMissingFiles().size());
         body.put("missingFiles", fmce.getMissingFiles().stream()
-                .map(m -> Map.of("missingFile", m.fileName()))
+                .map(m -> {
+                    Map<String, Object> info = new LinkedHashMap<>();
+                    info.put("missingFile", m.fileName());
+                    info.put("glMaintenanceId", m.glMaintenanceId());
+                    info.put("glName", m.glName());
+                    return info;
+                })
                 .toList());
         body.put("message", fmce.getMessage());
         body.put("actions", Map.of(

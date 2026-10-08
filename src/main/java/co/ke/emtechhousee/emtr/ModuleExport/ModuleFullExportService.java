@@ -76,6 +76,8 @@ public class ModuleFullExportService {
         tables.put("recon_file_config", selectByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
         List<Long> fileConfigIds =  extractIds(tables.get("file_config"));
         tables.put("source_location", selectByForeignKeyIn("source_location", "recon_file_config_id", fileConfigIds));
+        List<Long> sourceLocationIds = extractIds(tables.get("source_location"));
+        tables.put("scheduler_configs", selectByForeignKeyIn("scheduler_configs", "source_location_id", sourceLocationIds));
         tables.put("gfr_products_config", selectByForeignKeyIn("gfr_products_config", "file_config_id", fileConfigIds));
         List<Long> gfrProductConfigIds = extractIds(tables.get("gfr_products_config"));
         tables.put("gfr_recontypes_config", selectByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductConfigIds));
@@ -236,6 +238,7 @@ public class ModuleFullExportService {
                 "file_config",
                 "recon_file_config",
                 "source_location",
+                "scheduler_configs",
                 "gfr_products_config",
                 "gfr_recontypes_config",
                 "gfr_filetypes_config",
@@ -498,6 +501,8 @@ public class ModuleFullExportService {
         List<Long> sourceLocationParentIds = new ArrayList<>(fileConfigIds);
         sourceLocationParentIds.addAll(reconFileConfigIds);
         sourceLocationParentIds = new ArrayList<>(new LinkedHashSet<>(sourceLocationParentIds));
+        List<Map<String, Object>> sourceLocationRows = selectByForeignKeyIn("source_location", "recon_file_config_id", sourceLocationParentIds);
+        List<Long> sourceLocationIds = extractIds(sourceLocationRows);
 
         List<Map<String, Object>> gfrProductsRows = selectByModuleType("gfr_products_config", moduleTypeId);
         List<Long> gfrProductIds = extractIds(gfrProductsRows);
@@ -560,6 +565,7 @@ public class ModuleFullExportService {
         deleted.put("gfr_recontypes_config", deleteByForeignKeyIn("gfr_recontypes_config", "products_config_id", gfrProductIds));
         deleted.put("gfr_products_config", deleteByIdIn("gfr_products_config", gfrProductIds));
 
+        deleted.put("scheduler_configs", deleteByForeignKeyIn("scheduler_configs", "source_location_id", sourceLocationIds));
         deleted.put("source_location", deleteByForeignKeyIn("source_location", "recon_file_config_id", sourceLocationParentIds));
         deleted.put("recon_file_config", deleteByForeignKeyIn("recon_file_config", "gl_maintenance_id", glIds));
         deleted.put("gl_balance", deleteByForeignKeyIn("gl_balance", "gl_maintenance_id", glIds));
@@ -868,6 +874,7 @@ public class ModuleFullExportService {
         remapIfPresent(row, "gl_maintenance_id", idMappings.get("gl_maintenance"));
         remapIfPresent(row, "file_config_id", idMappings.get("file_config"));
         remapIfPresent(row, "recon_file_config_id", idMappings.get("file_config"));
+        remapIfPresent(row, "source_location_id", idMappings.get("source_location"));
         remapIfPresent(row, "matching_config_id", idMappings.get("matching_config"));
         remapIfPresent(row, "matching_rule_config_id", idMappings.get("matching_rule_config"));
         remapIfPresent(row, "duplicate_key_id", idMappings.get("duplicate_keys_identifiers"));

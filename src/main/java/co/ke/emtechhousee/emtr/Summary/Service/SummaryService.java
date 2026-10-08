@@ -1127,19 +1127,15 @@ public class SummaryService {
             );
         }
 
-        Row row = sheet.createRow(rowIdx);
-        row.setHeightInPoints(24);
-        int currentExcelRow = row.getRowNum() + 1;
-
-        createCell(row, 0, resolveWorksheetLabel(item, activeGls, reconDate, sessionId, branchContext), null);
+        boolean calculated = isCalculatedWorksheetKind(item.kind);
+        double[] values = new double[activeGls.size()];
 
         for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
             GlMaintenance gl = activeGls.get(glIndex);
             Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
-            Map<String, OutputCellRef> outputCells = outputCellsByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
             double value;
 
-            if (isCalculatedWorksheetKind(item.kind)) {
+            if (calculated) {
                 value = evaluateWorksheetCalculationValue(item, calculationMap, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections, branchContext);
             } else {
                 Double cachedValue = findOutputValue(computedValues, item.source);
@@ -1155,9 +1151,28 @@ public class SummaryService {
                 registerOutputValue(computedValues, item.outputName, value);
             }
 
+            values[glIndex] = value;
+        }
+
+        // Direct (non-calculated) values that are zero for every GL are omitted entirely — label included — per reporting requirement.
+        if (!calculated && isZeroAcrossAllGls(values)) {
+            return rowIdx;
+        }
+
+        Row row = sheet.createRow(rowIdx);
+        row.setHeightInPoints(24);
+        int currentExcelRow = row.getRowNum() + 1;
+
+        createCell(row, 0, resolveWorksheetLabel(item, activeGls, reconDate, sessionId, branchContext), null);
+
+        for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
+            GlMaintenance gl = activeGls.get(glIndex);
+            Map<String, OutputCellRef> outputCells = outputCellsByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
+            double value = values[glIndex];
+
             int valueColumnIndex = SUMMARY_DATA_START_COLUMN + glIndex;
             Cell cell = row.createCell(valueColumnIndex);
-            if (isCalculatedWorksheetKind(item.kind)) {
+            if (calculated) {
                 String excelFormula = buildWorksheetExcelFormula(item, calculationMap, outputCells);
                 if (excelFormula != null && !excelFormula.isBlank()) {
                     cell.setCellFormula(excelFormula);
@@ -1175,6 +1190,15 @@ public class SummaryService {
         }
 
         return rowIdx + 1;
+    }
+
+    private boolean isZeroAcrossAllGls(double[] values) {
+        for (double value : values) {
+            if (Math.abs(value) > 0.0001) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int renderBranchSeparatorRow(Sheet sheet, int rowIdx, int glCount, SummaryExcelStyles styles) {
@@ -4764,6 +4788,10 @@ public class SummaryService {
             Date reportReconDate,
             boolean applyDefaultRrnSort
     ) {
+        if (txs == null || txs.isEmpty()) {
+            return rowIdx;
+        }
+
         List<StatusDisplayColumn> resolvedColumns = (columns == null || columns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : columns;
         List<Transactions> orderedTransactions = applyDefaultRrnSort ? sortTransactionsByRrn(txs) : txs;
 
