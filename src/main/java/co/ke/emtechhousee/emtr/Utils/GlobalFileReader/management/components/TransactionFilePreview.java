@@ -210,6 +210,8 @@ public class TransactionFilePreview {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
+            prepareRenamedFilesForPreflight(sourceLocation, fileDir, localPath);
+
             List<File> reconFiles;
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
                 case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
@@ -226,6 +228,36 @@ public class TransactionFilePreview {
         }
 
         return missingFiles;
+    }
+
+    /**
+     * Prepare raw report exports before checking for the configured reconciliation filename.
+     * Without this step, preflight reports the renamed file as missing before the normal
+     * processing flow gets an opportunity to rename or move it from staging.
+     */
+    private void prepareRenamedFilesForPreflight(SourceLocation sourceLocation, File fileDir, String localPath) {
+        if (!Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+            return;
+        }
+
+        String stagingPath = sourceLocation.getStagingPath();
+        if (Boolean.TRUE.equals(sourceLocation.getPostRenameMoveEnabled())
+                && stagingPath != null && !stagingPath.isBlank()) {
+            File stagingDir = new File(stagingPath);
+            if (stagingDir.exists() && stagingDir.isDirectory()) {
+                log.info("[FileRename] Preflight rename+move for source location {}, staging: {}, destination: {}",
+                        sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
+                fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
+                return;
+            }
+
+            log.warn("[FileRename] Staging path does not exist or is not a directory during preflight: {}; falling back to in-place rename",
+                    stagingPath);
+        }
+
+        log.info("[FileRename] Preflight in-place rename for source location {}, scanning: {}",
+                sourceLocation.getId(), fileDir.getAbsolutePath());
+        fileRenameService.renameReportFiles(fileDir);
     }
 
 
