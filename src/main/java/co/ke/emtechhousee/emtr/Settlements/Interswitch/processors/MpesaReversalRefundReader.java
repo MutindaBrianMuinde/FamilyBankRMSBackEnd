@@ -25,8 +25,8 @@ public class MpesaReversalRefundReader {
             Pattern.compile("^(\\d{8}\\s*-\\s*.+)$", Pattern.MULTILINE);
 
     /** Row anchor: 12-digit REFNUM at end of line */
-    private static final Pattern REFNUM_PATTERN =
-            Pattern.compile("(\\d{12})\\s*$");
+    private static final Pattern REFNUM_PATTERN = 
+            Pattern.compile("([A-Za-z0-9]{12})\\s*$");
 
     // Month and day are 1–2 digits; AM/PM immediately follows seconds.
     private static final Pattern DATE_TIME_PATTERN =

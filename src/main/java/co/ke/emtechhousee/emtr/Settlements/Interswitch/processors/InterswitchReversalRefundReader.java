@@ -25,8 +25,8 @@ public class InterswitchReversalRefundReader {
 
 
     /** Row anchor: 12-digit REFNUM at end of line */
-    private static final Pattern REFNUM_PATTERN =
-            Pattern.compile("(\\d{12})\\s*$");
+    private static final Pattern REFNUM_PATTERN = 
+        Pattern.compile("([A-Za-z0-9]{12})\\s*$");        
 
     /** PAN: e.g. 445971****1609 */
     private static final Pattern PAN_PATTERN =

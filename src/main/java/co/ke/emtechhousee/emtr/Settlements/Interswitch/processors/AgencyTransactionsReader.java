@@ -25,8 +25,8 @@ public class AgencyTransactionsReader {
 
 
     /** REFNUM: 12-digit number at end of line — the row anchor */
-    private static final Pattern REFNUM_PATTERN =
-            Pattern.compile("(\\d{12})\\s*$");
+    private static final Pattern REFNUM_PATTERN = 
+        Pattern.compile("([A-Za-z0-9]{12})\\s*$");
 
     /** PAN: e.g. 506192****9569 */
     private static final Pattern PAN_PATTERN =
