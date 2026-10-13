@@ -24,6 +24,21 @@ public class FileRenameService {
     private static final Pattern SESSION_DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})/(\\d{4})");
     private static final Pattern SESSION_NUMBER_PATTERN = Pattern.compile("(\\d+)");
 
+    // --- Header scan configuration -------------------------------------------------
+    // The metadata block always sits near the top-left of the sheet. We scan a
+    // bounded window rather than fixed cells so layout shifts (B9/C9 vs B8/C8,
+    // extra/missing header rows) are handled automatically.
+    private static final int MAX_SCAN_ROWS = 25;
+    private static final int MAX_SCAN_COLS = 8;
+
+    // Label keywords are matched case-insensitively against whitespace-normalized
+    // cell text. Add new synonyms here to adapt to future file variants - no other
+    // code change required.
+    private static final String[] REPORT_NAME_LABELS = { "presentment transaction" };
+    private static final String[] SESSION_DATE_LABELS = { "session date" };
+    private static final String[] SESSION_NUMBER_LABELS = { "session no", "session number" };
+
+
     /**
      * Scans the directory for Report*.xls files and renames them based on metadata.
      * Files remain in the same directory after rename.
@@ -123,14 +138,14 @@ public class FileRenameService {
                 return new RenameResult(false, false, null);
             }
 
-            // Row 3, Col B (0-indexed: row 2, col 1) = Report Name
-            reportName = getCellValueAsString(sheet, 2, 1);
-
-            // Row 9, Col B (0-indexed: row 8, col 1) = Session Date
-            sessionDateRaw = getCellValueAsString(sheet, 8, 1);
-
-            // Row 9, Col C (0-indexed: row 8, col 2) = Session Number
-            sessionNoRaw = getCellValueAsString(sheet, 8, 2);
+            // Label-based scan of the header block. Instead of relying on fixed
+            // cell coordinates (which break when third-party files shift rows,
+            // e.g. B9/C9 vs B8/C8), we scan the top rows for cells whose text
+            // contains known labels and pull the value from the same cell.
+            HeaderMetadata meta = scanHeaderMetadata(sheet);
+            reportName = meta.reportName;
+            sessionDateRaw = meta.sessionDateRaw;
+            sessionNoRaw = meta.sessionNoRaw;
             
             // Debug: log what we found
             log.info("[FileRename] File '{}': reportName='{}', sessionDate='{}', sessionNo='{}'", 
@@ -319,6 +334,81 @@ public class FileRenameService {
         // If none of the rules match, log and return null
         log.debug("[FileRename] No destination rule matched for filename: {}", fileName);
         return null;
+    }
+
+    /**
+     * Holds the raw metadata values extracted from the header block.
+     */
+    private static class HeaderMetadata {
+        String reportName;
+        String sessionDateRaw;
+        String sessionNoRaw;
+    }
+
+    /**
+     * Scans the top-left header window row-by-row and extracts report name,
+     * session date and session number by matching label keywords inside each
+     * cell's text (labels and values share the same cell, e.g.
+     * "Session Date:  09/29/2026").
+     *
+     * <p>Efficiency: a single pass over at most {@link #MAX_SCAN_ROWS} x
+     * {@link #MAX_SCAN_COLS} cells, short-circuiting as soon as all three values
+     * are found. This is O(rows x cols) bounded to a tiny constant window, so it
+     * stays fast regardless of total sheet size (data rows below the header are
+     * never visited).
+     *
+     * <p>Adaptability: label synonyms live in the *_LABELS arrays. New file
+     * variants are handled by adding a keyword there, with no logic change.
+     */
+    private HeaderMetadata scanHeaderMetadata(Sheet sheet) {
+        HeaderMetadata meta = new HeaderMetadata();
+
+        int lastRow = Math.min(sheet.getLastRowNum(), MAX_SCAN_ROWS - 1);
+
+        for (int r = 0; r <= lastRow; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) {
+                continue;
+            }
+
+            int lastCol = Math.min(row.getLastCellNum(), MAX_SCAN_COLS);
+            for (int c = 0; c < lastCol; c++) {
+                String cellText = getCellValueAsString(sheet, r, c);
+                if (cellText == null || cellText.isBlank()) {
+                    continue;
+                }
+
+                String normalized = cellText.replaceAll("\\s+", " ").trim().toLowerCase();
+
+                if (meta.reportName == null && containsAny(normalized, REPORT_NAME_LABELS)) {
+                    // Report name is the full cell text (label IS the name here).
+                    meta.reportName = cellText.trim();
+                } else if (meta.sessionDateRaw == null && containsAny(normalized, SESSION_DATE_LABELS)) {
+                    meta.sessionDateRaw = cellText.trim();
+                } else if (meta.sessionNoRaw == null && containsAny(normalized, SESSION_NUMBER_LABELS)) {
+                    meta.sessionNoRaw = cellText.trim();
+                }
+
+                // Short-circuit: stop as soon as everything is found.
+                if (meta.reportName != null && meta.sessionDateRaw != null && meta.sessionNoRaw != null) {
+                    return meta;
+                }
+            }
+        }
+
+        return meta;
+    }
+
+    /**
+     * Returns true if {@code haystack} contains any of the given keywords.
+     */
+    private boolean containsAny(String haystack, String[] keywords) {
+        for (String kw : keywords) {
+            if (haystack.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
