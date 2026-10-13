@@ -34,7 +34,7 @@ public class FileRenameService {
     // Label keywords are matched case-insensitively against whitespace-normalized
     // cell text. Add new synonyms here to adapt to future file variants - no other
     // code change required.
-    private static final String[] REPORT_NAME_LABELS = { "presentment transaction" };
+    private static final String[] REPORT_NAME_LABELS = { "inward", "outward" };
     private static final String[] SESSION_DATE_LABELS = { "session date" };
     private static final String[] SESSION_NUMBER_LABELS = { "session no", "session number" };
 
