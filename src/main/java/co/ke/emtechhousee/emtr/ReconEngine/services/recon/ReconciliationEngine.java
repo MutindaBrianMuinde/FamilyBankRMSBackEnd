@@ -240,7 +240,6 @@ public class ReconciliationEngine {
                 paused = true;
                 pendingReconStore.put(moduleTypeId, loaded);
                 reconProgressTracker.awaitingDateDecision(moduleTypeId);
-                scheduleAutoCancel(moduleTypeId);
                 return ResponseEntity.accepted().body(buildDateMismatchResponse(moduleTypeId).getBody());
             }
 
@@ -263,17 +262,19 @@ public class ReconciliationEngine {
                     "Reconciliation failed for module " + moduleType.getModuleName() + ": " + e.getMessage());
             throw e;
         } finally {
-            if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
-                    && session != null && processingDate != null) {
-                boundaryHandler.pushReconFailed(
-                        moduleType.getId(), session.getId(), processingDateStr,
-                        "Reconciliation failed");
+            if (!paused) {
+                if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
+                        && session != null && processingDate != null) {
+                    boundaryHandler.pushReconFailed(
+                            moduleType.getId(), session.getId(), processingDateStr,
+                            "Reconciliation failed");
+                }
+                Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
+                persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
+                        success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
+                varianceTracking.cleanUp();
+                creditService.cleanUp();
             }
-            Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
-            persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
-                    success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
-            varianceTracking.cleanUp();
-            creditService.cleanUp();
         }
     }
 
@@ -337,6 +338,8 @@ public class ReconciliationEngine {
         reconMgtService.saveReconMgtDetails(pending.moduleType(), pending.validatedGls(), pending.processingDate(),
                 pending.executionStartTime(), Instant.now(), ModuleType.ProcessType.RECONCILIATION,
                 ReconMgtStatus.FAILED, pending.session());
+        varianceTracking.cleanUp();
+        creditService.cleanUp();
 
         EntityResponse<Object> cancelledResponse = new EntityResponse<>();
         cancelledResponse.setMessage(message);

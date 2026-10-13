@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Component
 @Slf4j
@@ -35,25 +34,18 @@ public class DateInterceptor {
         }
 
         LocalDate expected = toLocalDate(reconDate);
-
-        int sampleSize = Math.clamp((int) Math.sqrt(newRecords.size()), 5, 20);
-        var random = ThreadLocalRandom.current();
-        var sampledIndexes = new java.util.HashSet<Integer>();
-
-        while (sampledIndexes.size() < sampleSize) {
-            sampledIndexes.add(random.nextInt(newRecords.size()));
+        if (expected == null) {
+            return false;
         }
 
-        for (Integer index : sampledIndexes) {
-            Transactions transaction = newRecords.get(index);
-            LocalDate actual = toLocalDate(transaction.getTranDate());
+        boolean hasMatchingDate = newRecords.stream()
+                .map(Transactions::getTranDate)
+                .map(this::toLocalDate)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(expected::equals);
 
-            if (actual != null && !actual.equals(expected)) {
-                return true;
-            }
-        }
-
-        return false;
+        // A mismatch requires every new record to lack the requested recon date.
+        return !hasMatchingDate;
     }
 
     private LocalDate toLocalDate(Object value) {
