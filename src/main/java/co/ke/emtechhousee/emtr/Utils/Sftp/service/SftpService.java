@@ -106,7 +106,6 @@ public class SftpService {
         String password;
         String remotePathTemplate;
         String localPathTemplate;
-        String fileDateFormat;
         FileConfig fileConfig;
         Date date;
         String createdBy;
@@ -134,7 +133,6 @@ public class SftpService {
                 .password(safeDecrypt(effectiveLocation.getPassword()))
                 .remotePathTemplate(effectiveLocation.getRemotePath())
                 .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped when postRenameMoveEnabled
-                .fileDateFormat(fileConfig.getFileDateFormat())
                 .fileConfig(fileConfig)
                 .date(date)
                 .createdBy(effectiveLocation.getCreatedBy())
