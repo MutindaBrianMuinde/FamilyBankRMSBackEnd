@@ -73,10 +73,25 @@ public class SftpService {
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
+
+        try {
+            if (isRemotePathDirectory(effectiveLocation, fileConfig, date)) {
+                String dateStr = date == null
+                        ? null
+                        : new SimpleDateFormat("yyyy-MM-dd").format(date);
+                log.info("Remote path is a directory; starting recursive folder download for location id={}",
+                        location.getId());
+                processSftpFolderAsync(location, dateStr, jobId, isCron);
+                return;
+            }
+        } catch (Exception e) {
+            progressTracker.fail(jobId, e.getMessage());
+            throw e;
+        }
+
         progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
-
-        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
         try {
@@ -96,6 +111,24 @@ public class SftpService {
         log.info("Single-file download complete for location id={}", location.getId());
     }
 
+    private boolean isRemotePathDirectory(SourceLocation location, FileConfig fileConfig, Date date)
+            throws Exception {
+        String resolvedRemotePath = normalizePath(
+                pathResolver.resolve(location.getRemotePath(), date, fileConfig));
+
+        SourceLocation probeLocation = SourceLocation.builder()
+                .sourceType(SourceType.SFTP)
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(safeDecrypt(location.getPassword()))
+                .remotePath(resolvedRemotePath)
+                .localPath(location.getLocalPath())
+                .build();
+
+        return handlerFactory.getHandler("SFTP").remotePathExists(probeLocation, resolvedRemotePath);
+    }
+
 
     @lombok.Builder
     @lombok.Value
@@ -106,7 +139,6 @@ public class SftpService {
         String password;
         String remotePathTemplate;
         String localPathTemplate;
-        String fileDateFormat;
         FileConfig fileConfig;
         Date date;
         String createdBy;
@@ -134,7 +166,6 @@ public class SftpService {
                 .password(safeDecrypt(effectiveLocation.getPassword()))
                 .remotePathTemplate(effectiveLocation.getRemotePath())
                 .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped when postRenameMoveEnabled
-                .fileDateFormat(fileConfig.getFileDateFormat())
                 .fileConfig(fileConfig)
                 .date(date)
                 .createdBy(effectiveLocation.getCreatedBy())
