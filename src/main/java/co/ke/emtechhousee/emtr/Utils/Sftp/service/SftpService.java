@@ -63,7 +63,7 @@ public class SftpService {
         processSftpFiles(location, date, false, jobId);
     }
 
-    
+       
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
         progressTracker.start(jobId);
@@ -74,21 +74,6 @@ public class SftpService {
         validateFileConfig(fileConfig);
 
         SourceLocation effectiveLocation = withEffectiveLocalPath(location);
-
-        try {
-            if (isRemotePathDirectory(effectiveLocation, fileConfig, date)) {
-                String dateStr = date == null
-                        ? null
-                        : new SimpleDateFormat("yyyy-MM-dd").format(date);
-                log.info("Remote path is a directory; starting recursive folder download for location id={}",
-                        location.getId());
-                processSftpFolderAsync(location, dateStr, jobId, isCron);
-                return;
-            }
-        } catch (Exception e) {
-            progressTracker.fail(jobId, e.getMessage());
-            throw e;
-        }
 
         progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
