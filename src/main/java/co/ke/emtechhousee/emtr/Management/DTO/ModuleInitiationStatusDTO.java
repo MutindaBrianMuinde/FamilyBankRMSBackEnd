@@ -20,4 +20,12 @@ public class ModuleInitiationStatusDTO {
     // initiated=true: whoever completed the run on reconDate. initiated=false: whoever holds
     // INITIALIZE_RECONCILIATION for this module and could start it.
     private List<AssigneeDTO> assignedTo;
+    // Most recent COMPLETED run on or before reconDate — null if the module has never been run.
+    private String lastInitiatedDate;
+    // Days between lastInitiatedDate and reconDate — null when lastInitiatedDate is null.
+    private Long daysSinceLastInitiated;
+    // Retry count of the latest attempt (any status) on or before reconDate — null if never attempted.
+    private Long retryCount;
+    // Populated only when the latest attempt's status is FAILED; null otherwise.
+    private String failureReason;
 }

@@ -32,8 +32,8 @@ public class MpesaTransactionsReader {
     private static final Pattern AMOUNT_PATTERN =
             Pattern.compile("([\\d,]+)(?=\\s+\\d{6,})");
 
-    private static final Pattern REFNUM_PATTERN =
-            Pattern.compile("(\\d{12})");
+    private static final Pattern REFNUM_PATTERN = 
+        Pattern.compile("([A-Za-z0-9]{12})\\s*$");        
 
     /** Matches Mpesa masked card token e.g. "UCO4XAKYSN|****4716" */
     private static final Pattern MPESA_CARD_TOKEN_PATTERN =

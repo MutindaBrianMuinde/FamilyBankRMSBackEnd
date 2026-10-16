@@ -216,7 +216,12 @@ public class DynamicExportSchedulerService {
     }
 
     private boolean isFolderDownload(SourceLocation sourceLocation) {
-        if (sourceLocation == null || sourceLocation.getRemotePath() == null) return false;
+        if (sourceLocation == null) return false;
+        if (sourceLocation.getTargetType() == SourceLocation.TargetType.FOLDER) return true;
+
+        // Preserve the existing convention for older configs that inferred folder
+        // downloads from a remote path ending in a placeholder token.
+        if (sourceLocation.getRemotePath() == null) return false;
         String path = sourceLocation.getRemotePath().trim();
         while (path.endsWith("/") || path.endsWith("\\")) {
             path = path.substring(0, path.length() - 1);

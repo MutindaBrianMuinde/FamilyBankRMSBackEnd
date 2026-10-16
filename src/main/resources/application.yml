@@ -60,7 +60,6 @@ spring:
     username: recon_user
     password: admin
 
-
     driverClassName: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20

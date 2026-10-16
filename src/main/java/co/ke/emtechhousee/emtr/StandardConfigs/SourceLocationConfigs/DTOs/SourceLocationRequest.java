@@ -94,4 +94,10 @@ public class SourceLocationRequest {
 
     private Integer dateOffsetDays;
 
+    private Boolean renameFilesEnabled;
+
+    private Boolean postRenameMoveEnabled;
+
+    private String stagingPath;
+
 }

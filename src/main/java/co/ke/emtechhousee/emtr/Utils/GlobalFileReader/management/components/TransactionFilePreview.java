@@ -20,6 +20,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatE
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileRenameService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final FileRenameService fileRenameService;
     /**
      * Process reconciliation file and extract transactions.
      * This method loads configurations from the database and processes files.
@@ -93,6 +95,36 @@ public class TransactionFilePreview {
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
+            }
+
+            // Rename files if enabled on source location (before listing)
+            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+                Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
+                String stagingPath = sourceLocation.getStagingPath();
+                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
+                        sourceLocation.getId(),
+                        sourceLocation.getRenameFilesEnabled(), 
+                        moveEnabled,
+                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
+                        stagingPath,
+                        sourceLocation.getLocalPath());
+                
+                if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
+                    // Use staging path for rename+move workflow
+                    File stagingDir = new File(sourceLocation.getStagingPath());
+                    if (stagingDir.exists() && stagingDir.isDirectory()) {
+                        log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
+                                sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
+                        fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
+                    } else {
+                        log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
+                        fileRenameService.renameReportFiles(fileDir);
+                    }
+                } else {
+                    // In-place rename only
+                    log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+                    fileRenameService.renameReportFiles(fileDir);
+                }
             }
 
             List<File> reconFiles;
@@ -178,6 +210,8 @@ public class TransactionFilePreview {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
+            prepareRenamedFilesForPreflight(sourceLocation, fileDir, localPath);
+
             List<File> reconFiles;
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
                 case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
@@ -194,6 +228,36 @@ public class TransactionFilePreview {
         }
 
         return missingFiles;
+    }
+
+    /**
+     * Prepare raw report exports before checking for the configured reconciliation filename.
+     * Without this step, preflight reports the renamed file as missing before the normal
+     * processing flow gets an opportunity to rename or move it from staging.
+     */
+    private void prepareRenamedFilesForPreflight(SourceLocation sourceLocation, File fileDir, String localPath) {
+        if (!Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+            return;
+        }
+
+        String stagingPath = sourceLocation.getStagingPath();
+        if (Boolean.TRUE.equals(sourceLocation.getPostRenameMoveEnabled())
+                && stagingPath != null && !stagingPath.isBlank()) {
+            File stagingDir = new File(stagingPath);
+            if (stagingDir.exists() && stagingDir.isDirectory()) {
+                log.info("[FileRename] Preflight rename+move for source location {}, staging: {}, destination: {}",
+                        sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
+                fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
+                return;
+            }
+
+            log.warn("[FileRename] Staging path does not exist or is not a directory during preflight: {}; falling back to in-place rename",
+                    stagingPath);
+        }
+
+        log.info("[FileRename] Preflight in-place rename for source location {}, scanning: {}",
+                sourceLocation.getId(), fileDir.getAbsolutePath());
+        fileRenameService.renameReportFiles(fileDir);
     }
 
 
@@ -250,6 +314,36 @@ public class TransactionFilePreview {
             File fileDir = new File(localPath);
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
+            }
+
+            // Rename files if enabled on source location (before listing)
+            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+                Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
+                String stagingPath = sourceLocation.getStagingPath();
+                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
+                        sourceLocation.getId(),
+                        sourceLocation.getRenameFilesEnabled(), 
+                        moveEnabled,
+                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
+                        stagingPath,
+                        sourceLocation.getLocalPath());
+                
+                if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
+                    // Use staging path for rename+move workflow
+                    File stagingDir = new File(sourceLocation.getStagingPath());
+                    if (stagingDir.exists() && stagingDir.isDirectory()) {
+                        log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
+                                sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
+                        fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
+                    } else {
+                        log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
+                        fileRenameService.renameReportFiles(fileDir);
+                    }
+                } else {
+                    // In-place rename only
+                    log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+                    fileRenameService.renameReportFiles(fileDir);
+                }
             }
 
             log.info("Processing recon files in local path: {}", localPath);
@@ -407,6 +501,37 @@ public class TransactionFilePreview {
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
+
+        // Rename files if enabled on source location (before listing)
+        if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+            Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
+            String stagingPath = sourceLocation.getStagingPath();
+            log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
+                    sourceLocation.getId(),
+                    sourceLocation.getRenameFilesEnabled(), 
+                    moveEnabled,
+                    moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
+                    stagingPath,
+                    sourceLocation.getLocalPath());
+            
+            if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
+                // Use staging path for rename+move workflow
+                File stagingDir = new File(sourceLocation.getStagingPath());
+                if (stagingDir.exists() && stagingDir.isDirectory()) {
+                    log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
+                            sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
+                    fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
+                } else {
+                    log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
+                    fileRenameService.renameReportFiles(fileDir);
+                }
+            } else {
+                // In-place rename only
+                log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
+                fileRenameService.renameReportFiles(fileDir);
+            }
+        }
+
         log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
         List<File> reconFiles;

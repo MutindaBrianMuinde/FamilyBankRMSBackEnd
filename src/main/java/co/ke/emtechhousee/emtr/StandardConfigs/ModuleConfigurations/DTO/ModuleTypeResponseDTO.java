@@ -23,6 +23,7 @@ public class ModuleTypeResponseDTO {
     private Boolean varianceCheck;
     private Boolean autoBalanceMatching;
     private Boolean autoCleanDuplicates;
+    private Boolean scanCoreFiles;
     private Boolean hasSourceBalance;
     private Boolean hasDestBalance;
     private Boolean hasBridgeFile;

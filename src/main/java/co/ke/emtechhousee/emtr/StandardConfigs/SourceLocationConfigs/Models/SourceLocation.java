@@ -185,6 +185,17 @@ public class SourceLocation {
     @Column(name = "date_offset_days")
     private Integer dateOffsetDays = 0;
 
+    @Builder.Default
+    @Column(name = "rename_files_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean renameFilesEnabled = false;
+
+    @Builder.Default
+    @Column(name = "post_rename_move_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean postRenameMoveEnabled = false;
+
+    @Column(name = "staging_path", columnDefinition = "TEXT")
+    private String stagingPath;
+
     public enum TargetType {
         FILE,  
         FOLDER

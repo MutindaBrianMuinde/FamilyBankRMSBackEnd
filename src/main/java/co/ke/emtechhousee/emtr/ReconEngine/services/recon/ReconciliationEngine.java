@@ -4,9 +4,12 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.services.BalanceMatcher;
+import co.ke.emtechhousee.emtr.ReconEngine.dtos.PendingRecon;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.TransactionPreferenceRequestDTO;
 import co.ke.emtechhousee.emtr.ReconEngine.dtos.UnmatchedTotals;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.DateInterceptor;
+import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.PendingReconStore;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconHelperMethods;
 import co.ke.emtechhousee.emtr.ReconEngine.helperClasses.ReconSuccess;
 import co.ke.emtechhousee.emtr.ReconEngine.models.TransactionPreference;
@@ -49,6 +52,7 @@ import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.exceptions.custom.InvalidConfigException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +62,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 import java.lang.reflect.Field;
@@ -65,7 +70,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -103,9 +108,14 @@ public class ReconciliationEngine {
     private EntityManager entityManager;
     private final CreditService creditService;
     private final Grams grams = new Grams(this::getFieldValue, this::getStringForTPI, this::safeLower, this::ngrams3, this::containsLogic);
-    private final FileScanPreprocessor fileScanPreprocessor; 
+    private final FileScanPreprocessor fileScanPreprocessor;
+    private final DateInterceptor dateInterceptor;
+    private final PendingReconStore pendingReconStore;
+    private static final long TIMEOUT = 30;
+    private final ScheduledExecutorService dateDecisionScheduler = Executors.newSingleThreadScheduledExecutor();
+    private final Map<Long, ScheduledFuture<?>> pendingAutoCancels = new ConcurrentHashMap<>();
 
-    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss) throws Exception {
+    public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss, boolean proceedOnDateMismatch) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
         var pendingrollback=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.PENDING);
@@ -130,6 +140,7 @@ public class ReconciliationEngine {
         List<GlMaintenance> validatedGls = new ArrayList<>();
         Date processingDate = null;
         boolean success = false;
+        boolean paused = false;
         List<Transactions> allCoreRecords = new ArrayList<>();
         List<Transactions> allThirdPartyRecords = new ArrayList<>();
 
@@ -214,318 +225,30 @@ public class ReconciliationEngine {
             lockRegistry.updateActivity(lockKey);
             reconProgressTracker.update(moduleTypeId, "Preparing records", 45);
 
-            if ((Objects.equals(moduleType.getReconType(), ReconType.PESALINK)) && session != null) {
-                if (!allThirdPartyRecords.isEmpty()) {
-                    allThirdPartyRecords.clear();
-                }
 
-                log.info("PESALINK: Core records count (Outstanding + New Sliced): {}", allCoreRecords.size());
+            List<String> coreDup = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
+                    ? new ArrayList<>(dupConfig.getSourceColumns()) : List.of();
+            List<String> thirdPartyDup = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
+                    ? new ArrayList<>(dupConfig.getDestinationColumns()) : List.of();
+
+            PendingRecon loaded = new PendingRecon(moduleType, gls, validatedGls, tpis, mrcs, coreDup, thirdPartyDup, processingDateStr, processingDate, sessionId,
+                    session, hasBridgeFile, allCoreRecords, allThirdPartyRecords, bridgedRecords, allGlBalances, executionStartTime);
+            boolean coreMismatch = dateInterceptor.verify(moduleType, allCoreRecords, reconDate);
+            boolean tpMismatch = dateInterceptor.verify(moduleType, allThirdPartyRecords, reconDate);
+
+            if (!proceedOnDateMismatch && (coreMismatch || tpMismatch)) {
+                paused = true;
+                pendingReconStore.put(moduleTypeId, loaded);
+                reconProgressTracker.awaitingDateDecision(moduleTypeId);
+                return ResponseEntity.accepted().body(buildDateMismatchResponse(moduleTypeId).getBody());
             }
 
-            allCoreRecords.forEach(this::normalizeAmount);
-            allThirdPartyRecords.forEach(this::normalizeAmount);
-
-            allCoreRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
-            allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
-            reconProgressTracker.update(moduleTypeId, "Normalizing records", 48);
-
-            if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
-                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
-                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
-                        "No data found for Reconciliation — recorded as a 0-record completed run for module: " + moduleType.getModuleName());
-
-                String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
-                String zeroRecordsMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel + " (0 records found)";
-
-                EntityResponse<Object> zeroRecordsResponse = EntityResponse.builder()
-                        .message(zeroRecordsMessage)
-                        .statusCode(200)
-                        .reconStatus(true)
-                        .build();
-                success = true;
-                reconProgressTracker.complete(moduleTypeId, zeroRecordsMessage);
-                return ResponseEntity.ok(zeroRecordsResponse);
-            }
-            List<Transactions> chargesCore = new ArrayList<>();
-            List<Transactions> chargesThirdParty = new ArrayList<>();
-
-            allCoreRecords = allCoreRecords.stream()
-                    .filter(txn -> {
-                        boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
-
-                        if (excludeFromRecon) chargesCore.add(txn);
-                        return !excludeFromRecon;
-                    })
-                    .collect(Collectors.toList());
-
-            allThirdPartyRecords = allThirdPartyRecords.stream()
-                    .filter(txn -> {
-                      boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
-
-                        if (excludeFromRecon) chargesThirdParty.add(txn);
-                        return !excludeFromRecon;
-
-                    })
-                    .collect(Collectors.toList());
-
-            boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
-            if (isControlledGl && Boolean.TRUE.equals(moduleType.getAutoBalanceMatching())) {
-                throw new InvalidConfigException("For Auto balance matching, system requires thirdparty data.");
-            }
-            boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
-
-            if (isControlledGl) {
-                List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
-                allRecords.addAll(allCoreRecords);
-                allRecords.addAll(allThirdPartyRecords);
-
-                allCoreRecords = allRecords.stream()
-                        .filter(txn -> CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()))
-                        .collect(Collectors.toList());
-
-                allThirdPartyRecords = allRecords.stream()
-                        .filter(txn -> CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType()))
-                        .collect(Collectors.toList());
-
-                log.info("Controlled GL mode enabled: Credits={}, Debits={}", allCoreRecords.size(), allThirdPartyRecords.size());
-            }
-            reconProgressTracker.update(moduleTypeId, "Filtering charge transactions", 51);
-
-            log.info(".........................................................................");
-
-            int coreSize = allCoreRecords.size();
-            int tpSize = allThirdPartyRecords.size();
-            String createdBy = subsidiaryConfigImpl.getFullNameOrEmail();
-            Map<String, Transactions> uniqueCore = new ConcurrentHashMap<>((int) (coreSize * 0.75f + 1));
-            Map<String, Transactions> uniqueThirdParty = new ConcurrentHashMap<>((int) (tpSize * 0.75f + 1));
-            List<Transactions> coreDuplicates;
-            List<Transactions> thirdPartyDuplicates;
-
-            List<String> coreColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
-                    ? dupConfig.getSourceColumns() : List.of();
-            List<String> tpColumns = (dupConfig != null && Boolean.TRUE.equals(dupConfig.getStatus()))
-                    ? dupConfig.getDestinationColumns() : List.of();
-
-            final Function<Transactions, String> coreKeyFn = coreColumns.isEmpty() ? null :
-                    txn -> {
-                        var sb = new StringBuilder(96);
-                        boolean first = true;
-                        boolean atLeastOneNonNull = false;
-                        for (String col : coreColumns) {
-                            Object val = getFieldValue(txn, col);
-                            if (val != null && !val.toString().trim().isEmpty()) {
-                                atLeastOneNonNull = true;
-                            }
-                            String s = (val == null) ? "" : val.toString().trim().toUpperCase();
-                            if (!first) sb.append('\u001E');
-                            sb.append(s);
-                            first = false;
-                        }
-                        if (!atLeastOneNonNull) {
-                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
-                        }
-                        return sb.isEmpty() ? null : sb.toString();
-                    };
-
-            final Function<Transactions, String> tpKeyFn = tpColumns.isEmpty() ? null :
-                    txn -> {
-                        var sb = new StringBuilder(96);
-                        boolean first = true;
-                        boolean atLeastOneNonNull = false;
-                        for (String col : tpColumns) {
-                            Object val = getFieldValue(txn, col);
-                            if (val != null && !val.toString().trim().isEmpty()) {
-                                atLeastOneNonNull = true;
-                            }
-                            String s = (val == null) ? "" : val.toString().trim().toUpperCase();
-                            if (!first) sb.append('\u001E');
-                            sb.append(s);
-                            first = false;
-                        }
-                        if (!atLeastOneNonNull) {
-                            log.error("Transaction with all null/empty key columns detected. " +
-                                      "Columns configured: {} | " +
-                                      "RRN={} | TranId={} | Branch={} | TranAmount={} | ccy={} | " +
-                                      "TranDate={} | TranType={} | RefNum={} | " +
-                                      "GlAccount={} | StatementAccount={} | Source={}",
-                                    tpColumns,
-                                    txn.getRrn(),
-                                    txn.getTranId(),
-                                    txn.getBranch(),
-                                    txn.getTranAmount(),
-                                    txn.getTransactionCurrency(),
-                                    txn.getTranDate(),
-                                    txn.getTranType(),
-                                    txn.getRefNum(),
-                                    txn.getGlAccount(),
-                                    txn.getStatementAccount(),
-                                    txn.getSource());
-                            throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
-                        }
-                        return sb.isEmpty() ? null : sb.toString();
-                    };
-
-            Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
-            if (coreKeyFn != null) {
-                Date finalProcessingDate1 = processingDate;
-                coreGroups = allCoreRecords.parallelStream()
-                        .peek(txn -> {
-                            if (txn.getStatus() == null) {
-                                txn.setStatus(CONSTANTS.PENDING);
-                            }
-                            if (!isControlledGl) {
-                                txn.setSource(SourceType.SOURCE);
-                            }
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate1);
-                            }
-                            txn.setLastCheckedDate(finalProcessingDate1);
-                            if (sessionId != null) {
-                                txn.setLastCheckedSessionId(sessionId);
-                            }
-                            txn.setCreatedBy(createdBy);
-                        })
-                        .filter(txn -> {
-                            String key = coreKeyFn.apply(txn);
-                            return key != null;
-                        })
-                        .collect(Collectors.groupingByConcurrent(
-                                coreKeyFn,
-                                ConcurrentHashMap::new,
-                                Collectors.toList()
-                        ));
-            }
-
-            if (autoCleanDuplicates) {
-                coreDuplicates = new ArrayList<>();
-                coreGroups.values().parallelStream()
-                        .forEach(group -> {
-                            Transactions t = group.getFirst();
-                            assert coreKeyFn != null;
-                            String dupKey = coreKeyFn.apply(t);
-                            if (dupKey != null) {
-                                uniqueCore.put(dupKey, t);
-                            }
-                        });
-            } else {
-                coreDuplicates = coreGroups.values().parallelStream()
-                        .filter(group -> group.size() > 1)
-                        .flatMap(List::stream)
-                        .collect(Collectors.toList());
-
-                coreGroups.values().parallelStream()
-                        .filter(group -> group.size() == 1)
-                        .forEach(group -> {
-                            Transactions t = group.getFirst();
-                            assert coreKeyFn != null;
-                            String dupKey = coreKeyFn.apply(t);
-                            if (dupKey != null) {
-                                uniqueCore.put(dupKey, t);
-                            }
-                        });
-            }
-            reconProgressTracker.update(moduleTypeId, "Deduplicating core records", 55);
-
-            Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
-            if (tpKeyFn != null) {
-                Date finalProcessingDate = processingDate;
-                tpGroups = allThirdPartyRecords.parallelStream()
-                        .peek(txn -> {
-                            if (txn.getStatus() == null) {
-                                txn.setStatus(CONSTANTS.PENDING);
-                            }
-                            if (!isControlledGl) {
-                                txn.setSource(SourceType.DESTINATION);
-                            }
-                            if (txn.getReconDate() == null) {
-                                txn.setReconDate(finalProcessingDate);
-                            }
-                            txn.setLastCheckedDate(finalProcessingDate);
-                            if (sessionId != null) {
-                                txn.setLastCheckedSessionId(sessionId);
-                            }
-                            txn.setCreatedBy(createdBy);
-                        })
-                        .filter(txn -> {
-                            String key = tpKeyFn.apply(txn);
-                            return key != null;
-                        })
-                        .collect(Collectors.groupingByConcurrent(
-                                tpKeyFn,
-                                ConcurrentHashMap::new,
-                                Collectors.toList()
-                        ));
-            }
-
-            if (autoCleanDuplicates) {
-                thirdPartyDuplicates = new ArrayList<>();
-                tpGroups.values().parallelStream()
-                        .forEach(group -> {
-                            Transactions t = group.getFirst();
-                            assert tpKeyFn != null;
-                            String dupKey = tpKeyFn.apply(t);
-                            if (dupKey != null) {
-                                uniqueThirdParty.put(dupKey, t);
-                            }
-                        });
-            } else {
-                thirdPartyDuplicates = tpGroups.values().parallelStream()
-                        .filter(group -> group.size() > 1)
-                        .flatMap(List::stream)
-                        .collect(Collectors.toList());
-
-                tpGroups.values().parallelStream()
-                        .filter(group -> group.size() == 1)
-                        .forEach(group -> {
-                            Transactions t = group.getFirst();
-                            assert tpKeyFn != null;
-                            String dupKey = tpKeyFn.apply(t);
-                            if (dupKey != null) {
-                                uniqueThirdParty.put(dupKey, t);
-                            }
-                        });
-            }
-            reconProgressTracker.update(moduleTypeId, "Deduplicating third-party records", 59);
-
-            log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
-            log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
-            log.info("Duplicates - Core: {}, ThirdParty: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
-
-            if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
-                audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
-                        Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
-                        "No valid records found for Reconciliation after duplicate separation");
-                throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
-            }
-                reconProgressTracker.update(moduleTypeId, "Matching and classifying transactions", 60);
-                reconcile(moduleType, gls, uniqueCore, uniqueThirdParty, coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate, coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session, allGlBalances);
-                reconProgressTracker.update(moduleTypeId, "Finalizing", 90);
-
-            String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
-            String successMessage = "Reconciliation completed successfully for date: " + reconDate + sessionLabel;
-
-            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
-                    Map.of(
-                            "module", moduleType.getModuleName(),
-                            "date", processingDateStr,
-                            "coreRecords", coreSize,
-                            "thirdPartyRecords", tpSize,
-                            "uniqueCore", uniqueCore.size(),
-                            "uniqueThirdParty", uniqueThirdParty.size(),
-                            "coreDuplicates", coreDuplicates.size(),
-                            "thirdPartyDuplicates", thirdPartyDuplicates.size(),
-                            "durationMs", Instant.now().toEpochMilli() - executionStartTime.toEpochMilli()
-                    ),
-                    "Reconciliation completed successfully for module: " + moduleType.getModuleName());
-
-            EntityResponse<Object> successResponse = EntityResponse.builder()
-                    .message(successMessage)
-                    .statusCode(200)
-                    .reconStatus(true)
-                    .build();
+            EntityResponse<Object> response = runPhase(loaded);
             success = true;
-            reconProgressTracker.complete(moduleTypeId, successMessage);
-            return ResponseEntity.ok(successResponse);
+            reconProgressTracker.complete(moduleTypeId, response.getMessage());
+
+            EntityResponse<?> body = response;
+            return ResponseEntity.ok(body);
 
         } catch (Exception e) {
             log.error("Reconciliation failed for module={}, date={}", moduleTypeId, processingDateStr, e);
@@ -539,18 +262,398 @@ public class ReconciliationEngine {
                     "Reconciliation failed for module " + moduleType.getModuleName() + ": " + e.getMessage());
             throw e;
         } finally {
-            if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
-                    && session != null && processingDate != null) {
-                boundaryHandler.pushReconFailed(
-                        moduleType.getId(), session.getId(), processingDateStr,
-                        "Reconciliation failed");
+            if (!paused) {
+                if (!success && Objects.equals(moduleType.getReconType(), ReconType.PESALINK)
+                        && session != null && processingDate != null) {
+                    boundaryHandler.pushReconFailed(
+                            moduleType.getId(), session.getId(), processingDateStr,
+                            "Reconciliation failed");
+                }
+                Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
+                persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
+                        success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
+                varianceTracking.cleanUp();
+                creditService.cleanUp();
             }
-            Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts = computeGlStatusCounts(allCoreRecords, allThirdPartyRecords);
-            persistFinalReconMgtStatus(moduleType, validatedGls, reconDate, executionStartTime,
-                    success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED, session, glStatusCounts);
+        }
+    }
+
+
+    @Transactional
+    public ResponseEntity<EntityResponse<?>> resumeReconciliation(Long moduleTypeId, boolean proceed) {
+        cancelScheduledAutoCancel(moduleTypeId);
+
+        PendingRecon pending = pendingReconStore.take(moduleTypeId);
+        if (pending == null) {
+            throw new ResourceNotFoundException("No reconciliation is currently awaiting a date-mismatch decision for module: " + moduleTypeId);
+        }
+
+        pending = reattach(pending);
+
+        if (!proceed) {
+            return cancelPending(pending, "Reconciliation cancelled — core transaction dates did not match the recon date.");
+        }
+
+        long lockKey = ReconHelperMethods.buildLockKey(moduleTypeId);
+        boolean success = false;
+
+        try (var ignored = lockRegistry.acquire(lockKey)) {
+            reconProgressTracker.update(moduleTypeId, "Resuming reconciliation after date confirmation", 48);
+
+            EntityResponse<Object> successResponse = runPhase(pending);
+            success = true;
+            reconProgressTracker.complete(moduleTypeId, successResponse.getMessage());
+
+            EntityResponse<?> body = successResponse;
+            return ResponseEntity.ok(body);
+
+        } catch (Exception e) {
+            log.error("Reconciliation failed after resuming from date-mismatch decision for module={}, date={}",
+                    moduleTypeId, pending.processingDateStr(), e);
+            reconProgressTracker.fail(moduleTypeId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.FAILED,
+                    Map.of(
+                            "module", pending.moduleType().getModuleName(),
+                            "date", pending.processingDateStr(),
+                            "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
+                    ),
+                    "Reconciliation failed for module " + pending.moduleType().getModuleName() + ": " + e.getMessage());
+            throw new RuntimeException(e);
+        } finally {
+            if (!success && Objects.equals(pending.moduleType().getReconType(), ReconType.PESALINK) && pending.session() != null) {
+                boundaryHandler.pushReconFailed(pending.moduleType().getId(), pending.session().getId(), pending.processingDateStr(), "Reconciliation failed");
+            }
+            Map<Long, Map<String, ReconMgtService.StatusAggregate>> glStatusCounts =
+                    computeGlStatusCounts(pending.allCoreRecords(), pending.allThirdPartyRecords());
+            persistFinalReconMgtStatus(pending.moduleType(), pending.validatedGls(), pending.processingDate(),
+                    pending.executionStartTime(), success ? ReconMgtStatus.COMPLETED : ReconMgtStatus.FAILED,
+                    pending.session(), glStatusCounts);
             varianceTracking.cleanUp();
             creditService.cleanUp();
         }
+    }
+
+    private ResponseEntity<EntityResponse<?>> cancelPending(PendingRecon pending, String message) {
+        reconProgressTracker.fail(pending.moduleType().getId(), message);
+        reconMgtService.saveReconMgtDetails(pending.moduleType(), pending.validatedGls(), pending.processingDate(),
+                pending.executionStartTime(), Instant.now(), ModuleType.ProcessType.RECONCILIATION,
+                ReconMgtStatus.FAILED, pending.session());
+        varianceTracking.cleanUp();
+        creditService.cleanUp();
+
+        EntityResponse<Object> cancelledResponse = new EntityResponse<>();
+        cancelledResponse.setMessage(message);
+        cancelledResponse.setStatusCode(200);
+        cancelledResponse.setReconStatus(false);
+
+        EntityResponse<?> body = cancelledResponse;
+        return ResponseEntity.ok(body);
+    }
+
+    private PendingRecon reattach(PendingRecon p) {
+        ModuleType moduleType = entityManager.merge(p.moduleType());
+        List<GlMaintenance> gls = p.gls().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<GlMaintenance> validatedGls = p.validatedGls().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<TransactionPairIdentifier> tpis = p.tpis().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        List<MatchingRuleConfig> mrcs = p.mrcs().stream()
+                .map(entityManager::merge)
+                .collect(Collectors.toList());
+        ModuleSession session = p.session() != null ? entityManager.merge(p.session()) : null;
+
+        return new PendingRecon(
+                moduleType, gls, validatedGls, tpis, mrcs,
+                p.coreDup(), p.thirdPartyDup(),
+                p.processingDateStr(), p.processingDate(), p.sessionId(),
+                session, p.hasBridgeFile(),
+                p.allCoreRecords(), p.allThirdPartyRecords(), p.bridgedRecords(),
+                p.allGlBalances(), p.executionStartTime()
+        );
+    }
+
+    private EntityResponse<Object> runPhase(PendingRecon pending) {
+        ModuleType moduleType = pending.moduleType();
+        List<GlMaintenance> gls = pending.gls();
+        List<Transactions> allCoreRecords = pending.allCoreRecords();
+        List<Transactions> allThirdPartyRecords = pending.allThirdPartyRecords();
+        List<Transactions> bridgedRecords = pending.bridgedRecords();
+        List<GLBalance> allGlBalances = pending.allGlBalances();
+        Date processingDate = pending.processingDate();
+        String processingDateStr = pending.processingDateStr();
+        ModuleSession session = pending.session();
+        List<TransactionPairIdentifier> tpis = pending.tpis();
+        List<MatchingRuleConfig> mrcs = pending.mrcs();
+        Long moduleTypeId = moduleType.getId();
+
+        if (Objects.equals(moduleType.getReconType(), ReconType.PESALINK) && session != null) {
+            if (!allThirdPartyRecords.isEmpty()) {
+                allThirdPartyRecords.clear();
+            }
+            log.info("PESALINK: Core records count (Outstanding + New Sliced): {}", allCoreRecords.size());
+        }
+
+        allCoreRecords.forEach(this::normalizeAmount);
+        allThirdPartyRecords.forEach(this::normalizeAmount);
+
+        allCoreRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+        allThirdPartyRecords.sort(Comparator.comparing(Transactions::getTranAmount).reversed());
+        reconProgressTracker.update(moduleTypeId, "Normalizing records", 48);
+
+        if (allCoreRecords.isEmpty() && allThirdPartyRecords.isEmpty()) {
+            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                    Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
+                    "No data found for Reconciliation — recorded as a 0-record completed run for module: " + moduleType.getModuleName());
+
+            String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
+            String zeroRecordsMessage = "Reconciliation completed successfully for date: " + processingDate + sessionLabel + " (0 records found)";
+
+            EntityResponse<Object> zeroRecordsResponse = new EntityResponse<>();
+            zeroRecordsResponse.setMessage(zeroRecordsMessage);
+            zeroRecordsResponse.setStatusCode(200);
+            zeroRecordsResponse.setReconStatus(true);
+            return zeroRecordsResponse;
+        }
+
+        List<Transactions> chargesCore = new ArrayList<>();
+        List<Transactions> chargesThirdParty = new ArrayList<>();
+
+        allCoreRecords.removeIf(txn -> {
+            boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
+            if (excludeFromRecon) chargesCore.add(txn);
+            return excludeFromRecon;
+        });
+
+        allThirdPartyRecords.removeIf(txn -> {
+            boolean excludeFromRecon = Boolean.TRUE.equals(txn.getIsExcludedInRecon());
+            if (excludeFromRecon) chargesThirdParty.add(txn);
+            return excludeFromRecon;
+        });
+
+        boolean isControlledGl = preprocessingConfigurationsRepository.existsByModuleType_IdAndActiveTrueAndIsControlledGlTrue(moduleTypeId);
+        if (isControlledGl && Boolean.TRUE.equals(moduleType.getAutoBalanceMatching())) {
+            throw new InvalidConfigException("For Auto balance matching, system requires thirdparty data.");
+        }
+        boolean autoCleanDuplicates = Boolean.TRUE.equals(moduleType.getAutoCleanDuplicates());
+
+        if (isControlledGl) {
+            List<Transactions> allRecords = new ArrayList<>(allCoreRecords.size() + allThirdPartyRecords.size());
+            allRecords.addAll(allCoreRecords);
+            allRecords.addAll(allThirdPartyRecords);
+
+            List<Transactions> credits = allRecords.stream()
+                    .filter(txn -> CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()))
+                    .toList();
+            List<Transactions> debits = allRecords.stream()
+                    .filter(txn -> CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType()))
+                    .toList();
+
+            allCoreRecords.clear();
+            allCoreRecords.addAll(credits);
+            allThirdPartyRecords.clear();
+            allThirdPartyRecords.addAll(debits);
+
+            log.info("Controlled GL mode enabled: Credits={}, Debits={}", allCoreRecords.size(), allThirdPartyRecords.size());
+        }
+        reconProgressTracker.update(moduleTypeId, "Filtering charge transactions", 51);
+
+        log.info(".........................................................................");
+
+        int coreSize = allCoreRecords.size();
+        int tpSize = allThirdPartyRecords.size();
+        String createdBy = subsidiaryConfigImpl.getFullNameOrEmail();
+        Map<String, Transactions> uniqueCore = new ConcurrentHashMap<>((int) (coreSize * 0.75f + 1));
+        Map<String, Transactions> uniqueThirdParty = new ConcurrentHashMap<>((int) (tpSize * 0.75f + 1));
+        List<Transactions> coreDuplicates;
+        List<Transactions> thirdPartyDuplicates;
+
+        List<String> coreColumns = pending.coreDup();
+        List<String> tpColumns = pending.thirdPartyDup();
+
+        final Function<Transactions, String> coreKeyFn = coreColumns.isEmpty() ? null :
+                txn -> {
+                    var sb = new StringBuilder(96);
+                    boolean first = true;
+                    boolean atLeastOneNonNull = false;
+                    for (String col : coreColumns) {
+                        Object val = getFieldValue(txn, col);
+                        if (val != null && !val.toString().trim().isEmpty()) {
+                            atLeastOneNonNull = true;
+                        }
+                        String s = (val == null) ? "" : val.toString().trim().toUpperCase();
+                        if (!first) sb.append('\u001E');
+                        sb.append(s);
+                        first = false;
+                    }
+                    if (!atLeastOneNonNull) {
+                        throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
+                    }
+                    return sb.isEmpty() ? null : sb.toString();
+                };
+
+        final Function<Transactions, String> tpKeyFn = tpColumns.isEmpty() ? null :
+                txn -> {
+                    var sb = new StringBuilder(96);
+                    boolean first = true;
+                    boolean atLeastOneNonNull = false;
+                    for (String col : tpColumns) {
+                        Object val = getFieldValue(txn, col);
+                        if (val != null && !val.toString().trim().isEmpty()) {
+                            atLeastOneNonNull = true;
+                        }
+                        String s = (val == null) ? "" : val.toString().trim().toUpperCase();
+                        if (!first) sb.append('\u001E');
+                        sb.append(s);
+                        first = false;
+                    }
+                    if (!atLeastOneNonNull) {
+                        log.error("Transaction with all null/empty key columns detected. Columns configured: {}", tpColumns);
+                        throw new ResourceValidationException("Kindly make sure you configured all required columns for reconciliation. For undefined RRNs please provide a fallback field or value ");
+                    }
+                    return sb.isEmpty() ? null : sb.toString();
+                };
+
+        Map<String, List<Transactions>> coreGroups = new HashMap<>((int) (coreSize * 0.6f + 1), 0.9f);
+        if (coreKeyFn != null) {
+            Date finalProcessingDate1 = processingDate;
+            Long finalSessionId1 = pending.sessionId();
+            coreGroups = allCoreRecords.parallelStream()
+                    .peek(txn -> {
+                        if (txn.getStatus() == null) {
+                            txn.setStatus(CONSTANTS.PENDING);
+                        }
+                        if (!isControlledGl) {
+                            txn.setSource(SourceType.SOURCE);
+                        }
+                        if (txn.getReconDate() == null) {
+                            txn.setReconDate(finalProcessingDate1);
+                        }
+                        txn.setLastCheckedDate(finalProcessingDate1);
+                        if (finalSessionId1 != null) {
+                            txn.setLastCheckedSessionId(finalSessionId1);
+                        }
+                        txn.setCreatedBy(createdBy);
+                    })
+                    .filter(txn -> coreKeyFn.apply(txn) != null)
+                    .collect(Collectors.groupingByConcurrent(coreKeyFn, ConcurrentHashMap::new, Collectors.toList()));
+        }
+
+        if (autoCleanDuplicates) {
+            coreDuplicates = new ArrayList<>();
+            coreGroups.values().parallelStream().forEach(group -> {
+                Transactions t = group.getFirst();
+                assert coreKeyFn != null;
+                String dupKey = coreKeyFn.apply(t);
+                if (dupKey != null) uniqueCore.put(dupKey, t);
+            });
+        } else {
+            coreDuplicates = coreGroups.values().parallelStream()
+                    .filter(group -> group.size() > 1)
+                    .flatMap(List::stream)
+                    .collect(Collectors.toList());
+
+            coreGroups.values().parallelStream()
+                    .filter(group -> group.size() == 1)
+                    .forEach(group -> {
+                        Transactions t = group.getFirst();
+                        assert coreKeyFn != null;
+                        String dupKey = coreKeyFn.apply(t);
+                        if (dupKey != null) uniqueCore.put(dupKey, t);
+                    });
+        }
+        reconProgressTracker.update(moduleTypeId, "Deduplicating core records", 55);
+
+        Map<String, List<Transactions>> tpGroups = new HashMap<>((int) (tpSize * 0.6f + 1), 0.9f);
+        if (tpKeyFn != null) {
+            Date finalProcessingDate = processingDate;
+            Long finalSessionId2 = pending.sessionId();
+            tpGroups = allThirdPartyRecords.parallelStream()
+                    .peek(txn -> {
+                        if (txn.getStatus() == null) {
+                            txn.setStatus(CONSTANTS.PENDING);
+                        }
+                        if (!isControlledGl) {
+                            txn.setSource(SourceType.DESTINATION);
+                        }
+                        if (txn.getReconDate() == null) {
+                            txn.setReconDate(finalProcessingDate);
+                        }
+                        txn.setLastCheckedDate(finalProcessingDate);
+                        if (finalSessionId2 != null) {
+                            txn.setLastCheckedSessionId(finalSessionId2);
+                        }
+                        txn.setCreatedBy(createdBy);
+                    })
+                    .filter(txn -> tpKeyFn.apply(txn) != null)
+                    .collect(Collectors.groupingByConcurrent(tpKeyFn, ConcurrentHashMap::new, Collectors.toList()));
+        }
+
+        if (autoCleanDuplicates) {
+            thirdPartyDuplicates = new ArrayList<>();
+            tpGroups.values().parallelStream().forEach(group -> {
+                Transactions t = group.getFirst();
+                assert tpKeyFn != null;
+                String dupKey = tpKeyFn.apply(t);
+                if (dupKey != null) uniqueThirdParty.put(dupKey, t);
+            });
+        } else {
+            thirdPartyDuplicates = tpGroups.values().parallelStream()
+                    .filter(group -> group.size() > 1)
+                    .flatMap(List::stream)
+                    .collect(Collectors.toList());
+
+            tpGroups.values().parallelStream()
+                    .filter(group -> group.size() == 1)
+                    .forEach(group -> {
+                        Transactions t = group.getFirst();
+                        assert tpKeyFn != null;
+                        String dupKey = tpKeyFn.apply(t);
+                        if (dupKey != null) uniqueThirdParty.put(dupKey, t);
+                    });
+        }
+        reconProgressTracker.update(moduleTypeId, "Deduplicating third-party records", 59);
+
+        log.info("Total data - Core: {}, ThirdParty: {}", coreSize, tpSize);
+        log.info("Unique - Core: {}, ThirdParty: {}", uniqueCore.size(), uniqueThirdParty.size());
+        log.info("Duplicates - Core: {}, ThirdParty: {}", coreDuplicates.size(), thirdPartyDuplicates.size());
+
+        if (uniqueCore.isEmpty() && uniqueThirdParty.isEmpty() && coreDuplicates.isEmpty() && thirdPartyDuplicates.isEmpty()) {
+            audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("module", moduleType.getModuleName(), "date", processingDateStr),
+                    "No valid records found for Reconciliation after duplicate separation");
+            throw new ResourceNotFoundException("No valid records found for Reconciliation after duplicate separation");
+        }
+
+        reconProgressTracker.update(moduleTypeId, "Matching and classifying transactions", 60);
+        reconcile(moduleType, gls, uniqueCore, uniqueThirdParty, coreDuplicates, thirdPartyDuplicates, tpis, mrcs, processingDate, coreKeyFn, tpKeyFn, chargesCore, chargesThirdParty, bridgedRecords, session, allGlBalances);
+        reconProgressTracker.update(moduleTypeId, "Finalizing", 90);
+
+        String sessionLabel = session != null ? " | Session: " + session.getSessionName() : "";
+        String successMessage = "Reconciliation completed successfully for date: " + processingDate + sessionLabel;
+
+        audit.log(SYSTEM_MODULES.RECON_ENGINE, AuditEventType.COMPLETE, AuditEventStatus.SUCCESS,
+                Map.of(
+                        "module", moduleType.getModuleName(),
+                        "date", processingDateStr,
+                        "coreRecords", coreSize,
+                        "thirdPartyRecords", tpSize,
+                        "uniqueCore", uniqueCore.size(),
+                        "uniqueThirdParty", uniqueThirdParty.size(),
+                        "coreDuplicates", coreDuplicates.size(),
+                        "thirdPartyDuplicates", thirdPartyDuplicates.size(),
+                        "durationMs", Instant.now().toEpochMilli() - pending.executionStartTime().toEpochMilli()
+                ),
+                "Reconciliation completed successfully for module: " + moduleType.getModuleName());
+
+        EntityResponse<Object> successResponse = new EntityResponse<>();
+        successResponse.setMessage(successMessage);
+        successResponse.setStatusCode(200);
+        successResponse.setReconStatus(true);
+        return successResponse;
     }
 
     // Final status write out of the executeReconciliation finally block — if this throws
@@ -2296,7 +2399,53 @@ public class ReconciliationEngine {
         return output;
     }
 
+    private ResponseEntity<EntityResponse<?>> buildDateMismatchResponse(Long moduleTypeId) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("status", "DATE_MISMATCH_ACTION_REQUIRED");
+        details.put("moduleTypeId", moduleTypeId);
+        details.put("actions", Map.of(
+                "investigate", "Cancel and investigate.",
+                "proceed", "Proceed either way."
+        ));
 
+        EntityResponse<Object> entityResponse = new EntityResponse<>();
+        entityResponse.setMessage("Some transaction dates do not match the recon date. Do you wish to proceed regardless?");
+        entityResponse.setStatusCode(202);
+        entityResponse.setReconStatus(false);
+        entityResponse.setEntity(details);
+
+        return ResponseEntity.accepted().body(entityResponse);
+
+    }
+
+    @PreDestroy
+    private void shutDateDecision() {
+        dateDecisionScheduler.shutdown();
+    }
+
+    private void scheduleAutoCancel(Long moduleTypeId) {
+        ScheduledFuture<?> future = dateDecisionScheduler.schedule(() -> {
+            pendingAutoCancels.remove(moduleTypeId);
+            PendingRecon pending = pendingReconStore.take(moduleTypeId);
+            if (pending == null) {
+                return;
+            }
+            try {
+                cancelPending(pending, "Reconciliation auto-cancelled — no decision was received within " + TIMEOUT + " seconds.");
+            } catch (Exception e) {
+                log.error("Failed to auto-cancel pending reconciliation for module={}", moduleTypeId, e);
+            }
+        }, TIMEOUT, TimeUnit.SECONDS);
+
+        pendingAutoCancels.put(moduleTypeId, future);
+    }
+
+    private void cancelScheduledAutoCancel(Long moduleTypeId) {
+        ScheduledFuture<?> future = pendingAutoCancels.remove(moduleTypeId);
+        if (future != null) {
+            future.cancel(false);
+        }
+    }
 
 
 

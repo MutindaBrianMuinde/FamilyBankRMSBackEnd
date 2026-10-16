@@ -80,6 +80,19 @@ public class OnboardExceptionsService {
             DateTimeFormatter.ofPattern("d/M/yyyy HH:mm:ss")
     );
 
+    private static final DataFormatter DATA_FORMATTER = new DataFormatter();
+
+    private String getCellDisplayString(Cell cell) {
+        if (cell == null) return null;
+        String s = DATA_FORMATTER.formatCellValue(cell).trim();
+        // Expand accidental exponent if it survived
+        if (s.matches("[-+]?\\d+(\\.\\d+)?[eE][-+]?\\d+")) {
+            try { return new java.math.BigDecimal(s).toBigInteger().toString(); }
+            catch (NumberFormatException ignored) { }
+        }
+        return s;
+    }
+
 
     public TransactionUploadSummary importTransactions(MultipartFile file,
                                                        Long moduleTypeId,
@@ -190,7 +203,7 @@ public class OnboardExceptionsService {
 
                 String rawDate   = dateIdx != null ? getCellRawString(row.getCell(dateIdx)) : null;
                 String rawNarr   = particularIdx != null ? getString(row.getCell(particularIdx)) : null;
-                String rawRef    = refIdx != null ? getString(row.getCell(refIdx)) : null;
+                String rawRef    = refIdx != null ? getCellDisplayString(row.getCell(refIdx)) : null;
                 String rawDrAmount = drAmountIdx != null ? getCellRawString(row.getCell(drAmountIdx)) : null;
                 String rawCrAmount = crAmountIdx != null ? getCellRawString(row.getCell(crAmountIdx)) : null;
                 String rawAmount = amountIdx != null ? getCellRawString(row.getCell(amountIdx))
@@ -244,14 +257,30 @@ public class OnboardExceptionsService {
 
                 Date reconDate = dateIdx != null ? getDate(row.getCell(dateIdx)) : null;
                 if (reconDate == null) {
-                    skippedRows.add(new SkippedRow(currentRowNum, SkipReason.NULL_DATE,
-                            rawDate, rawAmount, rawNarr, rawRef,
-                            "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() +
-                                    " present but no date could be parsed for this row"));
+                    // Is there actually a raw date value on the cell (even if unparseable)?
+                    boolean rawDatePresent = rawDate != null
+                            && !rawDate.isBlank()
+                            && !rawDate.equalsIgnoreCase("null")
+                            && !"-".equals(rawDate.trim());
 
-                     log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}'",
-                            currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
-                    continue;
+                    if (rawDatePresent) {
+                        // Date cell had a value but its format was not recognised.
+                        // Do NOT skip — keep the transaction and fall back to today's date
+                        // as the recon_date so it still gets onboarded (preview + save).
+                        reconDate = new Date();
+                        log.warn("Row {} [UNPARSED_DATE] raw_date='{}' — keeping transaction with fallback recon_date='{}' (amount={})",
+                                currentRowNum, rawDate, reconDate, parsedAmount.toPlainString());
+                    } else {
+                        // Truly empty date — still skip.
+                        skippedRows.add(new SkippedRow(currentRowNum, SkipReason.NULL_DATE,
+                                rawDate, rawAmount, rawNarr, rawRef,
+                                "MUST INVESTIGATE — amount=" + parsedAmount.toPlainString() +
+                                        " present but no date could be parsed for this row"));
+
+                        log.warn("Row {} skipped [NO_DATE] *** HAS VALID AMOUNT={} *** raw_date='{}' narration='{}' ref='{}'",
+                                currentRowNum, parsedAmount.toPlainString(), rawDate, rawNarr, rawRef);
+                        continue;
+                    }
                 }
 
                 Date valueDate = valueDateIdx != null ? getDate(row.getCell(valueDateIdx)) : null;
@@ -458,7 +487,10 @@ public class OnboardExceptionsService {
 
 
     /**
-     * Improved date parser that gracefully handles empty or invalid cells
+     * Improved date parser that gracefully handles empty or invalid cells.
+     * Returns null when the cell has no value at all. When the cell HAS a value
+     * but no known format matches, the caller decides whether to fall back to
+     * today's date (see importTransactions) so valid transactions are not lost.
      */
     private Date getDate(Cell cell) {
         if (cell == null) return null;
@@ -491,7 +523,15 @@ public class OnboardExceptionsService {
             } catch (Exception ignored) {}
         }
 
-        log.warn("Unrecognized date format: '{}'. Skipping row.", val);
+        // Common compact numeric date e.g. 20231015
+        if (val.matches("\\d{8}")) {
+            try {
+                LocalDate d = LocalDate.parse(val, DateTimeFormatter.ofPattern("yyyyMMdd"));
+                return Date.from(d.atStartOfDay(ZoneId.systemDefault()).toInstant());
+            } catch (Exception ignored) {}
+        }
+
+        log.warn("Unrecognized date format: '{}'. Caller will decide fallback.", val);
         return null;
     }
  

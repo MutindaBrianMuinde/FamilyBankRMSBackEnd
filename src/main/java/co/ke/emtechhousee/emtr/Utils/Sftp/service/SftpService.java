@@ -31,6 +31,10 @@ import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Pattern;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
+import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
+import org.springframework.beans.BeanUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +49,9 @@ public class SftpService {
     private final UserRepository userRepository;
     private static final Pattern TOKEN_PATTERN = Pattern.compile("\\{([^}]+)}");
 
+    private static final String MISSING_STAGING_PATH_MSG =
+        "staging_path is required when ModuleType.reconType = CLEARING";
+
     @Value("${secret.key}")
     private String secretHashKey;
 
@@ -56,20 +63,39 @@ public class SftpService {
         processSftpFiles(location, date, false, jobId);
     }
 
+    
     @Transactional
     public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
         progressTracker.start(jobId);
         validateSourceType(location);
         validateSftpConfig(location);
-        progressTracker.update(jobId, "Validating configuration", 20);
+
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
-        SourceHandler handler = handlerFactory.getHandler("SFTP");
-        progressTracker.update(jobId, "Connecting and downloading", 50);
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
 
         try {
-            handler.process(location, fileConfig, date, jobId);
+            if (isRemotePathDirectory(effectiveLocation, fileConfig, date)) {
+                String dateStr = date == null
+                        ? null
+                        : new SimpleDateFormat("yyyy-MM-dd").format(date);
+                log.info("Remote path is a directory; starting recursive folder download for location id={}",
+                        location.getId());
+                processSftpFolderAsync(location, dateStr, jobId, isCron);
+                return;
+            }
+        } catch (Exception e) {
+            progressTracker.fail(jobId, e.getMessage());
+            throw e;
+        }
+
+        progressTracker.update(jobId, "Validating configuration", 20);
+        progressTracker.update(jobId, "Connecting and downloading", 50);
+
+        SourceHandler handler = handlerFactory.getHandler("SFTP");
+        try {
+            handler.process(effectiveLocation, fileConfig, date, jobId);
         } catch (Exception e) {
             String reason = e instanceof SftpException ?
                     "Remote file not found. Check configured path and file name. Detail: " + e.getMessage() :
@@ -85,6 +111,24 @@ public class SftpService {
         log.info("Single-file download complete for location id={}", location.getId());
     }
 
+    private boolean isRemotePathDirectory(SourceLocation location, FileConfig fileConfig, Date date)
+            throws Exception {
+        String resolvedRemotePath = normalizePath(
+                pathResolver.resolve(location.getRemotePath(), date, fileConfig));
+
+        SourceLocation probeLocation = SourceLocation.builder()
+                .sourceType(SourceType.SFTP)
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(safeDecrypt(location.getPassword()))
+                .remotePath(resolvedRemotePath)
+                .localPath(location.getLocalPath())
+                .build();
+
+        return handlerFactory.getHandler("SFTP").remotePathExists(probeLocation, resolvedRemotePath);
+    }
+
 
     @lombok.Builder
     @lombok.Value
@@ -95,7 +139,6 @@ public class SftpService {
         String password;
         String remotePathTemplate;
         String localPathTemplate;
-        String fileDateFormat;
         FileConfig fileConfig;
         Date date;
         String createdBy;
@@ -106,29 +149,29 @@ public class SftpService {
         String jobId;
     }
 
-
-
     @Transactional(readOnly = true)
     public SftpJobSpec buildJobSpec(SourceLocation location, Date date, boolean isCron, String jobId) {
         validateSourceType(location);
         validateSftpConfig(location);
+
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
+
         return SftpJobSpec.builder()
-                .hostname(location.getHostname())
-                .port(location.getPort())
-                .username(location.getUsername())
-                .password(safeDecrypt(location.getPassword()))
-                .remotePathTemplate(location.getRemotePath())
-                .localPathTemplate(location.getLocalPath())
-                .fileDateFormat(fileConfig.getFileDateFormat())
+                .hostname(effectiveLocation.getHostname())
+                .port(effectiveLocation.getPort())
+                .username(effectiveLocation.getUsername())
+                .password(safeDecrypt(effectiveLocation.getPassword()))
+                .remotePathTemplate(effectiveLocation.getRemotePath())
+                .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped when postRenameMoveEnabled
                 .fileConfig(fileConfig)
                 .date(date)
-                .createdBy(location.getCreatedBy())
-                .updatedBy(location.getUpdatedBy())
-                .createdByEmail(location.getCreatedByEmail())
-                .updatedByEmail(location.getUpdatedByEmail())
+                .createdBy(effectiveLocation.getCreatedBy())
+                .updatedBy(effectiveLocation.getUpdatedBy())
+                .createdByEmail(effectiveLocation.getCreatedByEmail())
+                .updatedByEmail(effectiveLocation.getUpdatedByEmail())
                 .isCron(isCron)
                 .jobId(jobId)
                 .build();
@@ -148,16 +191,17 @@ public class SftpService {
         SftpJobSpec spec = buildJobSpec(location, date, isCron, jobId);
 
         String remoteTemplate = normalizePath(spec.getRemotePathTemplate());
-
+        
         SourceLocation probeLocation = SourceLocation.builder()
-                .sourceType(SourceType.SFTP)
-                .hostname(spec.getHostname())
-                .port(spec.getPort())
-                .username(spec.getUsername())
-                .password(spec.getPassword())
-                .remotePath(remoteTemplate)
-                .localPath(spec.getLocalPathTemplate())
-                .build();
+            .sourceType(SourceType.SFTP)
+            .hostname(spec.getHostname())
+            .port(spec.getPort())
+            .username(spec.getUsername())
+            .password(spec.getPassword())
+            .remotePath(remoteTemplate)
+            .localPath(spec.getLocalPathTemplate())   // already effective
+            .stagingPath(location.getStagingPath())   // preserved for reference / cleanup
+            .build();
 
         SourceHandler handler = handlerFactory.getHandler("SFTP");
 
@@ -373,5 +417,58 @@ public class SftpService {
             log.warn("Failed to decrypt value, returning as-is: {}", value);
             return value;
         }
+    }
+
+   /**
+     * When post_rename_move_enabled is on, the SFTP layer should land files in
+     * staging_path so the downstream rename/move step can pick them up.
+     */
+    private boolean shouldUseStagingPath(SourceLocation location) {
+        return Boolean.TRUE.equals(location.getPostRenameMoveEnabled());
+    }
+
+    /**
+     * Effective local (landing) path for this SourceLocation.
+     * - postRenameMoveEnabled = true  → staging_path
+     * - otherwise                     → local_path
+     */
+    private String resolveEffectiveLocalPath(SourceLocation location) {
+        if (shouldUseStagingPath(location)) {
+            String staging = location.getStagingPath();
+            if (staging == null || staging.isBlank()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        MISSING_STAGING_PATH_MSG, "MISSING_STAGING_PATH");
+            }
+            log.info("postRenameMoveEnabled=true — overriding localPath=[{}] with stagingPath=[{}] for location id={}",
+                    location.getLocalPath(), staging, location.getId());
+            return staging;
+        }
+        return location.getLocalPath();
+    }
+
+
+    private SourceLocation withEffectiveLocalPath(SourceLocation location) {
+        String effective = resolveEffectiveLocalPath(location);
+        if (Objects.equals(effective, location.getLocalPath())) {
+            return location;
+        }
+
+        return SourceLocation.builder()
+                .id(location.getId())
+                .sourceType(location.getSourceType())
+                .localPath(effective)
+                .remotePath(location.getRemotePath())
+                .hostname(location.getHostname())
+                .port(location.getPort())
+                .username(location.getUsername())
+                .password(location.getPassword())
+                .stagingPath(location.getStagingPath())
+                .postRenameMoveEnabled(location.getPostRenameMoveEnabled())
+                .renameFilesEnabled(location.getRenameFilesEnabled())
+                .createdBy(location.getCreatedBy())
+                .updatedBy(location.getUpdatedBy())
+                .createdByEmail(location.getCreatedByEmail())
+                .updatedByEmail(location.getUpdatedByEmail())
+                .build();
     }
 }

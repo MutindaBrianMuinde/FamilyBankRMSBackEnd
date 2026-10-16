@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -135,6 +136,41 @@ public class DynamicAnalyticsController {
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(errorResponse);
+        }
+    }
+
+    @GetMapping("/module-trend/export")
+    public ResponseEntity<?> exportModuleAnalyticsTrend(
+            @RequestParam Long moduleId,
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date date,
+            @RequestParam String format) {
+        try {
+            byte[] bytes = analyticsService.exportModuleAnalyticsTrend(moduleId, days, date, format);
+            String datePart = new SimpleDateFormat("ddMMyyyy").format(date != null ? date : new Date());
+
+            if ("pdf".equalsIgnoreCase(format)) {
+                String filename = "Module_Status_Trend_" + datePart + ".pdf";
+                return ResponseEntity.ok()
+                        .header(HttpHeaders.CONTENT_DISPOSITION,
+                                ContentDisposition.attachment().filename(filename).build().toString())
+                        .contentType(MediaType.APPLICATION_PDF)
+                        .contentLength(bytes.length)
+                        .body(bytes);
+            } else {
+                String filename = "Module_Status_Trend_" + datePart + ".xlsx";
+                return ResponseEntity.ok()
+                        .header(HttpHeaders.CONTENT_DISPOSITION,
+                                ContentDisposition.attachment().filename(filename).build().toString())
+                        .contentType(MediaType.parseMediaType(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                        .contentLength(bytes.length)
+                        .body(bytes);
+            }
+        } catch (Exception e) {
+            log.error("Error exporting module analytics trend: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error generating report: " + e.getMessage());
         }
     }
 

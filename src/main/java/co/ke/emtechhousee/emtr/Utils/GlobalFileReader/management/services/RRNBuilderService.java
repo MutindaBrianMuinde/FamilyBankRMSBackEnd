@@ -41,8 +41,8 @@ public class RRNBuilderService {
 
         for (ReferenceRule rule : pipeline.getRules()) {
             try {
-                log.debug("Evaluating rule '{}' (type: {}, priority: {})", 
-                        rule.getName(), rule.getType(), rule.getPriorityOrder());
+//                log.debug("Evaluating rule '{}' (type: {}, priority: {})",
+//                        rule.getName(), rule.getType(), rule.getPriorityOrder());
 
                 boolean isPositionBased = rule.getStartPosition() != null && rule.getEndPosition() != null;
 

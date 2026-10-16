@@ -42,6 +42,7 @@ public class PathResolver {
         if (pathTemplate == null) return false;
         return TOKEN_PATTERN.matcher(pathTemplate).find();
     }
+    
     public String staticPrefix(String pathTemplate) {
         if (pathTemplate == null) return null;
         int firstBrace = pathTemplate.indexOf('{');

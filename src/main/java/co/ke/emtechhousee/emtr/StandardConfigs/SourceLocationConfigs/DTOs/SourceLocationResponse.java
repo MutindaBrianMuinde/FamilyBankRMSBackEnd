@@ -53,4 +53,10 @@ public class SourceLocationResponse {
     private ReconFileConfigSummary reconFileConfig;
 
     private Integer dateOffsetDays;
+
+    private Boolean renameFilesEnabled;
+
+    private Boolean postRenameMoveEnabled;
+
+    private String stagingPath;
 }

@@ -14,7 +14,6 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -44,7 +43,7 @@ public class SftpAsyncExecutor {
             if (pathResolver.hasPlaceholders(remoteTemplate)) {
                 result = downloadWithPlaceholderPaths(spec, handler, remoteTemplate, localTemplate);
             } else {
-                result = downloadWithLegacyScan(spec, handler, remoteTemplate, localTemplate);
+                result = downloadConfiguredFolder(spec, handler, remoteTemplate, localTemplate);
             }
 
             return CompletableFuture.completedFuture(result);
@@ -99,68 +98,33 @@ public class SftpAsyncExecutor {
     }
 
 
-    private Map<String, Object> downloadWithLegacyScan(
+    private Map<String, Object> downloadConfiguredFolder(
             SftpService.SftpJobSpec spec, SourceHandler handler,
-            String baseRemotePath, String baseLocalPath) throws Exception {
+            String remoteFolder, String localFolder) throws Exception {
 
-        Date date = spec.getDate();
-        String fileDateFormat = spec.getFileDateFormat();
+        log.info("Folder download [static path] remote=[{}] → local=[{}]",
+                remoteFolder, localFolder);
 
-        if (fileDateFormat == null || fileDateFormat.isBlank()) {
-            throw new RuntimeException(
-                    "No placeholders in path and no fileDateFormat configured — cannot locate folder");
+        SourceLocation tmp = buildTempLocation(spec, remoteFolder, localFolder);
+        if (!handler.remotePathExists(tmp, remoteFolder)) {
+            throw new RuntimeException("Remote directory does not exist: " + remoteFolder);
         }
 
-        String dateSuffix = new SimpleDateFormat(fileDateFormat).format(date);
-        log.info("Legacy scan mode — looking for directories containing [{}] under [{}]",
-                dateSuffix, baseRemotePath);
-
-        SourceLocation tmp = buildTempLocation(spec, baseRemotePath, baseLocalPath);
-
-        List<String> matches = handler.findMatchingDirectories(tmp, baseRemotePath, dateSuffix);
-
-        if (matches.isEmpty()) {
-            throw new RuntimeException(
-                    "No directory matching date [" + dateSuffix + "] found under: " + baseRemotePath);
+        boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, spec.getJobId());
+        if (!ok) {
+            silentDeleteIfEmptyDir(localFolder);
+            throw new ResourceValidationException("Folder download failed for remote path: " + remoteFolder);
         }
 
-        log.info("Found {} matching directories: {}", matches.size(), matches);
-
-        List<Map<String, String>> downloaded = new ArrayList<>();
-        for (String dirName : matches) {
-            String remoteFolder = baseRemotePath + File.separator + dirName;
-            String localFolder  = baseLocalPath  + File.separator + dirName;
-
-            File localDir = new File(localFolder);
-
-            if (localDir.exists()) {
-                if (localDir.isDirectory() && localDir.list() != null && localDir.list().length > 0) {
-                    log.warn("Local folder already exists and is non-empty, skipping: {}", localFolder);
-                    continue;
-                }
-                log.info("Removing empty leftover local folder before retry: {}", localFolder);
-                localDir.delete();
-            }
-
-            boolean ok = handler.downloadFolder(tmp, remoteFolder, localFolder, spec.getJobId());
-            if (!ok) {
-
-                silentDeleteIfEmptyDir(localFolder);
-                log.warn("Remote folder inaccessible after match, skipping: {}", remoteFolder);
-                continue;
-            }
-
-            log.info("Downloaded folder: {} → {}", remoteFolder, localFolder);
-            Map<String, String> entry = new HashMap<>();
-            entry.put("remoteFolder", remoteFolder);
-            entry.put("localFolder", localFolder);
-            downloaded.add(entry);
-        }
+        log.info("Downloaded folder: {} → {}", remoteFolder, localFolder);
+        Map<String, String> entry = new HashMap<>();
+        entry.put("remoteFolder", remoteFolder);
+        entry.put("localFolder", localFolder);
 
         return Map.of(
                 "status", "COMPLETED",
-                "downloadedFolders", downloaded,
-                "count", downloaded.size(),
+                "downloadedFolders", List.of(entry),
+                "count", 1,
                 "message", "Folder download completed successfully",
                 "timestamp", new Date()
         );
