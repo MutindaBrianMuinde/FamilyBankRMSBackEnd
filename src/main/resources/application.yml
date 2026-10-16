@@ -1,4 +1,4 @@
-project-dir: C:\Users\user\Documents\development\recon_files\
+project-dir: /home/manu/code/new_recon/fam-recon-master-backend
 
 production: false
 samesite: Strict
@@ -58,7 +58,8 @@ spring:
 
     url: jdbc:postgresql://localhost:5432/fam_recon_db
     username: recon_user
-    password: admin
+    password: StrongPassword123
+
 
     driverClassName: org.postgresql.Driver
     hikari:
@@ -66,21 +67,30 @@ spring:
       connection-timeout: 60000
 
   #mail configs
-#  mail:
-#    host:  ${RECON_HOST:zmail.emtechhouse.co.ke}
-#    port: ${RECON_PORT:587}
-#    username: ${RECON_EMAIL_USERNAME:noreply-ib@emtechhouse.co.ke}
-#    password: ${RECON_EMAIL_PASSWORD:N8r!X9v#Q2z@L5m}
-#    sender: ${RECON_EMAIL_SENDER:noreply-ib@emtechhouse.co.ke}
-#    properties:
-#      mail:
-#        smtp:
-#          auth: true
-#          starttls:
-#            enable: true
-#            required: true
+  mail:
+    host:  ${RECON_HOST:zmail.emtechhouse.co.ke}
+    port: ${RECON_PORT:587}
+    username: ${RECON_EMAIL_USERNAME:noreply-ib@emtechhouse.co.ke}
+    password: ${RECON_EMAIL_PASSWORD:N8r!X9v#Q2z@L5m}
+    sender: ${RECON_EMAIL_SENDER:noreply-ib@emtechhouse.co.ke}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
 
 
+#logging:
+#  level:
+#    co:
+#      ke:
+#        emtechhousee:
+#          emtr:
+#            Utils:
+#              GlobalFileReader:
+#                XMLFileReader: DEBUG
 logging:
   level:
     root: INFO
