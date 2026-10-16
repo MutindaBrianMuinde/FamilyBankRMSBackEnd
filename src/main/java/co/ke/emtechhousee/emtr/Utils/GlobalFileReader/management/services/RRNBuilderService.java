@@ -60,18 +60,18 @@ public class RRNBuilderService {
 
                 // Step 3: If extraction successful, return it
                 if (StringUtils.hasText(extractedRRN)) {
-                    log.debug("Rule '{}' successfully extracted RRN: {}", rule.getName(), extractedRRN);
+//                    log.debug("Rule '{}' successfully extracted RRN: {}", rule.getName(), extractedRRN);
                     return extractedRRN;
                 }
 
                 // Step 4: If extraction failed but rule has a fallback, use it
                 if (StringUtils.hasText(rule.getFallbackValue())) {
-                    log.debug("Rule '{}' extraction failed, using fallback: {}", 
-                            rule.getName(), rule.getFallbackValue());
+//                    log.debug("Rule '{}' extraction failed, using fallback: {}",
+//                            rule.getName(), rule.getFallbackValue());
                     return rule.getFallbackValue();
                 }
 
-                log.debug("Rule '{}' extracted no value and has no fallback, trying next rule", rule.getName());
+//                log.debug("Rule '{}' extracted no value and has no fallback, trying next rule", rule.getName());
 
             } catch (Exception e) {
                 log.error("Error applying rule '{}': {}", rule.getName(), e.getMessage(), e);
@@ -249,8 +249,8 @@ public class RRNBuilderService {
             return null;
         }
         
-        log.debug("Using column-based extraction for rule '{}': column {}", 
-                rule.getName(), rule.getColIndex());
+//        log.debug("Using column-based extraction for rule '{}': column {}",
+//                rule.getName(), rule.getColIndex());
         Integer colIndex = rule.getColIndex();
         if (colIndex == null || colIndex < 0 || colIndex >= row.length) {
             log.warn("Invalid column index {} for DirectRule '{}'", colIndex, rule.getName());
