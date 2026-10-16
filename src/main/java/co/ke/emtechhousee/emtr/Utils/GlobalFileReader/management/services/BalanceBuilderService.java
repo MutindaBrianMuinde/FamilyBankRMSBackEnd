@@ -2072,7 +2072,7 @@ public class BalanceBuilderService {
             return result;
             
         } catch (NumberFormatException e) {
-            log.warn("Failed to parse numeric value: '{}' - {}", original, e.getMessage());
+//            log.warn("Failed to parse numeric value: '{}' - {}", original, e.getMessage());
             return null;
         }
     }
@@ -2083,7 +2083,7 @@ public class BalanceBuilderService {
      */
     private Double evaluateSimpleExpression(String expression) {
         // Placeholder - in production, use a proper expression parser library
-        log.warn("Expression evaluation not fully implemented: {}", expression);
+//        log.warn("Expression evaluation not fully implemented: {}", expression);
         return null;
     }
 
