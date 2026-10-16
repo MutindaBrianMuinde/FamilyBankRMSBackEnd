@@ -249,9 +249,9 @@ public class GlobalFileReader {
 
         String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : ";";
 
-        log.info("Multi-balance extraction: using {} ({} lines)",
-                usingDedicatedBalanceSheet ? "dedicated balance sheet" : "transaction raw lines",
-                linesForBalance.size());
+//        log.info("Multi-balance extraction: using {} ({} lines)",
+//                usingDedicatedBalanceSheet ? "dedicated balance sheet" : "transaction raw lines",
+//                linesForBalance.size());
 
         return balanceBuilderService.extractMultipleBalances(
                 fileInfo.getBalanceConfig(), linesForBalance, delimiter);

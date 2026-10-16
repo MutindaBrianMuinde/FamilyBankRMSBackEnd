@@ -68,7 +68,7 @@ public class TransactionFilePreview {
             ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
                     .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
             sessionName = moduleSession.getSessionName();
-            log.info("Using session: {} (ID: {})", sessionName, sessionId);
+//            log.info("Using session: {} (ID: {})", sessionName, sessionId);
         }
 
         List<TransactionRecord> transactionRecords = new ArrayList<>();
@@ -101,13 +101,13 @@ public class TransactionFilePreview {
             if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
                 Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
                 String stagingPath = sourceLocation.getStagingPath();
-                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
-                        sourceLocation.getId(),
-                        sourceLocation.getRenameFilesEnabled(), 
-                        moveEnabled,
-                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
-                        stagingPath,
-                        sourceLocation.getLocalPath());
+//                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'",
+//                        sourceLocation.getId(),
+//                        sourceLocation.getRenameFilesEnabled(),
+//                        moveEnabled,
+//                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
+//                        stagingPath,
+//                        sourceLocation.getLocalPath());
                 
                 if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
                     // Use staging path for rename+move workflow
@@ -617,8 +617,8 @@ public class TransactionFilePreview {
                     boolean matches = matchesBase && matchesDate && matchesExtension;
 
                     if (!matches && log.isDebugEnabled()) {
-                        log.debug("  File '{}' rejected: base={}, date={} (required: {}), ext={}",
-                                fileName, matchesBase, matchesDate, fileHasDate, matchesExtension);
+//                        log.debug("  File '{}' rejected: base={}, date={} (required: {}), ext={}",
+//                                fileName, matchesBase, matchesDate, fileHasDate, matchesExtension);
                     }
 
                     return matches;
