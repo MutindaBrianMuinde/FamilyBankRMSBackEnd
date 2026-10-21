@@ -27,6 +27,9 @@ public interface ModuleTypeRepo extends JpaRepository<ModuleType, Long> {
      */
     List<ModuleType> findAllByReconType(ReconType reconType);
 
+    @EntityGraph(attributePaths = {"glMaintenances", "glMaintenances.currencies", "subsidiary"})
+    List<ModuleType> findAllByStatusTrueAndProcessType(ModuleType.ProcessType processType);
+
     @Query("SELECT s FROM ModuleType s WHERE " +
             "LOWER(s.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
             "LOWER(s.createdBy) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
