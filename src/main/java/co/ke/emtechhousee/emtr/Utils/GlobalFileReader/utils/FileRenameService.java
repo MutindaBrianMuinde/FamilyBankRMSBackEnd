@@ -224,54 +224,28 @@ public class FileRenameService {
     }
 
     /**
-     * Determines the destination subfolder based on filename content and moves the file.
-     * 
-     * Rules:
-     * - Contains "FCY" → /FCY/FCY_Thirdparty/
-     * - Contains "Outward" → /OUTWARDS/
-     * - Contains "Inward" → /INWARDS/
-     * 
+     * Moves the (already renamed) file into its configured destination directory.
+     *
+     * <p>The destination is {@code destinationBasePath} exactly as provided — which
+     * is the resolved {@code SourceLocation.localPath} for this file. No subfolder
+     * routing is applied; the file is dumped directly into its own local path.
+     *
      * @param file The file to move (already renamed)
      * @param fileName The new filename
-     * @param destinationBasePath The base destination path
+     * @param destinationBasePath The destination directory (the file's local path)
      * @return true if move succeeded, false otherwise
      */
     private boolean moveFileToDestination(File file, String fileName, String destinationBasePath) {
-        log.info("[FileRename] Attempting to move file: {} to destination base: {}", fileName, destinationBasePath);
-        
-        String subFolder = determineDestinationSubfolder(fileName);
-        
-        if (subFolder == null) {
-            log.warn("[FileRename] MOVE SKIP - No matching rule (FCY/Outward/Inward) found for file: {}", fileName);
+        log.info("[FileRename] Attempting to move file: {} to destination: {}", fileName, destinationBasePath);
+
+        if (destinationBasePath == null || destinationBasePath.isBlank()) {
+            log.warn("[FileRename] MOVE SKIP - No destination path provided for file: {}", fileName);
             return false;
         }
 
-        log.info("[FileRename] Determined subfolder: {} for file: {}", subFolder, fileName);
-
-        // Normalize the destination base path
-        String normalizedBasePath = destinationBasePath;
-        if (normalizedBasePath.endsWith(File.separator)) {
-            normalizedBasePath = normalizedBasePath.substring(0, normalizedBasePath.length() - 1);
-        }
-        
-        // Check if the destination path already ends with the target subfolder (avoid duplication)
-        // Handle both simple (INWARDS) and nested (FCY/FCY_Thirdparty) subfolders
-        String basePathUpper = normalizedBasePath.toUpperCase();
-        String subFolderUpper = subFolder.toUpperCase();
-        
-        String fullDestinationPath;
-        if (basePathUpper.endsWith(subFolderUpper) || 
-            basePathUpper.endsWith(subFolderUpper.replace(File.separator, "/")) ||
-            basePathUpper.contains(File.separator + subFolderUpper) ||
-            basePathUpper.contains("/" + subFolderUpper)) {
-            // Path already contains the subfolder, don't append again
-            log.info("[FileRename] Destination path '{}' already contains subfolder '{}', not appending", 
-                    destinationBasePath, subFolder);
-            fullDestinationPath = destinationBasePath;
-        } else {
-            // Append subfolder to base path
-            fullDestinationPath = normalizedBasePath + File.separator + subFolder;
-        }
+        // The destination is the file's configured local path as-is — no hardcoded
+        // subfolder routing. destinationBasePath is the resolved SourceLocation.localPath.
+        String fullDestinationPath = destinationBasePath;
 
         // Ensure destination directory exists
         File destDir = new File(fullDestinationPath);
@@ -296,44 +270,6 @@ public class FileRenameService {
             log.error("[FileRename] MOVE FAILED: {} to {} - {}", file.getName(), targetPath, e.getMessage());
             return false;
         }
-    }
-
-    /**
-     * Determines the destination subfolder based on filename content.
-     * 
-     * Rules (case-insensitive):
-     * - Contains "FCY" → FCY/FCY_Thirdparty
-     * - Contains "Outward" → OUTWARDS
-     * - Contains "Inward" → INWARDS
-     * 
-     * @param fileName The filename to analyze
-     * @return The subfolder path, or null if cannot be determined
-     */
-    private String determineDestinationSubfolder(String fileName) {
-        if (fileName == null) {
-            return null;
-        }
-
-        String fileNameUpper = fileName.toUpperCase();
-
-        // Check for FCY (Foreign Cheques)
-        if (fileNameUpper.contains("FCY")) {
-            return "FCY" + File.separator + "FCY_Thirdparty";
-        }
-
-        // Check for Outward (Local EFTs and Local Cheques - Outward)
-        if (fileNameUpper.contains("OUTWARD")) {
-            return "OUTWARDS";
-        }
-
-        // Check for Inward (Local EFTs and Local Cheques - Inward)
-        if (fileNameUpper.contains("INWARD")) {
-            return "INWARDS";
-        }
-
-        // If none of the rules match, log and return null
-        log.debug("[FileRename] No destination rule matched for filename: {}", fileName);
-        return null;
     }
 
     /**
