@@ -4,14 +4,15 @@ import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.Utils.Sftp.components.LocalPathValidator;
 import co.ke.emtechhousee.emtr.Utils.Sftp.components.PathResolver;
+import co.ke.emtechhousee.emtr.Utils.Sftp.enums.ConflictPolicy;
 import co.ke.emtechhousee.emtr.Utils.Sftp.strategy.SourceHandler;
-import co.ke.emtechhousee.emtr.exceptions.custom.DuplicateKeyException;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import com.jcraft.jsch.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -46,19 +47,12 @@ public class SftpSourceHandler implements SourceHandler {
     private final PathResolver pathResolver;
     private final LocalPathValidator localPathValidator;
     private final FileProgressTracker progressTracker;
-
-    /**
-     * Re-entrancy guard per remote folder.
-     * Prevents the scheduler from launching the same folder download twice
-     * (which previously caused duplicated log floods and stuck threads).
-     */
+    private final FileConflictHandler conflictHandler;
     private final Set<String> inFlightFolders = ConcurrentHashMap.newKeySet();
 
-    // ---------------------------------------------------------------------
-    // Single-file download
-    // ---------------------------------------------------------------------
     @Override
-    public void process(SourceLocation location, FileConfig fileConfig, Date date, String sessionId) throws Exception {
+    public FileConflictHandler.Outcome process(SourceLocation location, FileConfig fileConfig, Date date,
+                                               String sessionId, ConflictPolicy policy) throws Exception {
         Session session = null;
         ChannelSftp channelSftp = null;
         boolean tracking = sessionId != null;
@@ -74,16 +68,7 @@ public class SftpSourceHandler implements SourceHandler {
             log.info("SFTP single-file download | remote dir=[{}] expected=[{}] | local dir=[{}]",
                     resolvedRemoteDir, localFileName, resolvedLocalDir);
 
-            JSch jsch = new JSch();
-            String password = location.getPassword();
-            if (password == null || password.isBlank()) {
-                jsch.addIdentity(findValidSshKeyPath());
-            }
-            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            if (password != null && !password.isBlank()) {
-                session.setPassword(safeDecrypt(password));
-            }
-            session.setConfig("StrictHostKeyChecking", "no");
+            session = getSession(location);
             session.connect();
 
             channelSftp = (ChannelSftp) session.openChannel("sftp");
@@ -91,42 +76,56 @@ public class SftpSourceHandler implements SourceHandler {
 
             ChannelSftp.LsEntry matched = findMatchingRemoteFile(channelSftp, resolvedRemoteDir, fileConfig, date);
             String fileName = matched.getFilename();
-
-            log.info("SFTP single-file download | matched=[{}/{}] -> local=[{}/{}]",
-                    resolvedRemoteDir, fileName, resolvedLocalDir, localFileName);
+            long expected = matched.getAttrs().getSize();
 
             String localFilePath = resolvedLocalDir + File.separator + localFileName;
-            File localFile = new File(localFilePath);
-            if (localFile.exists()) {
-                throw new DuplicateKeyException("File already exists: " + localFilePath);
+            Path localPath = Paths.get(localFilePath);
+            boolean exists = Files.exists(localPath);
+
+            // ---- conflict decision, BEFORE any bytes are transferred ----
+            if (exists) {
+                if (policy == null) {
+                    throw new FileConflictException(localFilePath,
+                            buildConflictDetails(localPath, matched, expected));
+                }
+                if (policy == ConflictPolicy.SKIP) {
+                    log.info("File already exists, skipping per policy: {}", localFilePath);
+                    return FileConflictHandler.Outcome.SKIPPED;
+                }
+                conflictHandler.validate(policy, localPath);   // fails fast for unsupported MERGE
             }
 
             String remoteFilePath = resolvedRemoteDir + "/" + fileName;
             String tempFilePath = localFilePath + ".part";
 
-            long expected = matched.getAttrs().getSize();
             if (tracking) progressTracker.start(sessionId, remoteFilePath, localFilePath, expected);
 
             try {
-                Files.deleteIfExists(Paths.get(tempFilePath));
+                Path path = Paths.get(tempFilePath);
+                Files.deleteIfExists(path);
                 channelSftp.get(remoteFilePath, tempFilePath);
 
-                long actual = Files.size(Paths.get(tempFilePath));
+                long actual = Files.size(path);
                 if (actual != expected) {
                     throw new IOException("File size mismatch for " + fileName
                             + ": expected=" + expected + ", got=" + actual);
                 }
 
-                Files.move(Paths.get(tempFilePath), Paths.get(localFilePath),
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
+                FileConflictHandler.Outcome outcome;
+                if (exists) {
+                    outcome = conflictHandler.apply(policy, localPath, path);
+                } else {
+                    Files.move(path, localPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                    outcome = FileConflictHandler.Outcome.DOWNLOADED;
+                }
 
                 if (tracking) {
                     progressTracker.addBytes(sessionId, actual, localFileName);
                     progressTracker.complete(sessionId);
                 }
 
-                log.info("Downloaded successfully: {} -> {}", remoteFilePath, localFilePath);
+                log.info("Download finished [{}]: {} -> {}", outcome, remoteFilePath, localFilePath);
+                return outcome;
 
             } catch (Exception e) {
                 silentDelete(tempFilePath);
@@ -141,9 +140,35 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Folder download (bulk)
-    // ---------------------------------------------------------------------
+    @NonNull
+    private Session getSession(SourceLocation location) throws JSchException {
+        JSch jsch = new JSch();
+        String password = location.getPassword();
+        if (password == null || password.isBlank()) {
+            jsch.addIdentity(findValidSshKeyPath());
+        }
+        Session session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
+        if (password != null && !password.isBlank()) {
+            session.setPassword(safeDecrypt(password));
+        }
+        session.setConfig("StrictHostKeyChecking", "no");
+        return session;
+    }
+
+    private Map<String, Object> buildConflictDetails(Path localPath, ChannelSftp.LsEntry remote,
+                                                     long remoteSize) throws IOException {
+        long localSize = Files.size(localPath);
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("localSize", localSize);
+        d.put("localModified", new Date(Files.getLastModifiedTime(localPath).toMillis()));
+        d.put("remoteSize", remoteSize);
+        d.put("remoteModified", new Date(remote.getAttrs().getMTime() * 1000L));
+        d.put("identical", localSize == remoteSize);     // size-based, same rule as the folder logic
+        d.put("allowedActions", List.of("SKIP", "REPLACE", "MERGE", "BACKUP_REPLACE"));
+        return d;
+    }
+
+
     @Override
     public boolean downloadFolder(SourceLocation location, String remoteFolder,
                                   String localFolder, String sessionId) throws Exception {
@@ -160,16 +185,7 @@ public class SftpSourceHandler implements SourceHandler {
         boolean tracking = sessionId != null;
 
         try {
-            JSch jsch = new JSch();
-            String password = location.getPassword();
-            if (password == null || password.isBlank()) {
-                jsch.addIdentity(findValidSshKeyPath());
-            }
-            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            if (password != null && !password.isBlank()) {
-                session.setPassword(safeDecrypt(password));
-            }
-            session.setConfig("StrictHostKeyChecking", "no");
+            session = getSession(location);
             session.setTimeout(30000);
             session.connect();
 
@@ -248,9 +264,7 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Directory listing / discovery helpers
-    // ---------------------------------------------------------------------
+
     @Override
     public List<String> findMatchingDirectories(SourceLocation location, String baseRemotePath,
                                                 String dateSuffix) throws Exception {
@@ -259,16 +273,7 @@ public class SftpSourceHandler implements SourceHandler {
         List<String> matches = new ArrayList<>();
 
         try {
-            JSch jsch = new JSch();
-            String password = location.getPassword();
-            if (password == null || password.isBlank()) {
-                jsch.addIdentity(findValidSshKeyPath());
-            }
-            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            if (password != null && !password.isBlank()) {
-                session.setPassword(safeDecrypt(password));
-            }
-            session.setConfig("StrictHostKeyChecking", "no");
+            session = getSession(location);
             session.setTimeout(30000);
             session.connect();
 
@@ -299,16 +304,7 @@ public class SftpSourceHandler implements SourceHandler {
         Session session = null;
         ChannelSftp channelSftp = null;
         try {
-            JSch jsch = new JSch();
-            String password = location.getPassword();
-            if (password == null || password.isBlank()) {
-                jsch.addIdentity(findValidSshKeyPath());
-            }
-            session = jsch.getSession(location.getUsername(), location.getHostname(), location.getPort());
-            if (password != null && !password.isBlank()) {
-                session.setPassword(safeDecrypt(password));
-            }
-            session.setConfig("StrictHostKeyChecking", "no");
+            session = getSession(location);
             session.setTimeout(15000);
             session.connect();
 
@@ -327,16 +323,13 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Core single-file transfer (used by folder walk)
-    // ---------------------------------------------------------------------
+
     private boolean downloadFile(ChannelSftp channelSftp, FileInfo file) {
         String localFilePath = file.getLocalPath();
         File localFile = new File(localFilePath);
         File tempFile = new File(localFile.getParent(), localFile.getName() + ".part");
         long remoteSize = file.getSize();
 
-        // Fast path — silent, no FS writes at all
         if (localFile.exists() && localFile.length() == remoteSize) {
             return true;
         }
@@ -391,18 +384,13 @@ public class SftpSourceHandler implements SourceHandler {
                     Files.deleteIfExists(localFile.toPath());
                 }
             } catch (Exception ignored) {
-                // best effort cleanup
             }
             return false;
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Recursive listing
-    // ---------------------------------------------------------------------
-    private void listAllFiles(ChannelSftp channelSftp, String remotePath,
-                              String localBasePath, String relativePath,
-                              List<FileInfo> files) throws SftpException {
+
+    private void listAllFiles(ChannelSftp channelSftp, String remotePath, String localBasePath, String relativePath, List<FileInfo> files) throws SftpException {
 
         @SuppressWarnings("unchecked")
         Vector<ChannelSftp.LsEntry> entries = channelSftp.ls(remotePath);
@@ -429,11 +417,7 @@ public class SftpSourceHandler implements SourceHandler {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Remote filename resolution for single-file downloads
-    // ---------------------------------------------------------------------
-    private ChannelSftp.LsEntry findMatchingRemoteFile(ChannelSftp channelSftp, String remoteDir,
-                                                       FileConfig fileConfig, Date date) throws SftpException {
+    private ChannelSftp.LsEntry findMatchingRemoteFile(ChannelSftp channelSftp, String remoteDir, FileConfig fileConfig, Date date) {
         String base = fileConfig.getFileName();
         String ext = fileConfig.getFileExtension();
         if (!ext.startsWith(".")) ext = "." + ext;
@@ -481,17 +465,14 @@ public class SftpSourceHandler implements SourceHandler {
         if (matches.size() > 1) {
             matches.sort((a, b) -> b.getAttrs().getMTime() - a.getAttrs().getMTime());
             log.warn("Multiple files matched config id={} in [{}] - picking most recent: {} (others: {})",
-                    fileConfig.getId(), remoteDir, matches.get(0).getFilename(),
+                    fileConfig.getId(), remoteDir, matches.getFirst().getFilename(),
                     matches.stream().skip(1)
                             .map(ChannelSftp.LsEntry::getFilename)
                             .collect(Collectors.joining(", ")));
         }
-        return matches.get(0);
+        return matches.getFirst();
     }
 
-    // ---------------------------------------------------------------------
-    // Filename / path helpers
-    // ---------------------------------------------------------------------
     private String buildFileName(FileConfig fileConfig, Date date) {
         String base = fileConfig.getFileName();
         String ext = fileConfig.getFileExtension();
