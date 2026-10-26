@@ -30,6 +30,7 @@ public class LocalPathValidator {
             log.warn("Path template has no static prefix — will attempt full mkdir: {}", pathTemplate);
             createDirectories(target, resolvedLocalPath);
             return;
+
         }
 
         Path staticBase = Paths.get(staticPrefixStr).normalize();
