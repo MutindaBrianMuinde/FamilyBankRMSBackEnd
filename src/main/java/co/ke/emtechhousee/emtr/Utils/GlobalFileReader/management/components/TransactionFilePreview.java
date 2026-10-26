@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.FileDestinationDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
@@ -79,6 +80,9 @@ public class TransactionFilePreview {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
 
+        // Batch rename+move drains the shared staging folder once per run (Option B guard).
+        boolean movedThisRun = false;
+
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
                     .orElseThrow(() -> new ResourceNotFoundException(
@@ -98,34 +102,8 @@ public class TransactionFilePreview {
             }
 
             // Rename files if enabled on source location (before listing)
-            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
-                Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
-                String stagingPath = sourceLocation.getStagingPath();
-//                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'",
-//                        sourceLocation.getId(),
-//                        sourceLocation.getRenameFilesEnabled(),
-//                        moveEnabled,
-//                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
-//                        stagingPath,
-//                        sourceLocation.getLocalPath());
-                
-                if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
-                    // Use staging path for rename+move workflow
-                    File stagingDir = new File(sourceLocation.getStagingPath());
-                    if (stagingDir.exists() && stagingDir.isDirectory()) {
-                        log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
-                                sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
-                        fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
-                    } else {
-                        log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
-                        fileRenameService.renameReportFiles(fileDir);
-                    }
-                } else {
-                    // In-place rename only
-                    log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
-                    fileRenameService.renameReportFiles(fileDir);
-                }
-            }
+            movedThisRun = performGuardedBatchRenameMove(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
 
             List<File> reconFiles;
 
@@ -190,6 +168,9 @@ public class TransactionFilePreview {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
 
+        // Batch rename+move drains the shared staging folder once per preflight run (Option B guard).
+        boolean movedThisRun = false;
+
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
                     .orElseThrow(() -> new ResourceNotFoundException(sourceType + " file configuration not found"));
@@ -210,7 +191,8 @@ public class TransactionFilePreview {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
-            prepareRenamedFilesForPreflight(sourceLocation, fileDir, localPath);
+            movedThisRun = prepareRenamedFilesForPreflight(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
 
             List<File> reconFiles;
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
@@ -234,30 +216,96 @@ public class TransactionFilePreview {
      * Prepare raw report exports before checking for the configured reconciliation filename.
      * Without this step, preflight reports the renamed file as missing before the normal
      * processing flow gets an opportunity to rename or move it from staging.
+     *
+     * <p>Delegates to {@link #performGuardedBatchRenameMove} so the shared staging
+     * folder is drained once per preflight run (Option B guard), routing each file
+     * to its own config's destination.
+     *
+     * @return {@code true} if the batch move was executed on this call.
      */
-    private void prepareRenamedFilesForPreflight(SourceLocation sourceLocation, File fileDir, String localPath) {
+    private boolean prepareRenamedFilesForPreflight(SourceLocation sourceLocation, File fileDir,
+                                                    Long glMaintenanceId, SourceType sourceType,
+                                                    boolean alreadyMoved) {
+        return performGuardedBatchRenameMove(sourceLocation, fileDir, glMaintenanceId, sourceType, alreadyMoved);
+    }
+
+    /**
+     * Performs the per-file-config batch rename+move for a source location, routing
+     * each renamed staging file to the {@code localPath} of the {@code FileConfig}
+     * that owns it. All file configs in a module share one staging path, so the
+     * batch move only needs to run <b>once</b> per recon run; the {@code movedThisRun}
+     * guard (held by the caller) ensures that.
+     *
+     * <p>Destinations are resolved by a <b>single targeted</b> query
+     * ({@link SourceLocationRepository#findFileDestinationsByFileNames}) that fetches
+     * only the configs whose {@code fileName} matches a renamed staging file's key —
+     * never a blind scan of all {@code sourceType} configs (prod has very many).
+     *
+     * <p>When move is not enabled, or the staging directory is missing, this falls
+     * back to an in-place rename in {@code fileDir} (never gated by the guard).
+     *
+     * @return {@code true} if the batch move was executed on this call (so the
+     *         caller should set its {@code movedThisRun} flag); {@code false}
+     *         otherwise (guard already tripped, move disabled, or fallback taken).
+     */
+    private boolean performGuardedBatchRenameMove(SourceLocation sourceLocation,
+                                                  File fileDir,
+                                                  Long glMaintenanceId,
+                                                  SourceType sourceType,
+                                                  boolean alreadyMoved) {
+        log.info("[FileRename][Guard] Evaluating source location {} | glMaintenanceId={}, sourceType={}, renameEnabled={}, moveEnabled={}, stagingPath='{}', localDir='{}', alreadyMovedThisRun={}",
+                sourceLocation.getId(), glMaintenanceId, sourceType,
+                sourceLocation.getRenameFilesEnabled(), sourceLocation.getPostRenameMoveEnabled(),
+                sourceLocation.getStagingPath(), fileDir.getAbsolutePath(), alreadyMoved);
+
         if (!Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
-            return;
+            log.info("[FileRename][Guard] Rename DISABLED for source location {} - no rename/move performed",
+                    sourceLocation.getId());
+            return false;
         }
 
+        Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
         String stagingPath = sourceLocation.getStagingPath();
-        if (Boolean.TRUE.equals(sourceLocation.getPostRenameMoveEnabled())
-                && stagingPath != null && !stagingPath.isBlank()) {
-            File stagingDir = new File(stagingPath);
-            if (stagingDir.exists() && stagingDir.isDirectory()) {
-                log.info("[FileRename] Preflight rename+move for source location {}, staging: {}, destination: {}",
-                        sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
-                fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
-                return;
+
+        if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
+            // The batch move drains the entire shared staging folder once per run.
+            if (alreadyMoved) {
+                log.info("[FileRename][Guard] Batch move ALREADY performed this run; skipping for source location {} (files already routed to destinations)",
+                        sourceLocation.getId());
+                return false;
             }
 
-            log.warn("[FileRename] Staging path does not exist or is not a directory during preflight: {}; falling back to in-place rename",
-                    stagingPath);
+            File stagingDir = new File(stagingPath);
+            if (stagingDir.exists() && stagingDir.isDirectory()) {
+                log.info("[FileRename][Guard] FIRST move-enabled config this run - batch rename+move on staging '{}' (sourceType {}); destinations resolved per-file via targeted lookup",
+                        stagingDir.getAbsolutePath(), sourceType);
+                // The service renames files, derives each file's key, and calls this
+                // resolver ONCE with the distinct key set -> single targeted DB read
+                // (WHERE fileName IN (:keys)), never a blind scan of all configs.
+                fileRenameService.renameAndBatchMoveReportFiles(
+                        stagingDir,
+                        keys -> {
+                            List<FileDestinationDTO> dests =
+                                    sourceLocationRepository.findFileDestinationsByFileNames(keys, sourceType);
+                            log.info("[FileRename][Guard] Targeted DB lookup: {} key(s) -> {} destination mapping(s)",
+                                    keys.size(), dests.size());
+                            return dests;
+                        });
+                log.info("[FileRename][Guard] Batch move completed; movedThisRun now set to true for the rest of this run");
+                return true;
+            }
+
+            log.warn("[FileRename][Guard] Staging path does not exist or is not a directory: '{}'; falling back to IN-PLACE rename in '{}'",
+                    stagingPath, fileDir.getAbsolutePath());
+            fileRenameService.renameReportFiles(fileDir);
+            return false;
         }
 
-        log.info("[FileRename] Preflight in-place rename for source location {}, scanning: {}",
+        // In-place rename only (no move configured).
+        log.info("[FileRename][Guard] Rename enabled WITHOUT move (or no staging path) for source location {} - IN-PLACE rename in '{}'",
                 sourceLocation.getId(), fileDir.getAbsolutePath());
         fileRenameService.renameReportFiles(fileDir);
+        return false;
     }
 
 
@@ -294,6 +342,9 @@ public class TransactionFilePreview {
                 .balancesList(new ArrayList<>())
                 .build();
 
+        // Batch rename+move drains the shared staging folder once per run (Option B guard).
+        boolean movedThisRun = false;
+
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
                     .orElseThrow(() -> new RuntimeException(sourceType + " file configuration not found"));
@@ -317,34 +368,8 @@ public class TransactionFilePreview {
             }
 
             // Rename files if enabled on source location (before listing)
-            if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
-                Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
-                String stagingPath = sourceLocation.getStagingPath();
-                log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
-                        sourceLocation.getId(),
-                        sourceLocation.getRenameFilesEnabled(), 
-                        moveEnabled,
-                        moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
-                        stagingPath,
-                        sourceLocation.getLocalPath());
-                
-                if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
-                    // Use staging path for rename+move workflow
-                    File stagingDir = new File(sourceLocation.getStagingPath());
-                    if (stagingDir.exists() && stagingDir.isDirectory()) {
-                        log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
-                                sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
-                        fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
-                    } else {
-                        log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
-                        fileRenameService.renameReportFiles(fileDir);
-                    }
-                } else {
-                    // In-place rename only
-                    log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
-                    fileRenameService.renameReportFiles(fileDir);
-                }
-            }
+            movedThisRun = performGuardedBatchRenameMove(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
 
             log.info("Processing recon files in local path: {}", localPath);
 
@@ -502,35 +527,13 @@ public class TransactionFilePreview {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
 
-        // Rename files if enabled on source location (before listing)
-        if (Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
-            Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
-            String stagingPath = sourceLocation.getStagingPath();
-            log.info("[FileRename] DEBUG sourceLocation ID={}: renameFilesEnabled={}, postRenameMoveEnabled={} (class={}), stagingPath='{}', localPath='{}'", 
-                    sourceLocation.getId(),
-                    sourceLocation.getRenameFilesEnabled(), 
-                    moveEnabled,
-                    moveEnabled != null ? moveEnabled.getClass().getSimpleName() : "null",
-                    stagingPath,
-                    sourceLocation.getLocalPath());
-            
-            if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
-                // Use staging path for rename+move workflow
-                File stagingDir = new File(sourceLocation.getStagingPath());
-                if (stagingDir.exists() && stagingDir.isDirectory()) {
-                    log.info("[FileRename] Rename+Move enabled for source location {}, staging: {}, destination: {}", 
-                            sourceLocation.getId(), stagingDir.getAbsolutePath(), localPath);
-                    fileRenameService.renameAndMoveReportFiles(stagingDir, localPath, true);
-                } else {
-                    log.warn("[FileRename] Staging path does not exist or is not a directory: {}, falling back to in-place rename", sourceLocation.getStagingPath());
-                    fileRenameService.renameReportFiles(fileDir);
-                }
-            } else {
-                // In-place rename only
-                log.info("[FileRename] Rename enabled (no move) for source location {}, scanning: {}", sourceLocation.getId(), fileDir.getAbsolutePath());
-                fileRenameService.renameReportFiles(fileDir);
-            }
-        }
+        // Rename files if enabled on source location (before listing).
+        // Choice 1: a single-config preview still triggers the full batch move so
+        // every staged file is routed to its own config's destination. alreadyMoved
+        // is false here because there is no loop; the batch runs exactly once.
+        performGuardedBatchRenameMove(
+                sourceLocation, fileDir,
+                previewRequest.getGlMaintenanceId(), previewRequest.getSourceType(), false);
 
         log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
