@@ -125,6 +125,7 @@ public class ReconciliationEngine {
             log.warn("pending roll back {}",pendingrollback);
             throw new InvalidConfigException("There is a pending Roll Back Request Awaiting Approval");
         }
+
         if(inprogressRollBack.isPresent()){
             log.warn("There is an in progress Roll back in Place {}",inprogressRollBack);
             throw new InvalidConfigException("There is an in progress Roll back in Place ");
