@@ -118,13 +118,17 @@ public class ReconciliationEngine {
     public ResponseEntity<EntityResponse<?>> executeReconciliation(Long moduleTypeId, String processingDateStr, Long sessionId, boolean proceedOnFileMiss, boolean proceedOnDateMismatch) throws Exception {
         Instant executionStartTime = Instant.now();
         ModuleType moduleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
-        var activeRollback = globalRollbackRequestService.getRequestByModuleTypeAndStatuses(
-                moduleType,
-                EnumSet.of(ProcessingStatus.PENDING, ProcessingStatus.IN_PROGRESS)
-        );
-        if (activeRollback.isPresent()) {
-            log.warn("Reconciliation initiation blocked by active rollback request {}", activeRollback.get().getId());
-            throw new InvalidConfigException("Reconciliation cannot be initiated while a rollback request is pending or in progress");
+        var pendingrollback=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.PENDING);
+        var inprogressRollBack=globalRollbackRequestService.getRequestByModuleTypeAndStatus(moduleType, ProcessingStatus.IN_PROGRESS);
+
+        if(pendingrollback.isPresent()){
+            log.warn("pending roll back {}",pendingrollback);
+            throw new InvalidConfigException("There is a pending Roll Back Request Awaiting Approval");
+        }
+
+        if(inprogressRollBack.isPresent()){
+            log.warn("There is an in progress Roll back in Place {}",inprogressRollBack);
+            throw new InvalidConfigException("There is an in progress Roll back in Place ");
         }
 
             if (!moduleType.getStatus().equals(Boolean.TRUE)) {
