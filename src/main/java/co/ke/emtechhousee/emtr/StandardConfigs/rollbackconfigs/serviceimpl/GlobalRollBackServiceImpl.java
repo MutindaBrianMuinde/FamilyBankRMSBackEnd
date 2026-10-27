@@ -568,6 +568,14 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         return globalRollbackRequestRepository.findByModuleTypeAndProcessingStatus(moduleType, processingStatus);
     }
 
+    @Override
+    public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatuses(
+            ModuleType moduleType,
+            Collection<ProcessingStatus> processingStatuses
+    ) {
+        return globalRollbackRequestRepository.findFirstByModuleTypeAndProcessingStatusIn(moduleType, processingStatuses);
+    }
+
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder, Long moduleId) {
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
