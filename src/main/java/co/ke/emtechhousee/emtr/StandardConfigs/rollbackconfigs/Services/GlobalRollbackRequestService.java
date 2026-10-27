@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Optional;
 @Service
 public interface GlobalRollbackRequestService {
@@ -40,5 +41,9 @@ public interface GlobalRollbackRequestService {
 
     GlobalRollbackResponseDTO updateRequest(Long glMaintanceId, CreateRollbackRequestDto dto);
     Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleType moduleType, ProcessingStatus processingStatus);
+    Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatuses(
+            ModuleType moduleType,
+            Collection<ProcessingStatus> processingStatuses
+    );
 }
 
