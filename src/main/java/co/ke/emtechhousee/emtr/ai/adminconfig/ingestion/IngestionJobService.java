@@ -115,7 +115,7 @@ public class IngestionJobService {
         log.info("╚══════════════════════════════════════════════════════════════════════════╝");
         log.info("→ Actor: {}", actor);
         log.info("→ Files: {}", files.size());
-        
+
         modelResolver.ingestionVectorStore();
 
         String source = "CLIENT";
@@ -138,7 +138,7 @@ public class IngestionJobService {
 
         String jobId = UUID.randomUUID().toString();
         log.info("→ Generated jobId: {}", jobId);
-        
+
         IngestionJob job = new IngestionJob(jobId, source, progress);
         jobs.put(jobId, job);
 
@@ -169,7 +169,7 @@ public class IngestionJobService {
         log.info("→ Plan ID: {}", plan.getPlanId());
         log.info("→ Actor: {}", actor);
         log.info("→ Documents in plan: {}", plan.getDocuments().size());
-        
+
         modelResolver.ingestionVectorStore();
         log.debug("→ Embedding model validated");
 
@@ -185,7 +185,7 @@ public class IngestionJobService {
             IngestionJob job = new IngestionJob(jobId, source, new ArrayList<>());
             job.setStatus("COMPLETED");
             jobs.put(jobId, job);
-            
+
             auditRepo.save(AiConfigAudit.builder()
                     .actor(actor)
                     .action("Ingestion skipped")
@@ -198,7 +198,7 @@ public class IngestionJobService {
 
         String jobId = UUID.randomUUID().toString();
         log.info("→ Generated jobId: {}", jobId);
-        
+
         IngestionJob job = new IngestionJob(jobId, source, new ArrayList<>(progress));
         jobs.put(jobId, job);
 
@@ -233,7 +233,6 @@ public class IngestionJobService {
         // Use the resolved vector store from database config
         VectorStore resolvedVectorStore = modelResolver.ingestionVectorStore();
         LocalDateTime now = LocalDateTime.now();
-        
 
         log.debug("→ Embedding model: {}", embeddingModel);
         log.debug("→ Embedding dimension: {}", embeddingDim);
@@ -242,14 +241,14 @@ public class IngestionJobService {
         // BATCH API CHECK: If enabled, submit all chunks corpus-wide in ONE batch job
         // ═══════════════════════════════════════════════════════════════════════════
         var embeddingConfig = modelResolver.defaultEmbeddingConfig().orElse(null);
-        if (embeddingConfig != null && 
-            embeddingConfig.getProvider() == co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider.GOOGLE &&
-            Boolean.TRUE.equals(embeddingConfig.getUseBatchApi())) {
-            
+        if (embeddingConfig != null &&
+                embeddingConfig.getProvider() == co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider.GOOGLE &&
+                Boolean.TRUE.equals(embeddingConfig.getUseBatchApi())) {
+
             log.info("╔══════════════════════════════════════════════════════════════════════════╗");
             log.info("║     BATCH API ENABLED - Submitting corpus-wide batch job                ║");
             log.info("╚══════════════════════════════════════════════════════════════════════════╝");
-            
+
             processWithBatchApi(job, plan, embeddingConfig, actor, now);
             return;  // Embedding completes async; poll triggers vector persistence
         }
@@ -257,8 +256,8 @@ public class IngestionJobService {
         int docIndex = 0;
         for (StoredDocumentPlan docPlan : plan.getDocuments()) {
             // Skip unchanged and error documents
-            if (docPlan.getStatus() == DocumentStatus.UNCHANGED || 
-                docPlan.getStatus() == DocumentStatus.PARSE_ERROR) {
+            if (docPlan.getStatus() == DocumentStatus.UNCHANGED ||
+                    docPlan.getStatus() == DocumentStatus.PARSE_ERROR) {
                 log.debug("→ Skipping document: {} (status: {})", docPlan.getFileName(), docPlan.getStatus());
                 continue;
             }
@@ -285,13 +284,13 @@ public class IngestionJobService {
                 List<StoredChunkPlan> toSkip = docPlan.getChunks().stream()
                         .filter(c -> c.getAction() == ChunkAction.SKIP)
                         .toList();
-                
+
                 // Collect RE_EMBED chunks that need old vectors deleted
                 List<StoredChunkPlan> toReEmbed = docPlan.getChunks().stream()
                         .filter(c -> c.getAction() == ChunkAction.RE_EMBED)
                         .toList();
 
-                log.info("  → Chunks: {} to embed ({} new, {} re-embed), {} to skip, {} to remove", 
+                log.info("  → Chunks: {} to embed ({} new, {} re-embed), {} to skip, {} to remove",
                         toEmbed.size(), toEmbed.size() - toReEmbed.size(), toReEmbed.size(),
                         toSkip.size(), toRemove.size());
 
@@ -303,14 +302,14 @@ public class IngestionJobService {
                 // STEP 1: Batch delete all stale vectors (REMOVE + RE_EMBED old vectors)
                 // ═══════════════════════════════════════════════════════════════════
                 List<String> vectorIdsToDelete = new ArrayList<>();
-                
+
                 // Collect REMOVE vectors
                 for (StoredChunkPlan chunk : toRemove) {
                     if (chunk.getExistingVectorId() != null) {
                         vectorIdsToDelete.add(chunk.getExistingVectorId());
                     }
                 }
-                
+
                 // Collect RE_EMBED old vectors
                 for (StoredChunkPlan chunk : toReEmbed) {
                     if (chunk.getExistingVectorId() != null) {
@@ -322,8 +321,8 @@ public class IngestionJobService {
                     log.debug("  → Batch deleting {} stale vector(s)...", vectorIdsToDelete.size());
                     long deleteStart = System.currentTimeMillis();
                     try {
-                        vectorStore.delete(vectorIdsToDelete);
-                        log.debug("  ✓ Deleted {} vector(s) in {}ms", 
+                        resolvedVectorStore.delete(vectorIdsToDelete);
+                        log.debug("  ✓ Deleted {} vector(s) in {}ms",
                                 vectorIdsToDelete.size(), System.currentTimeMillis() - deleteStart);
                     } catch (Exception e) {
                         log.warn("  → Could not delete stale vectors: {}", e.getMessage());
@@ -334,26 +333,26 @@ public class IngestionJobService {
                 // STEP 2: Batch embed all chunks for this document in ONE call
                 // ═══════════════════════════════════════════════════════════════════
                 List<KbChunkRegistry> newRegistryRows = new ArrayList<>();
-                
+
                 if (!toEmbed.isEmpty()) {
                     log.debug("  → Batch embedding {} chunk(s) in ONE vectorStore.add() call...", toEmbed.size());
-                    
+
                     // Build all Document objects with pre-generated vector IDs
                     List<Document> documentsToEmbed = new ArrayList<>();
                     Map<String, StoredChunkPlan> vectorIdToChunk = new HashMap<>();
-                    
+
                     for (StoredChunkPlan chunk : toEmbed) {
                         String vectorId = UUID.randomUUID().toString();
-                        
+
                         Map<String, Object> metadata = new HashMap<>();
                         metadata.put("doc_id", docPlan.getDocId());
                         metadata.put("section", chunk.getSection());
                         metadata.put("source", "client");
                         metadata.put("doc_type", docPlan.getDocType());
-                        
+
                         documentsToEmbed.add(new Document(vectorId, chunk.getEmbedContent(), metadata));
                         vectorIdToChunk.put(vectorId, chunk);
-                        
+
                         // Pre-build registry row (vectorId is known)
                         newRegistryRows.add(KbChunkRegistry.builder()
                                 .docId(docPlan.getDocId())
@@ -366,16 +365,16 @@ public class IngestionJobService {
                                 .active(true)
                                 .build());
                     }
-                    
+
                     // ONE embedding call for all chunks of this document
                     long embedStart = System.currentTimeMillis();
-                    vectorStore.add(documentsToEmbed);
+                    resolvedVectorStore.add(documentsToEmbed);
                     long embedTime = System.currentTimeMillis() - embedStart;
-                    
-                    log.info("  ✓ Batch embedded {} chunk(s) in {}ms (avg {}ms/chunk)", 
-                            toEmbed.size(), embedTime, 
+
+                    log.info("  ✓ Batch embedded {} chunk(s) in {}ms (avg {}ms/chunk)",
+                            toEmbed.size(), embedTime,
                             toEmbed.isEmpty() ? 0 : embedTime / toEmbed.size());
-                    
+
                     // Update progress - all chunks done at once
                     dp.setChunksDone(toEmbed.size());
                     publish(job);
@@ -385,7 +384,7 @@ public class IngestionJobService {
                 // STEP 3: Handle registry updates for REMOVE and RE_EMBED
                 // ═══════════════════════════════════════════════════════════════════
                 List<KbChunkRegistry> registryRowsToSave = new ArrayList<>(newRegistryRows);
-                
+
                 // Deactivate REMOVE chunks in registry
                 for (StoredChunkPlan chunk : toRemove) {
                     registry.findByDocIdAndSection(docPlan.getDocId(), chunk.getSection())
@@ -395,7 +394,7 @@ public class IngestionJobService {
                                 registryRowsToSave.add(existing);
                             });
                 }
-                
+
                 // Delete old RE_EMBED registry entries (they'll be replaced by newRegistryRows)
                 for (StoredChunkPlan chunk : toReEmbed) {
                     registry.findByDocIdAndSection(docPlan.getDocId(), chunk.getSection())
@@ -459,8 +458,8 @@ public class IngestionJobService {
                 dp.setStatus("COMMITTED");
                 dp.setMessage(toEmbed.size() + " embedded, " + toSkip.size() + " skipped, " + toRemove.size() + " removed");
                 publish(job);
-                
-                log.info("  ✓ COMMITTED: {} embedded, {} skipped, {} removed", 
+
+                log.info("  ✓ COMMITTED: {} embedded, {} skipped, {} removed",
                         toEmbed.size(), toSkip.size(), toRemove.size());
 
             } catch (Exception e) {
@@ -481,14 +480,14 @@ public class IngestionJobService {
                 .filter(d -> "COMMITTED".equals(d.getStatus()))
                 .mapToInt(DocIngestProgress::getChunksDone)
                 .sum();
-        
+
         auditRepo.save(AiConfigAudit.builder()
                 .actor(actor)
                 .action("Plan-based ingestion (batch)")
-                .detail(committed + "/" + job.getDocuments().size() + " file(s), " + 
+                .detail(committed + "/" + job.getDocuments().size() + " file(s), " +
                         totalChunksEmbedded + " chunk(s) embedded")
                 .build());
-        
+
         log.info("╔══════════════════════════════════════════════════════════════════════════╗");
         log.info("║                    PLAN-BASED INGESTION COMPLETE                         ║");
         log.info("╠══════════════════════════════════════════════════════════════════════════╣");
@@ -520,7 +519,7 @@ public class IngestionJobService {
      * submits them in ONE batch job. Embedding completes asynchronously; the scheduled poller
      * detects SUCCEEDED and triggers vector persistence + registry updates.
      */
-    private void processWithBatchApi(IngestionJob job, StoredPlan plan, 
+    private void processWithBatchApi(IngestionJob job, StoredPlan plan,
                                      co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig embeddingConfig,
                                      String actor, LocalDateTime now) {
         try {
@@ -535,7 +534,7 @@ public class IngestionJobService {
 
             for (StoredDocumentPlan docPlan : plan.getDocuments()) {
                 if (docPlan.getStatus() == DocumentStatus.UNCHANGED ||
-                    docPlan.getStatus() == DocumentStatus.PARSE_ERROR) {
+                        docPlan.getStatus() == DocumentStatus.PARSE_ERROR) {
                     continue;
                 }
 
@@ -543,7 +542,7 @@ public class IngestionJobService {
                     if (chunk.getAction() == ChunkAction.NEW_EMBED || chunk.getAction() == ChunkAction.RE_EMBED) {
                         String key = "chunk-" + chunkIndex++;
                         String vectorId = UUID.randomUUID().toString();
-                        
+
                         allChunks.add(new BatchChunkInfo(
                                 key,
                                 vectorId,
@@ -571,7 +570,7 @@ public class IngestionJobService {
             // ═══════════════════════════════════════════════════════════════════════
             var objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var mappingNode = objectMapper.createObjectNode();
-            
+
             for (BatchChunkInfo info : allChunks) {
                 var chunkNode = objectMapper.createObjectNode();
                 chunkNode.put("docId", info.docId());
@@ -595,7 +594,7 @@ public class IngestionJobService {
             for (BatchChunkInfo info : allChunks) {
                 var request = objectMapper.createObjectNode();
                 request.put("key", info.key());
-                
+
                 var requestBody = objectMapper.createObjectNode();
                 var content = objectMapper.createObjectNode();
                 var parts = objectMapper.createArrayNode();
@@ -604,11 +603,11 @@ public class IngestionJobService {
                 parts.add(textPart);
                 content.set("parts", parts);
                 requestBody.set("content", content);
-                
+
                 if (embeddingDim != 3072) {
                     requestBody.put("output_dimensionality", embeddingDim);
                 }
-                
+
                 request.set("request", requestBody);
                 requestsArray.add(request);
             }
@@ -882,25 +881,32 @@ public class IngestionJobService {
         log.info("┌─────────────────────────────────────────────────────────────────────────┐");
         log.info("│ PROCESSING LEGACY INGESTION (Per-Document Batching)                    │");
         log.info("└─────────────────────────────────────────────────────────────────────────┘");
-        
+
         int failures = 0;
-        String embeddingModel = aiProperties.getEmbedding().getModel();
-        int embeddingDim = aiProperties.getEmbedding().getDimension();
+        // Resolve embedding model from database config, not application.yml
+        var resolvedEmbeddingConfig = modelResolver.defaultEmbeddingConfig()
+                .orElseThrow(() -> new IllegalStateException("No default embedding model configured"));
+        String embeddingModel = resolvedEmbeddingConfig.getName();
+        int embeddingDim = resolvedEmbeddingConfig.getDimension() != null
+                ? resolvedEmbeddingConfig.getDimension()
+                : aiProperties.getEmbedding().getDimension();
+        // Use the resolved vector store from database config
+        VectorStore resolvedVectorStore = modelResolver.ingestionVectorStore();
 
         for (int i = 0; i < files.size(); i++) {
             UploadedFile file = files.get(i);
             DocIngestProgress dp = job.getDocuments().get(i);
             String source = dp.getSource();
             String docType = dp.getDocType();
-            
+
             log.info("┌─────────────────────────────────────────────────────────────────────────┐");
             log.info("│ Processing: {} [{}/{}]", file.name(), i + 1, files.size());
             log.info("└─────────────────────────────────────────────────────────────────────────┘");
-            
+
             try {
                 dp.setStatus("PARSING");
                 publish(job);
-                
+
                 String ext = extension(file.name());
                 if (!TEXT_EXT.contains(ext)) {
                     log.warn("  → Unsupported file type: .{}", ext);
@@ -946,22 +952,22 @@ public class IngestionJobService {
                 // STEP 1: Batch delete existing vectors for this document
                 // ═══════════════════════════════════════════════════════════════════
                 log.debug("  → Deactivating existing chunks for docId: {}", docId);
-                deactivateExisting(docId);
+                deactivateExisting(docId, resolvedVectorStore);
 
                 // ═══════════════════════════════════════════════════════════════════
                 // STEP 2: Batch embed all chunks in ONE vectorStore.add() call
                 // ═══════════════════════════════════════════════════════════════════
                 log.debug("  → Batch embedding {} chunk(s) in ONE call...", chunks.size());
-                
+
                 List<Document> documentsToEmbed = new ArrayList<>();
                 List<KbChunkRegistry> registryRows = new ArrayList<>();
                 LocalDateTime now = LocalDateTime.now();
-                
+
                 for (ChunkDocument chunk : chunks) {
                     String vectorId = UUID.randomUUID().toString();
-                    
+
                     documentsToEmbed.add(new Document(vectorId, chunk.getEmbedContent(), chunk.getMetadata()));
-                    
+
                     registryRows.add(KbChunkRegistry.builder()
                             .docId(chunk.getDocId())
                             .section(chunk.getSection())
@@ -973,16 +979,16 @@ public class IngestionJobService {
                             .active(true)
                             .build());
                 }
-                
+
                 // ONE embedding call for all chunks
                 long embedStart = System.currentTimeMillis();
-                vectorStore.add(documentsToEmbed);
+                resolvedVectorStore.add(documentsToEmbed);
                 long embedTime = System.currentTimeMillis() - embedStart;
-                
-                log.info("  ✓ Batch embedded {} chunk(s) in {}ms (avg {}ms/chunk)", 
-                        chunks.size(), embedTime, 
+
+                log.info("  ✓ Batch embedded {} chunk(s) in {}ms (avg {}ms/chunk)",
+                        chunks.size(), embedTime,
                         chunks.isEmpty() ? 0 : embedTime / chunks.size());
-                
+
                 // Update progress - all chunks done
                 dp.setChunksDone(chunks.size());
                 publish(job);
@@ -1025,13 +1031,13 @@ public class IngestionJobService {
                                 .status("ACTIVE")
                                 .build())
                 );
-                
+
                 dp.setStatus("COMMITTED");
                 dp.setMessage(registryRows.size() + " chunk(s) embedded");
                 publish(job);
-                
+
                 log.info("  ✓ COMMITTED: {} chunk(s) embedded", registryRows.size());
-                
+
             } catch (Exception e) {
                 log.error("  ✗ FAILED: {} - {}", file.name(), e.getMessage(), e);
                 dp.setStatus("FAILED");
@@ -1049,7 +1055,7 @@ public class IngestionJobService {
                 .filter(d -> "COMMITTED".equals(d.getStatus()))
                 .mapToInt(DocIngestProgress::getChunksDone)
                 .sum();
-        
+
         String corpora = job.getDocuments().stream().map(DocIngestProgress::getSource).distinct().sorted()
                 .reduce((a, b) -> a + "+" + b).orElse(job.getSource());
         auditRepo.save(AiConfigAudit.builder()
@@ -1057,7 +1063,7 @@ public class IngestionJobService {
                 .action("Bulk uploaded documents (batch)")
                 .detail(committed + "/" + files.size() + " file(s), " + totalChunks + " chunk(s) (" + corpora + " corpus)")
                 .build());
-        
+
         log.info("╔══════════════════════════════════════════════════════════════════════════╗");
         log.info("║                    LEGACY INGESTION COMPLETE                             ║");
         log.info("╠══════════════════════════════════════════════════════════════════════════╣");
@@ -1070,7 +1076,7 @@ public class IngestionJobService {
      * Batch deactivates all existing chunks for a document.
      * Deletes vectors in ONE call, then batch-updates registry.
      */
-    private void deactivateExisting(String docId) {
+    private void deactivateExisting(String docId, VectorStore targetStore) {
         List<KbChunkRegistry> existing = registry.findAll().stream()
                 .filter(r -> r.isActive() && docId.equals(r.getDocId()))
                 .toList();
@@ -1079,7 +1085,7 @@ public class IngestionJobService {
             return;
         }
         log.debug("    → Found {} existing chunk(s) to deactivate", existing.size());
-        
+
         // Batch delete vectors
         List<String> vectorIds = existing.stream()
                 .filter(r -> r.getVectorId() != null)
@@ -1087,13 +1093,13 @@ public class IngestionJobService {
                 .toList();
         try {
             if (!vectorIds.isEmpty()) {
-                vectorStore.delete(vectorIds);
+                targetStore.delete(vectorIds);
                 log.trace("    → Batch deleted {} vector(s) from store", vectorIds.size());
             }
         } catch (Exception e) {
             log.warn("    → Could not delete old vectors for {}: {}", docId, e.getMessage());
         }
-        
+
         // Batch update registry
         existing.forEach(r -> { r.setActive(false); r.setVectorId(null); });
         registry.saveAll(existing);
