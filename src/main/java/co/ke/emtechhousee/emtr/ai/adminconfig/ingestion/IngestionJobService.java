@@ -221,12 +221,20 @@ public class IngestionJobService {
         log.info("┌─────────────────────────────────────────────────────────────────────────┐");
         log.info("│ PROCESSING PLAN-BASED INGESTION (Per-Document Batching)                │");
         log.info("└─────────────────────────────────────────────────────────────────────────┘");
-        
+
         int failures = 0;
-        String embeddingModel = aiProperties.getEmbedding().getModel();
-        int embeddingDim = aiProperties.getEmbedding().getDimension();
+        // Resolve embedding model from database config, not application.yml
+        var resolvedEmbeddingConfig = modelResolver.defaultEmbeddingConfig()
+                .orElseThrow(() -> new IllegalStateException("No default embedding model configured"));
+        String embeddingModel = resolvedEmbeddingConfig.getName();
+        int embeddingDim = resolvedEmbeddingConfig.getDimension() != null
+                ? resolvedEmbeddingConfig.getDimension()
+                : aiProperties.getEmbedding().getDimension();
+        // Use the resolved vector store from database config
+        VectorStore resolvedVectorStore = modelResolver.ingestionVectorStore();
         LocalDateTime now = LocalDateTime.now();
         
+
         log.debug("→ Embedding model: {}", embeddingModel);
         log.debug("→ Embedding dimension: {}", embeddingDim);
 
