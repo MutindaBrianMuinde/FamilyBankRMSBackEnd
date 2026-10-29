@@ -9,7 +9,9 @@ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.repository.ReconBranchesRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationMovement;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
+import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationMovementRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.Reports.SummaryExcelStyles;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType;
@@ -87,6 +89,7 @@ public class SummaryService {
     private final FileConfigRepository fileConfigRepository;
     private final TransactionsRepository transactionsRepository;
     private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
+    private final CreditAmortizationTrackerRepository creditAmortizationTrackerRepository;
     private final ChargeIdentifierRepository chargeIdentifierRepository;
     private final ReconBranchesRepository reconBranchesRepository;
     private final AuditTrailProvider audit;
@@ -630,9 +633,6 @@ public class SummaryService {
                     if (item.outputName != null && !item.outputName.isBlank()) {
                         registerOutputValue(computedValues, item.outputName, value);
                     }
-                    // Keyed by id, not getGlNumber() — a module can have multiple GL rows sharing
-                    // the same GL number (e.g. one per currency), which would otherwise silently
-                    // collide into a single map entry and drop every GL but the last one processed.
                     valuesByGl.put(String.valueOf(gl.getId()), value);
                 }
                 rows.add(new SummaryPreviewRow(label, valuesByGl));
@@ -1127,19 +1127,15 @@ public class SummaryService {
             );
         }
 
-        Row row = sheet.createRow(rowIdx);
-        row.setHeightInPoints(24);
-        int currentExcelRow = row.getRowNum() + 1;
-
-        createCell(row, 0, resolveWorksheetLabel(item, activeGls, reconDate, sessionId, branchContext), null);
+        boolean calculated = isCalculatedWorksheetKind(item.kind);
+        double[] values = new double[activeGls.size()];
 
         for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
             GlMaintenance gl = activeGls.get(glIndex);
             Map<String, Double> computedValues = computedValuesByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
-            Map<String, OutputCellRef> outputCells = outputCellsByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
             double value;
 
-            if (isCalculatedWorksheetKind(item.kind)) {
+            if (calculated) {
                 value = evaluateWorksheetCalculationValue(item, calculationMap, gl, reconDate, customBalances, sessionId, computedValues, configuredStatusSections, branchContext);
             } else {
                 Double cachedValue = findOutputValue(computedValues, item.source);
@@ -1155,9 +1151,28 @@ public class SummaryService {
                 registerOutputValue(computedValues, item.outputName, value);
             }
 
+            values[glIndex] = value;
+        }
+
+        // Direct (non-calculated) values that are zero for every GL are omitted entirely — label included — per reporting requirement.
+        if (!calculated && isZeroAcrossAllGls(values)) {
+            return rowIdx;
+        }
+
+        Row row = sheet.createRow(rowIdx);
+        row.setHeightInPoints(24);
+        int currentExcelRow = row.getRowNum() + 1;
+
+        createCell(row, 0, resolveWorksheetLabel(item, activeGls, reconDate, sessionId, branchContext), null);
+
+        for (int glIndex = 0; glIndex < activeGls.size(); glIndex++) {
+            GlMaintenance gl = activeGls.get(glIndex);
+            Map<String, OutputCellRef> outputCells = outputCellsByGl.computeIfAbsent(gl.getId(), key -> new HashMap<>());
+            double value = values[glIndex];
+
             int valueColumnIndex = SUMMARY_DATA_START_COLUMN + glIndex;
             Cell cell = row.createCell(valueColumnIndex);
-            if (isCalculatedWorksheetKind(item.kind)) {
+            if (calculated) {
                 String excelFormula = buildWorksheetExcelFormula(item, calculationMap, outputCells);
                 if (excelFormula != null && !excelFormula.isBlank()) {
                     cell.setCellFormula(excelFormula);
@@ -1175,6 +1190,15 @@ public class SummaryService {
         }
 
         return rowIdx + 1;
+    }
+
+    private boolean isZeroAcrossAllGls(double[] values) {
+        for (double value : values) {
+            if (Math.abs(value) > 0.0001) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int renderBranchSeparatorRow(Sheet sheet, int rowIdx, int glCount, SummaryExcelStyles styles) {
@@ -3330,6 +3354,41 @@ public class SummaryService {
         return sb.toString().trim();
     }
 
+    // Direct total for credit-amortization-enabled GLs — reads straight off
+    // CreditAmortizationTracker instead of resolving/summing live Transactions rows, since the
+    // tracker already holds the exact per-day amount for the requested status. Returns null
+    // (caller falls back to the Transactions-based path) when the tracker doesn't apply: a
+    // non-amortization GL, a branch-split render (the tracker has no branch column), or an
+    // unresolvable status.
+    private Double resolveCreditAmortizationTrackerAmount(
+            boolean creditAmortizationEnabled,
+            BranchRenderContext branchContext,
+            GlMaintenance gl,
+            SourceType sourceType,
+            Date reconDate,
+            String status,
+            boolean includePending,
+            String creditDebit
+    ) {
+        if (!creditAmortizationEnabled || branchContext != null || status == null || status.isBlank() || reconDate == null) {
+            return null;
+        }
+        List<String> statuses = includePending
+                ? List.of(status.toLowerCase(Locale.ROOT), CONSTANTS.PENDING.toLowerCase(Locale.ROOT))
+                : List.of(status.toLowerCase(Locale.ROOT));
+
+        BigDecimal sum;
+        if (creditDebit != null && !creditDebit.isBlank()) {
+            String tranType = "credit".equalsIgnoreCase(creditDebit) ? "C" : "D";
+            sum = creditAmortizationTrackerRepository.sumTranAmountByGlAndSourceAndTranTypeAndReconDateWindowAndStatuses(
+                    gl, sourceType, tranType, reconDate, statuses);
+        } else {
+            sum = creditAmortizationTrackerRepository.sumSignedTranAmountByGlAndSourceAndReconDateWindowAndStatuses(
+                    gl, sourceType, reconDate, statuses);
+        }
+        return sum != null ? sum.doubleValue() : 0.0;
+    }
+
     private double resolveValue(
             String key,
             GlMaintenance gl,
@@ -3361,6 +3420,7 @@ public class SummaryService {
             BranchRenderContext branchContext
     ) {
         if (key == null) return 0.0;
+        boolean creditAmortizationEnabled = gl != null && gl.getModuleType() != null && Boolean.TRUE.equals(gl.getModuleType().getCreditAmortizationEnabled());
         String normalizedKey = extractBaseSourceKey(key);
         BalanceSourceSelection selection = applyBranchSelection(parseBalanceSourceSelection(key), branchContext);
         Double numericLiteral = parseNumericLiteral(normalizedKey);
@@ -3452,7 +3512,11 @@ public class SummaryService {
                         branchContext
                 );
 
-                baseAmount = sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount, reconDate);
+                Double trackerBaseAmount = resolveCreditAmortizationTrackerAmount(
+                        creditAmortizationEnabled, branchContext, gl, sourceType, reconDate, status, includePending, creditDebit);
+                baseAmount = trackerBaseAmount != null
+                        ? trackerBaseAmount
+                        : sumTransactionsByCreditDebit(baseTransactions, creditDebit, includePending, useOriginalAmount, reconDate);
 
                 if (extractStatus.contains("charge")) {
                     if (configuredSection != null && configuredSection.usesInlineCharges()) {
@@ -3481,6 +3545,12 @@ public class SummaryService {
                 }
 
                 return baseAmount + chargesTotal;
+            }
+
+            Double trackerAmount = resolveCreditAmortizationTrackerAmount(
+                    creditAmortizationEnabled, branchContext, gl, sourceType, reconDate, extractStatus, false, creditDebit);
+            if (trackerAmount != null) {
+                return trackerAmount;
             }
 
             return sumTransactionsByCreditDebit(
@@ -3836,11 +3906,6 @@ public class SummaryService {
                 : transactionsRepository.sumTranAmountByStatusAndSource(status, gl, reconDate, sourceType);
     }
 
-    // Package-private (reused by MonthlyReportService) — the exact same lookup the
-    // "status_<x>_plus_pending..._source/_destination" worksheet-key path uses, so a section
-    // built from a status key like "status_balance_plus_pending_split_credits_debits_debit_source"
-    // and a caller going straight to the underlying status/creditDebit/includePending arguments
-    // resolve to the identical outstanding-tracker-backed transaction set.
     List<Transactions> findTransactionsByStatus(
             String status,
             GlMaintenance gl,
@@ -3887,6 +3952,24 @@ public class SummaryService {
             String creditDebit,
             boolean outstandingOnly
     ) {
+
+        // Credit-amortization-enabled modules: the record listing comes off
+        // CreditAmortizationTracker's window (firstSeenDate..lastSeenDate) regardless of
+        // includePending — a plain (non-"_plus_pending") status key needs this exactly as much
+        // as a composite one, since a tracker row's window can now span many days past its own
+        // reconDate (the amount-unchanged compaction), which the plain
+        // findByStatusIgnoreCaseAndGlAndDateAndSource path below knows nothing about.
+        if (gl != null && gl.getModuleType() != null && Boolean.TRUE.equals(gl.getModuleType().getCreditAmortizationEnabled())
+                && status != null && !status.isBlank() && reconDate != null) {
+            List<Transactions> txs = transactionsRepository.findByOutstandingStatusAtReconDateAndSourceCreditAmortization(status, gl, reconDate, sourceType);
+            if (outstandingOnly) {
+                txs = txs.stream()
+                        .filter(tx -> tx.getReconDate() == null || !tx.getReconDate().equals(reconDate))
+                        .toList();
+            }
+            return filterTransactionsByBranch(filterTransactionsByCreditDebit(txs, creditDebit), null);
+        }
+
         if (includePending) {
             List<Transactions> txs = sessionId != null
                     ? transactionsRepository.findByOutstandingStatusAtReconDateAndSourceAndSession(status, gl, reconDate, sourceType, sessionId)
@@ -4705,6 +4788,10 @@ public class SummaryService {
             Date reportReconDate,
             boolean applyDefaultRrnSort
     ) {
+        if (txs == null || txs.isEmpty()) {
+            return rowIdx;
+        }
+
         List<StatusDisplayColumn> resolvedColumns = (columns == null || columns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : columns;
         List<Transactions> orderedTransactions = applyDefaultRrnSort ? sortTransactionsByRrn(txs) : txs;
 
@@ -5357,6 +5444,53 @@ public class SummaryService {
         return amount;
     }
 
+    // Scoped to the Balance/Pending section for credit-amortization-enabled modules: a debit's
+    // live tran_amount reflects amortization up to NOW, not up to reportReconDate. Instead of
+    // reconstructing (original_amount minus ledger movements), read the exact value straight off
+    // CreditAmortizationTracker — one row per day that debit was touched by recon, so its
+    // tran_amount for a given day is a direct lookup, not a subtraction. Every other section
+    // (Resolved, charges, non-amortization modules, etc.) keeps reading the live value unchanged.
+    private double resolveTranAmountColumnValue(Transactions tx, boolean useSignedAmounts, Date reportReconDate) {
+        BigDecimal amount = shouldReconstructTranAmountAsOfDate(tx, reportReconDate)
+                ? resolveCreditAmortizationTrackedAmount(tx, reportReconDate)
+                : tx.getTranAmount();
+        amount = amount != null ? amount : BigDecimal.ZERO;
+        if (!useSignedAmounts) {
+            return amount.doubleValue();
+        }
+        return "D".equalsIgnoreCase(tx.getTranType()) ? -amount.doubleValue() : amount.doubleValue();
+    }
+
+    private boolean shouldReconstructTranAmountAsOfDate(Transactions tx, Date reportReconDate) {
+        if (tx == null || reportReconDate == null || tx.getTranType() == null) {
+            return false;
+        }
+        ModuleType moduleType = tx.getModuleType();
+        if (moduleType == null || !Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())) {
+            return false;
+        }
+        // The side being amortized down (tracked toward Resolved) is debits normally, but
+        // credits for a reversed (amortizeCredits) module — see CreditService.
+        String balanceSideType = Boolean.TRUE.equals(moduleType.getAmortizeCredits()) ? "C" : "D";
+        if (!balanceSideType.equalsIgnoreCase(tx.getTranType())) {
+            return false;
+        }
+        String status = tx.getStatus();
+        return status != null && (status.equalsIgnoreCase(CONSTANTS.PENDING) || status.equalsIgnoreCase("Balance"));
+    }
+
+    BigDecimal resolveCreditAmortizationTrackedAmount(Transactions tx, Date asOfDate) {
+
+        if (tx.getId() == null || asOfDate == null) {
+            return BigDecimal.ZERO;
+        }
+
+        return creditAmortizationTrackerRepository
+                .findByTransactionIdAndReconDateBetween(tx.getId(), asOfDate)
+                .map(CreditAmortizationTracker::getTranAmount)
+                .orElse(BigDecimal.ZERO);
+    }
+
     private double sumTransactionAmounts(List<Transactions> transactions) {
         return transactions.stream()
                 .mapToDouble(this::toSignedAmount)
@@ -5441,7 +5575,7 @@ public class SummaryService {
             case "status" -> tx.getStatus();
             case "source" -> tx.getSource() != null ? tx.getSource().name() : "";
             case "tranType" -> tx.getTranType();
-            case "tranAmount" -> useSignedAmounts ? toSignedAmount(tx) : (tx.getTranAmount() != null ? tx.getTranAmount().doubleValue() : 0.0);
+            case "tranAmount" -> resolveTranAmountColumnValue(tx, useSignedAmounts, reportReconDate);
             case "absoluteValue" -> toSignedAmount(tx);
             case "totalAmount" -> tx.getTotalAmount();
             case "commissionAmount" -> tx.getCommissionAmount();
@@ -5485,13 +5619,7 @@ public class SummaryService {
         };
     }
 
-    // A debit's raw original_amount is an immutable snapshot from when it was first
-    // ingested — it never reflects amortization. A report for date D wants the balance the
-    // debit carried INTO D (i.e. original_amount minus everything applied strictly before D),
-    // not the untouched day-one figure. Shared by the Movement Breakdown "originalAmount"
-    // column, resolveSectionAmount() (the "Sum Using Original Amount (pre-amortization)"
-    // balance/status config toggle), and (public, called from DynamicAnalyticsService) the
-    // plain transactions Excel export's totalAmount column — one calculation, several callers.
+
     public BigDecimal computeOriginalAmountAsOf(Transactions tx, Date asOfDate) {
         if (tx == null || tx.getOriginalAmount() == null) {
             return null;
@@ -5505,8 +5633,26 @@ public class SummaryService {
     }
 
     private Object resolveOriginalAmountAsOfReportDate(Transactions tx, Date reportReconDate) {
-        BigDecimal value = computeOriginalAmountAsOf(tx, reportReconDate);
+        BigDecimal value = resolveCreditAmortizationEnabledOriginalAmount(tx, reportReconDate);
+        if (value == null) {
+            value = computeOriginalAmountAsOf(tx, reportReconDate);
+        }
         return value != null ? value : "";
+    }
+
+
+    private BigDecimal resolveCreditAmortizationEnabledOriginalAmount(Transactions tx, Date reportReconDate) {
+        if (tx == null || tx.getId() == null || reportReconDate == null) {
+            return null;
+        }
+        ModuleType moduleType = tx.getModuleType();
+        if (moduleType == null || !Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())) {
+            return null;
+        }
+        return creditAmortizationTrackerRepository
+                .findByTransactionIdAndReconDateBetween(tx.getId(), reportReconDate)
+                .map(CreditAmortizationTracker::getPreviousAmount)
+                .orElse(null);
     }
 
     private Object resolveTransactionFieldValue(Transactions tx, String fieldName) {

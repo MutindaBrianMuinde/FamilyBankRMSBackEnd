@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository;
 
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.FileDestinationDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.SourceLocationFileConfigDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
@@ -87,5 +88,64 @@ public interface SourceLocationRepository extends JpaRepository<SourceLocation, 
 
     @Query("SELECT s FROM SourceLocation s LEFT JOIN FETCH s.reconFileConfig WHERE s.id = :id")
     Optional<SourceLocation> findByIdWithFileConfig(@Param("id") Long id);
+
+    Optional<SourceLocation> findByReconFileConfig_Id(Long fileConfigId);
+    List<SourceLocation> findAllByReconFileConfig_Id(Long fileConfigId);
+
+    /**
+     * Returns every (fileName, localPath) destination mapping for the given GL
+     * maintenance and file-config source type, in a single query.
+     *
+     * <p>Used by the batch file-move workflow so that each renamed staging file
+     * can be routed to the {@code localPath} of the {@code FileConfig} that owns
+     * it. Scoped by {@code glMaintenanceId} + {@code sourceType} because all file
+     * configs in a module share one staging path; one read replaces the former
+     * per-file lookups.
+     *
+     * <p>Note: {@code sourceType} here is
+     * {@code co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType}
+     * (the file-config enum), not the source-location enum imported above.
+     */
+    @Query("""
+        SELECT new co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.FileDestinationDTO(
+            fc.fileName, sl.localPath)
+        FROM SourceLocation sl
+        JOIN sl.reconFileConfig fc
+        WHERE fc.glMaintenance.id = :glMaintenanceId
+          AND fc.sourceType = :sourceType
+          AND fc.deletedBy IS NULL
+          AND sl.localPath IS NOT NULL
+        """)
+    List<FileDestinationDTO> findFileDestinations(
+            @Param("glMaintenanceId") Long glMaintenanceId,
+            @Param("sourceType") co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType sourceType);
+
+    /**
+     * Returns (fileName, localPath) destination mappings for ONLY the given set of
+     * file names, in a single query. This is the targeted lookup used by the batch
+     * move: each renamed staging file's key (its name with the date+extension
+     * stripped) is collected into {@code fileNames}, and only those configs are
+     * fetched — never a blind scan of all destination configs (prod has very many).
+     *
+     * <p>Callers should include both the bare key and the key with a trailing
+     * underscore in {@code fileNames}, since the stored {@code fileName} may or may
+     * not carry a trailing underscore; the Java side then normalizes for matching.
+     *
+     * <p>{@code sourceType} is the file-config enum
+     * {@code co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType}.
+     */
+    @Query("""
+        SELECT new co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.FileDestinationDTO(
+            fc.fileName, sl.localPath)
+        FROM SourceLocation sl
+        JOIN sl.reconFileConfig fc
+        WHERE fc.sourceType = :sourceType
+          AND fc.fileName IN :fileNames
+          AND fc.deletedBy IS NULL
+          AND sl.localPath IS NOT NULL
+        """)
+    List<FileDestinationDTO> findFileDestinationsByFileNames(
+            @Param("fileNames") java.util.Collection<String> fileNames,
+            @Param("sourceType") co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.Enums.SourceType sourceType);
 }
 

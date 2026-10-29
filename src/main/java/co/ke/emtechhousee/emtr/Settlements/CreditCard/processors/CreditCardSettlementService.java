@@ -23,6 +23,7 @@ import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Repository.ReconMgtRepo;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceValidationException;
+import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
@@ -186,59 +187,104 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                        "module",        moduleType.getModuleName()),
                 "Credit settlement initiated by " + getCurrentUser() + " for " + request.getSettlementDate());
 
-        // Shared mutable counters — aggregated across both files
         Counters c = new Counters();
         List<Settlements> batch = new ArrayList<>();
 
-        String movementsPath = null;
-        String feesPath = null;
-
         try {
+
             FileConfig reconFileConfig = fileConfigRepository
-                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.SETTLEMENT)
+                    .findByGlMaintenanceIdAndFileType(
+                            glMaintenance.getId(),
+                            FileType.SETTLEMENT)
                     .orElseThrow(() -> new RuntimeException(
-                            "Movements File config not found for GL Maintenance: " + glMaintenance.getId()));
+                            "Movements File config not found for GL Maintenance: "
+                                    + glMaintenance.getId()));
 
             FileConfig feeFileConfig = fileConfigRepository
-                    .findByGlMaintenanceIdAndFileType(glMaintenance.getId(), FileType.CHARGES)
+                    .findByGlMaintenanceIdAndFileType(
+                            glMaintenance.getId(),
+                            FileType.CHARGES)
                     .orElseThrow(() -> new RuntimeException(
-                            "Fees File config not found for GL Maintenance: " + glMaintenance.getId()));
-        
+                            "Fees File config not found for GL Maintenance: "
+                                    + glMaintenance.getId()));
 
             SourceLocation sourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(reconFileConfig.getId())
                     .orElseThrow(() -> new RuntimeException(
-                            "Movement Source location not found for file config: " + reconFileConfig.getId()));
+                            "Movement Source location not found for file config: "
+                                    + reconFileConfig.getId()));
 
             SourceLocation feeSourceLocation = sourceLocationRepository
                     .findByReconFileConfigId(feeFileConfig.getId())
                     .orElseThrow(() -> new RuntimeException(
-                            "Fee Source location not found for file config: " + feeFileConfig.getId()));        
+                            "Fee Source location not found for file config: "
+                                    + feeFileConfig.getId()));
 
             FileConfig movementFileConfig = sourceLocation.getReconFileConfig();
             FileConfig feeMovementFileConfig = feeSourceLocation.getReconFileConfig();
 
+            /*
+             * Resolve folder path from SourceLocation configuration.
+             *
+             * Example:
+             * /home/kennyweche/DevApps/Springboot/recon_data/Credit_CARDS/{date:dd.MM.yyyy}-Afternoon/
+             *
+             * For 2026-09-22:
+             * /home/kennyweche/DevApps/Springboot/recon_data/Credit_CARDS/22.09.2026-Afternoon/
+             */
+            String configuredPath = sourceLocation.getLocalPath();
 
+            if (configuredPath == null || configuredPath.trim().isEmpty()) {
+                throw new ResourceNotFoundException(
+                        "Credit Card SourceLocation local path is not configured for FileConfig id: "
+                                + movementFileConfig.getId());
+            }
 
-            String basePath   = normaliseTrailingSlash(sourceLocation.getLocalPath());
-            String folderName = buildFolderName(request.getSettlementDate());
-            String folderPath = basePath + folderName + "/";
-            
-            String movementsFileName = buildMovementsFileName(movementFileConfig, request.getSettlementDate());
-            String feesFileName      = buildFeesFileName(feeMovementFileConfig, request.getSettlementDate());
+            Date settlementDate = parseDate(request.getSettlementDate());
 
-            // folderPath already ends with "/"  e.g. /base/05.05.2026-Afternoon/
-            parseMovementsFile(folderPath, movementsFileName, moduleType, glMaintenance,
-                    request.getSettlementDate(), batch, c);
+            String dateFolderSegment =
+                    new SimpleDateFormat("dd.MM.yyyy").format(settlementDate);
 
-            parseFeesFile(folderPath, feesFileName, moduleType, glMaintenance,
-                    request.getSettlementDate(), batch, c);
+            String folderPath = configuredPath
+                    .replace("{date:dd.MM.yyyy}", dateFolderSegment);
 
-           
-            log.info("Looking for movements file: {}/{}", folderPath, movementsFileName);
-            log.info("Looking for fees file     : {}/{}", folderPath, feesFileName);
+            folderPath = normaliseTrailingSlash(folderPath);
 
-            
+            log.info("Resolved Credit Card settlement path: {}", folderPath);
+
+            String movementsFileName =
+                    buildMovementsFileName(
+                            movementFileConfig,
+                            request.getSettlementDate());
+
+            String feesFileName =
+                    buildFeesFileName(
+                            feeMovementFileConfig,
+                            request.getSettlementDate());
+
+            log.info("Resolved Credit Card movements file: {}", movementsFileName);
+            log.info("Resolved Credit Card fees file: {}", feesFileName);
+
+           parseMovementsFile(
+                    folderPath,
+                    movementsFileName,
+                    "movement",                       // ← keyword fallback
+                    moduleType,
+                    glMaintenance,
+                    request.getSettlementDate(),
+                    batch,
+                    c);
+
+            parseFeesFile(
+                    folderPath,
+                    feesFileName,
+                    new String[]{"Credit Card Fees", "creditcardfees", "fees"}, // ← priority order
+                    moduleType,
+                    glMaintenance,
+                    request.getSettlementDate(),
+                    batch,
+                    c);
+
             if (!batch.isEmpty()) {
                 settlementsRepository.saveAll(batch);
                 batch.clear();
@@ -256,11 +302,24 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             return SettlementProcessResponse.builder()
                     .status("SUCCESS")
                     .message("Credit Card settlement processed successfully (movements + fees)")
-                    .resolvedFilePath(movementsPath)
+                    .resolvedFilePath(folderPath)
                     .totalLinesRead(c.read)
                     .totalInserted(c.inserted)
                     .totalSkipped(c.skipped)
                     .build();
+
+        } catch (ResourceNotFoundException ex) {
+            // ── File not found: audit, persist FAILED, then rethrow ──
+            log.error("Credit file not found: {}", ex.getMessage());
+            audit.log("Credit Card Movements", AuditEventType.INITIATE, AuditEventStatus.FAILED,
+                    Map.of("moduleTypeId", request.getModuleTypeId(),
+                           "date",         request.getSettlementDate(),
+                           "module",        moduleType.getModuleName(),
+                           "error",         ex.getMessage()),
+                    "Settlement FAILED - file not found: " + ex.getMessage());
+
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
+            throw ex;   // rethrow to global handler → HTTP 404
 
         } catch (Exception ex) {
             log.error("Credit settlement FAILED for moduleTypeId={}, date={}: {}",
@@ -273,13 +332,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                            "error",         String.valueOf(ex.getMessage())),
                     "Credit settlement FAILED for " + request.getSettlementDate() + ": " + ex.getMessage());
 
-            try {
-                reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
-                        executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
-                        ReconMgtStatus.FAILED, null);
-            } catch (Exception statusEx) {
-                log.error("Could not persist FAILED status: {}", statusEx.getMessage(), statusEx);
-            }
+            persistFailedStatus(moduleType, glMaintenance, processingDate, executionStartTime, request);
 
             return SettlementProcessResponse.builder()
                     .status("FAILED")
@@ -292,6 +345,20 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
     }
 
 
+    private void persistFailedStatus(ModuleType moduleType, GlMaintenance glMaintenance,
+                                  Date processingDate, Instant executionStartTime,
+                                  SettlementProcessRequest request) {
+        try {
+            reconMgtService.saveReconMgtDetails(moduleType, List.of(glMaintenance), processingDate,
+                    executionStartTime, Instant.now(), ModuleType.ProcessType.SETTLEMENT,
+                    ReconMgtStatus.FAILED, null);
+        } catch (Exception statusEx) {
+            log.error("Could not persist FAILED status for moduleTypeId={}, date={}: {}",
+                    request.getModuleTypeId(), request.getSettlementDate(),
+                    statusEx.getMessage(), statusEx);
+        }
+    }
+
 
     /**
      * Resolves a file as an InputStream, transparently handling both:
@@ -302,46 +369,127 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
      * @param fileName    the target file name inside the folder
      * @return            InputStream pointing at the file content
      */
-    private InputStream resolveFileStream(String folderPath, String fileName) throws IOException {
-        // ── 1. Try plain file first
+    private InputStream resolveFileStream(String folderPath, String fileName, String... keywords) throws IOException {
+
+        // ── 1. Exact plain file
         File plainFile = new File(folderPath + fileName);
         if (plainFile.exists()) {
-            log.info("Resolved plain file: {}", plainFile.getAbsolutePath());
+            log.info("Resolved plain file by exact name: {}", plainFile.getAbsolutePath());
             return new FileInputStream(plainFile);
         }
 
-        // ── 2. Try zip archive alongside the folder 
-        //       Convention: if folderPath = /base/05.05.2026-Afternoon/
-        //       the zip is expected at  /base/05.05.2026-Afternoon.zip
-        String zipPath = folderPath.endsWith("/") ? folderPath.substring(0, folderPath.length() - 1) + ".zip" : folderPath + ".zip";
+        // ── 2. Keyword scan in plain folder
+        File dir = new File(folderPath);
+        if (dir.isDirectory()) {
+            File match = findFileByKeywords(dir.listFiles(), fileName, keywords);
+            if (match != null) {
+                log.info("Resolved plain file by keyword(s) {}: {}",
+                        Arrays.toString(keywords), match.getAbsolutePath());
+                return new FileInputStream(match);
+            }
+        }
+
+        // ── 3. Zip archive alongside folder
+        String zipPath = folderPath.endsWith("/")
+                ? folderPath.substring(0, folderPath.length() - 1) + ".zip"
+                : folderPath + ".zip";
 
         File zipFile = new File(zipPath);
         if (!zipFile.exists()) {
-            throw new RuntimeException("File not found as plain file (" + plainFile.getAbsolutePath() + ") or inside zip (" + zipPath + ")");
+            throw new ResourceNotFoundException(
+                    "File not found as plain file (" + plainFile.getAbsolutePath()
+                            + ") or inside zip (" + zipPath + ")");
         }
 
-        // ── 3. Stream the entry from the zip without extracting 
-        //       Entry path inside zip mirrors the folder structure:
-        //       e.g.  05.05.2026-Afternoon/Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv
-        String folderName = new File(folderPath.endsWith("/") ? folderPath.substring(0, folderPath.length() - 1) : folderPath).getName();
+        String folderName = new File(
+                folderPath.endsWith("/")
+                        ? folderPath.substring(0, folderPath.length() - 1)
+                        : folderPath).getName();
 
         String entryName = folderName + "/" + fileName;
 
+        // ── 3a. Pass 1: enumerate entries so we can honour keyword priority
+        String targetEntry = null;
+        List<String> entryNames = new ArrayList<>();
+        try (ZipInputStream scan = new ZipInputStream(new FileInputStream(zipFile))) {
+            ZipEntry e;
+            while ((e = scan.getNextEntry()) != null) {
+                if (!e.isDirectory()) {
+                    entryNames.add(e.getName().replace("\\", "/"));
+                }
+                scan.closeEntry();
+            }
+        }
+
+        // 3a-i. exact match
+        for (String name : entryNames) {
+            if (name.equals(entryName) || name.endsWith("/" + fileName)) {
+                targetEntry = name;
+                break;
+            }
+        }
+
+        // 3a-ii. keyword match — iterate keywords in priority order
+        if (targetEntry == null && keywords != null) {
+            outer:
+            for (String kw : keywords) {
+                if (kw == null || kw.isEmpty()) continue;
+                String normKw = normalizeName(kw);
+                for (String name : entryNames) {
+                    String base = name.substring(name.lastIndexOf('/') + 1);
+                    if (normalizeName(base).contains(normKw)) {
+                        targetEntry = name;
+                        break outer;
+                    }
+                }
+            }
+        }
+
+        if (targetEntry == null) {
+            throw new ResourceNotFoundException(
+                    "Entry '" + entryName + "' not found inside zip: " + zipPath);
+        }
+
+        // ── 3b. Pass 2: reopen and stream the chosen entry
         ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
-        ZipEntry entry;
-        while ((entry = zis.getNextEntry()) != null) {
-            // Normalize separators for cross-platform safety
-            String normalizedEntry = entry.getName().replace("\\", "/");
-            if (normalizedEntry.equals(entryName) || normalizedEntry.endsWith("/" + fileName)) {
-                log.info("Resolved zip entry '{}' inside {}", entry.getName(), zipPath);
-                return zis;   // caller reads from here; zis closed by caller
+        ZipEntry e;
+        while ((e = zis.getNextEntry()) != null) {
+            if (e.getName().replace("\\", "/").equals(targetEntry)) {
+                log.info("Resolved zip entry '{}' inside {}", targetEntry, zipPath);
+                return zis;   // caller closes
             }
             zis.closeEntry();
         }
-
         zis.close();
+        throw new ResourceNotFoundException("Entry vanished on second pass: " + targetEntry);
+    }
 
-        throw new RuntimeException("Entry '" + entryName + "' not found inside zip: " + zipPath);
+    private File findFileByKeywords(File[] files, String exactName, String... keywords) {
+        if (files == null) return null;
+
+        // Exact case-insensitive match first
+        for (File f : files) {
+            if (f.isFile() && f.getName().equalsIgnoreCase(exactName)) return f;
+        }
+
+        // Keyword search — priority order of keywords
+        if (keywords != null) {
+            for (String kw : keywords) {
+                if (kw == null || kw.isEmpty()) continue;
+                String normKw = normalizeName(kw);
+                for (File f : files) {
+                    if (f.isFile() && normalizeName(f.getName()).contains(normKw)) {
+                        return f;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** lowercase + remove all whitespace → so "Credit Card Fees .csv" == "creditcardfees.csv" */
+    private String normalizeName(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
     }
 
 
@@ -565,11 +713,12 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
             for (Settlements s : annualServiceFee) {
                 String annual_service_fee_details = s.getTransactionType() + " " + s.getCustomerName() + " " + s.getCardNumber() +
                         " " + " acc no. " + s.getAccountNumber() + " ID NO. " + s.getNationalId() + " c_id " + s.getContractId();
+                String accountBranch = extractAccountBranch(s.getAccountNumber());
                 Row row = sheet.createRow(rowNum++);
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
-                        DEBTORS_SUSPENCE_NPA_ACCOUNT, "000", "C", valueDate,
+                        ANNUAL_SERVICE_FEE_ACCOUNT, accountBranch, "C", valueDate,
                         "Credit card dd " + transParticularDate + " " + annual_service_fee_details,
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
@@ -633,7 +782,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 writePostingRow(
                         row, currNo++, finCycle, periodCode, initiationDate,
                         s.getSettlementAmount(),
-                        INSUARANCE_PREMIUM_FEES_ACCOUNT, accountBranch, "C", valueDate,
+                        INSUARANCE_PREMIUM_FEES_ACCOUNT, "000", "C", valueDate,
                         "Credit card dd " + transParticularDate + " " + insuarance_premium_details,
                         s.getContractId(),
                         lastColIndex, endCellValue, endCellStyle
@@ -1058,16 +1207,17 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
     }
 
 
-    private void parseMovementsFile(String folderPath,
+   private void parseMovementsFile(String folderPath,
                                 String fileName,
+                                String keyword,           // ← new
                                 ModuleType moduleType,
                                 GlMaintenance glMaintenance,
                                 String settlementDate,
                                 List<Settlements> batch,
                                 Counters c) throws IOException {
 
-        try (InputStream is = resolveFileStream(folderPath, fileName);
-             CSVParser csv = buildCsvParser(is)) {          // ← updated signature below
+        try (InputStream is = resolveFileStream(folderPath, fileName, keyword);
+                 CSVParser csv = buildCsvParser(is)) {          // ← updated signature below
             for (CSVRecord record : csv) {
                     c.read++;
                     try {
@@ -1154,18 +1304,20 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
 
     
     private void parseFeesFile(String folderPath,
-                                String fileName,
-                                ModuleType moduleType,
-                                GlMaintenance glMaintenance,
-                                String settlementDate,
-                                List<Settlements> batch,
-                                Counters c) throws IOException {
+                           String fileName,
+                           String[] keywords,        // ← new
+                           ModuleType moduleType,
+                           GlMaintenance glMaintenance,
+                           String settlementDate,
+                           List<Settlements> batch,
+                           Counters c) throws IOException  {
 
         int readBefore     = c.read;
         int insertedBefore = c.inserted;
         int skippedBefore  = c.skipped;
 
-         try (InputStream is = resolveFileStream(folderPath, fileName);
+       try (InputStream is = resolveFileStream(folderPath, fileName, keywords);
+
              CSVParser csv = buildCsvParser(is)) {
             for (CSVRecord record : csv) {
                 c.read++;
@@ -1289,18 +1441,7 @@ public class CreditCardSettlementService implements SettlementProcessor, Posting
                 .orElse("");
     }
 
-    /**
-     * Build the date-named sub-folder, e.g. {@code 05.05.2026-Afternoon}.
-     */
-    private String buildFolderName(String settlementDate) {
-        try {
-            Date d = new SimpleDateFormat("yyyy-MM-dd").parse(settlementDate);
-            return new SimpleDateFormat("dd.MM.yyyy").format(d) + "-Afternoon";
-        } catch (ParseException e) {
-            throw new RuntimeException("Cannot build folder name from date: " + settlementDate, e);
-        }
-    }
-
+   
     /**
      * Build the movements file name, e.g.:
      * {@code Card Holder Transaction (movement) Details FBLK DD 05.05.26.csv}

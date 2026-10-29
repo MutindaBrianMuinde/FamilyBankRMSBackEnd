@@ -254,20 +254,22 @@ public class DataProcessor {
 
 
     private List<Transactions> prepareMutableSortedList(List<Transactions> coreRecords) {
-        List<Transactions> newCoreRecords;
+//        List<Transactions> newCoreRecords;
         try {
-            newCoreRecords = coreRecords;
-            if (coreRecords.size() >= 2) {
-                sorter.sort(newCoreRecords);
-            }
+//            newCoreRecords = coreRecords;
+//            if (coreRecords.size() >= 2) {
+//                sorter.sort(newCoreRecords);
+//            }
+            return coreRecords;
         } catch (UnsupportedOperationException e) {
-            log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
-            newCoreRecords = new ArrayList<>(coreRecords);
-            if (newCoreRecords.size() >= 2) {
-                sorter.sort(newCoreRecords);
-            }
+//            log.info("Pesalink: coreRecords list is immutable, creating a mutable copy");
+//            newCoreRecords = new ArrayList<>(coreRecords);
+//            if (newCoreRecords.size() >= 2) {
+//                sorter.sort(newCoreRecords);
+//            }
+            return new ArrayList<>(coreRecords);
         }
-        return newCoreRecords;
+//        return newCoreRecords;
     }
 
     private void assignSequenceNumbers(List<Transactions> sorted) {

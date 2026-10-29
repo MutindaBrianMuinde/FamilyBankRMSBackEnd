@@ -4,6 +4,7 @@ import co.ke.emtechhousee.emtr.Auditing.AuditTrail.AuditTrailProvider;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventStatus;
 import co.ke.emtechhousee.emtr.Auditing.AuditTrail.enums.AuditEventType;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatCoreRecordRepository;
+import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatReconRecordRepository;
 import co.ke.emtechhousee.emtr.FloatRecon.repository.FloatTpRecordRepository;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
@@ -84,6 +85,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final ModuleTypeRepo moduleTypeRepo;
     private final FloatTpRecordRepository floatTpRecordRepository;
     private final FloatCoreRecordRepository floatCoreRecordRepository;
+    private final FloatReconRecordRepository floatReconRecordRepository;
     private final SettlementRepository settlementRepository;
     private final ImtSettlementService imtSettlementService;
     private final AuditTrailProvider auditTrailProvider;
@@ -307,7 +309,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
 
                 if (requestSession.getSessionOrder().compareTo(expectedSessionOrder) < 0) {
-                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed");
+                    throw new ResourceValidationException("RollBack for " + requestSession.getSessionName() + " not allowed. Make sure you select the most recent session");
                 }
             }
             log.warn("starting roll back ");
@@ -523,9 +525,10 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             updateBridgeLastFlagged(getBridgeFlaggedToday(glInfo,toLocalDate(targetDate)));
         }
 
-        if (glInfo.getModuleType().getReconType() == ReconType.MPESA_FLOAT) {
+        if (glInfo.getModuleType().getReconType() == ReconType.FLOAT) {
             performFloatTpDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
             performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
+            performFloatReconRecordDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
         }
     }
     if (request.getSessionId() != null) {
@@ -563,6 +566,14 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
     public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatus(ModuleType moduleType, ProcessingStatus processingStatus) {
         return globalRollbackRequestRepository.findByModuleTypeAndProcessingStatus(moduleType, processingStatus);
+    }
+
+    @Override
+    public Optional<GlobalRollbackRequest> getRequestByModuleTypeAndStatuses(
+            ModuleType moduleType,
+            Collection<ProcessingStatus> processingStatuses
+    ) {
+        return globalRollbackRequestRepository.findFirstByModuleTypeAndProcessingStatusIn(moduleType, processingStatuses);
     }
 
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder, Long moduleId) {
@@ -694,27 +705,40 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
 
-    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long currentSessionId, Long moduleId) {
+    private void updateTransactionStatuses(List<Transactions> transactions, Date previousDate, Date targetDate, Long sessionId, Long moduleId) {
         LocalDate targetLocalDate = toLocalDate(targetDate);
         long tStart = System.currentTimeMillis();
 
 
+        Integer currentSessionOrder=null;
 
         Integer maxModuleSession=null;
 
+
+        Long maxModuleSessionId=null;
+
         ModuleSession currentModuleSession=null;
-        if (currentSessionId != null) {
+
+        if (sessionId != null) {
              maxModuleSession = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
                     .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getSessionOrder();
-            log.warn("max session id is {}",maxModuleSession);
-            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
-            log.warn("current module session {}",currentModuleSession);
+
+
+            maxModuleSessionId = moduleSessionRepository.findByModuleType_Id(moduleId).stream()
+                    .max(Comparator.comparingLong(ModuleSession::getSessionOrder)).orElseThrow(()->new ResourceNotFoundException("Module session not found")).getId();
+            log.warn("max session order is {}",maxModuleSession);
+            log.warn("max module session id is {}",maxModuleSessionId);
+//            currentModuleSession  = moduleSessionRepository.findByModuleType_IdAndSessionOrder(moduleId, currentSessionId.intValue());
+            currentModuleSession  = moduleSessionRepository.findById(sessionId).orElseThrow(()->new ResourceNotFoundException("Module session not found")    );
+
+            currentSessionOrder=currentModuleSession.getSessionOrder();
+            log.warn("current session order {}",currentSessionOrder);
         }
 
         for (Transactions transaction : transactions) {
             long tTxn = System.currentTimeMillis();
 
-            if (currentSessionId == null || currentSessionId == 1) {
+            if (sessionId == null || currentSessionOrder == 1) {
                 transaction.setLastCheckedDate(previousDate);
 
             }
@@ -728,7 +752,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 }
 
                 assert currentModuleSession != null;
-                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate, currentSessionId,currentModuleSession, Long.valueOf(maxModuleSession));
+                handleSessionAwareTransaction(transaction, previousDate, targetLocalDate,sessionId,currentModuleSession,maxModuleSessionId);
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
             }
@@ -772,7 +796,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 //        log.warn("Current session order :: {} ", sessionOrder);
         String previousStatus = sessionOrder == 1
                 ? resolveStatusFromPreviousDate(transaction, previousDate,maxModuleSession)
-                : resolveStatusFromPreviousSession(transaction, targetLocalDate, currentSessionId,moduleSession);
+                : resolveStatusFromPreviousSession(transaction, targetLocalDate,moduleSession);
 //        log.warn("Session-aware | txnId={} | currentTrackers={} | resolvedPreviousStatus={}",
 //                transaction.getId(), transaction.getOutstandingTrackers(), previousStatus);
 
@@ -817,7 +841,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 .orElse(null);
     }
 
-    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, Long currentSessionId,ModuleSession moduleSession) {
+    private String resolveStatusFromPreviousSession(Transactions transaction, LocalDate targetLocalDate, ModuleSession moduleSession) {
         var previousOuTracker = transaction.getOutstandingTrackers().stream()
                 .max(Comparator.comparing(NewOutstandingTracker::getLastSeenDate))
                 .stream().max(Comparator.comparingLong(NewOutstandingTracker::getLastSeenSessionId))
@@ -922,6 +946,85 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                 moduleTypeId, targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
+    }
+
+    private void performFloatReconRecordDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
+        floatReconRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        String logMsg = String.format("SUCCESS: Deleted from 'float_recon_record' for module_type_id: %s and Date: %s.%n",
+                moduleTypeId, targetDate);
+        log.info(logMsg);
+        logBuilder.append(logMsg);
+    }
+
+    /**
+     * Custom Float Rollback method for date range deletion.
+     * Deletes records from:
+     * - float_core_record
+     * - float_tp_record
+     * - float_recon_record
+     * - gl_recon_mgt
+     * - recon_mgt
+     *
+     * @param moduleTypeId the module type ID
+     * @param startDate    start date of the range (inclusive)
+     * @param endDate      end date of the range (inclusive)
+     * @param logBuilder   log builder for tracking operations
+     */
+    public void performFloatRollbackDateRange(Long moduleTypeId, Date startDate, Date endDate, StringBuilder logBuilder) {
+        log.info("[FloatRollback] Starting date range rollback for moduleTypeId={} from {} to {}", 
+                moduleTypeId, startDate, endDate);
+
+        // Delete float_tp_record
+        floatTpRecordRepository.deleteByModuleType_IdAndReconDateBetween(moduleTypeId, startDate, endDate);
+        String tpLogMsg = String.format("SUCCESS: Deleted from 'float_tp_record' for module_type_id: %s from %s to %s.%n",
+                moduleTypeId, startDate, endDate);
+        log.info(tpLogMsg);
+        logBuilder.append(tpLogMsg);
+
+        // Delete float_core_record
+        floatCoreRecordRepository.deleteByModuleType_IdAndReconDateBetween(moduleTypeId, startDate, endDate);
+        String coreLogMsg = String.format("SUCCESS: Deleted from 'float_core_record' for module_type_id: %s from %s to %s.%n",
+                moduleTypeId, startDate, endDate);
+        log.info(coreLogMsg);
+        logBuilder.append(coreLogMsg);
+
+        // Delete float_recon_record (summary)
+        floatReconRecordRepository.deleteByModuleType_IdAndReconDateBetween(moduleTypeId, startDate, endDate);
+        String reconLogMsg = String.format("SUCCESS: Deleted from 'float_recon_record' for module_type_id: %s from %s to %s.%n",
+                moduleTypeId, startDate, endDate);
+        log.info(reconLogMsg);
+        logBuilder.append(reconLogMsg);
+
+        log.info("[FloatRollback] Completed date range rollback for moduleTypeId={}", moduleTypeId);
+    }
+
+    /**
+     * Custom Float Rollback method for single date deletion.
+     * Deletes records from:
+     * - float_core_record
+     * - float_tp_record
+     * - float_recon_record
+     * - gl_recon_mgt
+     * - recon_mgt
+     *
+     * @param moduleTypeId the module type ID
+     * @param targetDate   the target recon date
+     * @param logBuilder   log builder for tracking operations
+     */
+    public void performFloatRollbackSingleDate(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
+        log.info("[FloatRollback] Starting single date rollback for moduleTypeId={} on date {}", 
+                moduleTypeId, targetDate);
+
+        // Delete float_tp_record
+        performFloatTpDeletion(moduleTypeId, targetDate, logBuilder);
+
+        // Delete float_core_record
+        performFloatCoreDeletion(moduleTypeId, targetDate, logBuilder);
+
+        // Delete float_recon_record (summary)
+        performFloatReconRecordDeletion(moduleTypeId, targetDate, logBuilder);
+
+        log.info("[FloatRollback] Completed single date rollback for moduleTypeId={}", moduleTypeId);
     }
 
     private String joinRbDateModuleId(LocalDate rollbackRequestDate, String moduleId) {

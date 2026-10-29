@@ -1,17 +1,24 @@
 package co.ke.emtechhousee.emtr.ReconEngine.services.recon;
 
 import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationMovement;
+import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationTracker;
+import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationMovementRepository;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.GlMaintenanceConfigs.models.GlMaintenance;
 import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Counterpart to {@link CreditService#processCreditAmortizationGroup}: undoes the ledger
@@ -26,7 +33,9 @@ import java.util.List;
 public class CreditAmortizationRollbackService {
 
     private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
+    private final CreditAmortizationTrackerRepository creditAmortizationTrackerRepository;
     private final TransactionsRepository transactionsRepository;
+    private final ReconMgtService reconMgtService;
 
     // Undoes what CreditService.processCreditAmortizationGroup() did on targetDate: each
     // movement dated targetDate mutated a debit's tranAmount/totalAmount down and marked the
@@ -38,6 +47,47 @@ public class CreditAmortizationRollbackService {
         List<CreditAmortizationMovement> movements = sessionId != null
                 ? creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDateAndSessionId(glInfo, targetDate, sessionId)
                 : creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDate(glInfo, targetDate);
+
+        // CreditAmortizationTracker snapshots every outstanding record touched that day, not
+        // just ones tied to a ledger movement — so this has to run even when `movements` is
+        // empty, otherwise a no-movement day's tracker rows (a debit simply carried forward
+        // unchanged) would survive the rollback and keep answering "balance as of" queries for
+        // a day that, as far as the rest of the system is concerned, never happened.
+        //
+        // Mirrors GlobalRollBackServiceImpl's handleNoSessionTransaction/findTrackerForDate/
+        // removeTrackerEntry for NewOutstandingTracker: restore each affected transaction's
+        // status to whatever its tracker says it was as of the previous (surviving) recon
+        // date, then remove the tracker rows created on the date being rolled back.
+        List<CreditAmortizationTracker> trackerEntries =
+                creditAmortizationTrackerRepository.findByTransaction_GlMaintenanceAndReconDate(glInfo, targetDate);
+        if (!trackerEntries.isEmpty()) {
+            Long moduleTypeId = glInfo.getModuleType() != null ? glInfo.getModuleType().getId() : null;
+            Date previousDate = resolvePreviousReconDate(moduleTypeId, sessionId);
+
+            if (previousDate != null) {
+                Set<Transactions> affectedTransactions = new HashSet<>();
+                for (CreditAmortizationTracker entry : trackerEntries) {
+                    if (entry.getTransaction() != null) {
+                        affectedTransactions.add(entry.getTransaction());
+                    }
+                }
+                for (Transactions transaction : affectedTransactions) {
+                    creditAmortizationTrackerRepository
+                            .findByTransactionIdAndLastSeenDate(transaction.getId(), previousDate)
+                            .map(CreditAmortizationTracker::getStatus)
+                            .ifPresent(previousStatus -> {
+                                transaction.setStatus(previousStatus);
+                                transactionsRepository.save(transaction);
+                            });
+                }
+            }
+
+            creditAmortizationTrackerRepository.deleteAll(trackerEntries);
+            String trackerLogMsg = String.format("SUCCESS: Removed %d credit-amortization tracker snapshot(s) for GL Number: %s and Date: %s.%n",
+                    trackerEntries.size(), glInfo.getGlNumber(), targetDate);
+            log.info(trackerLogMsg);
+            logBuilder.append(trackerLogMsg);
+        }
 
         if (movements.isEmpty()) {
             return;
@@ -74,5 +124,16 @@ public class CreditAmortizationRollbackService {
                 movements.size(), glInfo.getGlNumber(), targetDate);
         log.info(logMsg);
         logBuilder.append(logMsg);
+    }
+
+    // Same source of truth GlobalRollBackServiceImpl uses for "previousDate" — the second most
+    // recent COMPLETED recon date for the module, not simply targetDate minus a calendar day
+    // (recon doesn't necessarily run every day, e.g. across weekends).
+    private Date resolvePreviousReconDate(Long moduleTypeId, Long sessionId) {
+        if (moduleTypeId == null) {
+            return null;
+        }
+        ReconMgt rmgt = reconMgtService.fetchSecondLatestSuccessRmgtByModule(moduleTypeId, sessionId);
+        return rmgt != null ? rmgt.getReconDate() : null;
     }
 }

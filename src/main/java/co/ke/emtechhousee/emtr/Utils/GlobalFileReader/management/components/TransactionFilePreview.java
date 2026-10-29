@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.ModuleType;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleSessionRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.enums.ReconType;
+import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.DTOs.FileDestinationDTO;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.SystemConfigurations.ReconFileConfig.ReconFileRepository;
@@ -20,6 +21,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileDateFormatE
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileRenameService;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +50,7 @@ public class TransactionFilePreview {
     private final FileConfigRepository fileConfigRepository;
     private final SourceLocationRepository sourceLocationRepository;
     private final ModuleSessionRepository moduleSessionRepository;
+    private final FileRenameService fileRenameService;
     /**
      * Process reconciliation file and extract transactions.
      * This method loads configurations from the database and processes files.
@@ -66,7 +69,7 @@ public class TransactionFilePreview {
             ModuleSession moduleSession = moduleSessionRepository.findById(sessionId)
                     .orElseThrow(() -> new ResourceNotFoundException("Module session not found"));
             sessionName = moduleSession.getSessionName();
-            log.info("Using session: {} (ID: {})", sessionName, sessionId);
+//            log.info("Using session: {} (ID: {})", sessionName, sessionId);
         }
 
         List<TransactionRecord> transactionRecords = new ArrayList<>();
@@ -76,6 +79,9 @@ public class TransactionFilePreview {
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
+
+        // Batch rename+move drains the shared staging folder once per run (Option B guard).
+        boolean movedThisRun = false;
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
@@ -94,6 +100,10 @@ public class TransactionFilePreview {
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
             }
+
+            // Rename files if enabled on source location (before listing)
+            movedThisRun = performGuardedBatchRenameMove(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
 
             List<File> reconFiles;
 
@@ -146,7 +156,7 @@ public class TransactionFilePreview {
 
         List<FileConfig> reconFileConfigs;
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderByIdAsc(glMaintenanceId, sourceType, sessionId, true);
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
             }
@@ -157,6 +167,9 @@ public class TransactionFilePreview {
         if (reconFileConfigs.isEmpty()) {
             throw new ResourceNotFoundException(sourceType + " file for selected date not available for processing");
         }
+
+        // Batch rename+move drains the shared staging folder once per preflight run (Option B guard).
+        boolean movedThisRun = false;
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
@@ -178,6 +191,9 @@ public class TransactionFilePreview {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
 
+            movedThisRun = prepareRenamedFilesForPreflight(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
+
             List<File> reconFiles;
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
                 case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
@@ -196,6 +212,102 @@ public class TransactionFilePreview {
         return missingFiles;
     }
 
+    /**
+     * Prepare raw report exports before checking for the configured reconciliation filename.
+     * Without this step, preflight reports the renamed file as missing before the normal
+     * processing flow gets an opportunity to rename or move it from staging.
+     *
+     * <p>Delegates to {@link #performGuardedBatchRenameMove} so the shared staging
+     * folder is drained once per preflight run (Option B guard), routing each file
+     * to its own config's destination.
+     *
+     * @return {@code true} if the batch move was executed on this call.
+     */
+    private boolean prepareRenamedFilesForPreflight(SourceLocation sourceLocation, File fileDir,
+                                                    Long glMaintenanceId, SourceType sourceType,
+                                                    boolean alreadyMoved) {
+        return performGuardedBatchRenameMove(sourceLocation, fileDir, glMaintenanceId, sourceType, alreadyMoved);
+    }
+
+    /**
+     * Performs the per-file-config batch rename+move for a source location, routing
+     * each renamed staging file to the {@code localPath} of the {@code FileConfig}
+     * that owns it. All file configs in a module share one staging path, so the
+     * batch move only needs to run <b>once</b> per recon run; the {@code movedThisRun}
+     * guard (held by the caller) ensures that.
+     *
+     * <p>Destinations are resolved by a <b>single targeted</b> query
+     * ({@link SourceLocationRepository#findFileDestinationsByFileNames}) that fetches
+     * only the configs whose {@code fileName} matches a renamed staging file's key —
+     * never a blind scan of all {@code sourceType} configs (prod has very many).
+     *
+     * <p>When move is not enabled, or the staging directory is missing, this falls
+     * back to an in-place rename in {@code fileDir} (never gated by the guard).
+     *
+     * @return {@code true} if the batch move was executed on this call (so the
+     *         caller should set its {@code movedThisRun} flag); {@code false}
+     *         otherwise (guard already tripped, move disabled, or fallback taken).
+     */
+    private boolean performGuardedBatchRenameMove(SourceLocation sourceLocation,
+                                                  File fileDir,
+                                                  Long glMaintenanceId,
+                                                  SourceType sourceType,
+                                                  boolean alreadyMoved) {
+        log.info("[FileRename][Guard] Evaluating source location {} | glMaintenanceId={}, sourceType={}, renameEnabled={}, moveEnabled={}, stagingPath='{}', localDir='{}', alreadyMovedThisRun={}",
+                sourceLocation.getId(), glMaintenanceId, sourceType,
+                sourceLocation.getRenameFilesEnabled(), sourceLocation.getPostRenameMoveEnabled(),
+                sourceLocation.getStagingPath(), fileDir.getAbsolutePath(), alreadyMoved);
+
+        if (!Boolean.TRUE.equals(sourceLocation.getRenameFilesEnabled())) {
+            log.info("[FileRename][Guard] Rename DISABLED for source location {} - no rename/move performed",
+                    sourceLocation.getId());
+            return false;
+        }
+
+        Boolean moveEnabled = sourceLocation.getPostRenameMoveEnabled();
+        String stagingPath = sourceLocation.getStagingPath();
+
+        if (Boolean.TRUE.equals(moveEnabled) && stagingPath != null && !stagingPath.isBlank()) {
+            // The batch move drains the entire shared staging folder once per run.
+            if (alreadyMoved) {
+                log.info("[FileRename][Guard] Batch move ALREADY performed this run; skipping for source location {} (files already routed to destinations)",
+                        sourceLocation.getId());
+                return false;
+            }
+
+            File stagingDir = new File(stagingPath);
+            if (stagingDir.exists() && stagingDir.isDirectory()) {
+                log.info("[FileRename][Guard] FIRST move-enabled config this run - batch rename+move on staging '{}' (sourceType {}); destinations resolved per-file via targeted lookup",
+                        stagingDir.getAbsolutePath(), sourceType);
+                // The service renames files, derives each file's key, and calls this
+                // resolver ONCE with the distinct key set -> single targeted DB read
+                // (WHERE fileName IN (:keys)), never a blind scan of all configs.
+                fileRenameService.renameAndBatchMoveReportFiles(
+                        stagingDir,
+                        keys -> {
+                            List<FileDestinationDTO> dests =
+                                    sourceLocationRepository.findFileDestinationsByFileNames(keys, sourceType);
+                            log.info("[FileRename][Guard] Targeted DB lookup: {} key(s) -> {} destination mapping(s)",
+                                    keys.size(), dests.size());
+                            return dests;
+                        });
+                log.info("[FileRename][Guard] Batch move completed; movedThisRun now set to true for the rest of this run");
+                return true;
+            }
+
+            log.warn("[FileRename][Guard] Staging path does not exist or is not a directory: '{}'; falling back to IN-PLACE rename in '{}'",
+                    stagingPath, fileDir.getAbsolutePath());
+            fileRenameService.renameReportFiles(fileDir);
+            return false;
+        }
+
+        // In-place rename only (no move configured).
+        log.info("[FileRename][Guard] Rename enabled WITHOUT move (or no staging path) for source location {} - IN-PLACE rename in '{}'",
+                sourceLocation.getId(), fileDir.getAbsolutePath());
+        fileRenameService.renameReportFiles(fileDir);
+        return false;
+    }
+
 
     public FileProcessingResult processReconciliationFileWithBalances(SourceType sourceType, Long glMaintenanceId, String reconDate, Long sessionId, ModuleType moduleType, boolean proceedOnFileMiss)
             throws FilerException, FileNotFoundException {
@@ -212,7 +324,7 @@ public class TransactionFilePreview {
         List<FileConfig> reconFileConfigs;
 
         if (sessionId != null) {
-            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatus(glMaintenanceId, sourceType, sessionId, true);
+            reconFileConfigs = fileConfigRepository.findAllByGlMaintenanceIdAndSourceTypeAndSession_IdAndStatusOrderByIdAsc(glMaintenanceId, sourceType, sessionId, true);
             if (reconFileConfigs.isEmpty()) {
                 throw new ResourceNotFoundException("No file configs found for session ID: " + sessionId);
             }
@@ -229,6 +341,9 @@ public class TransactionFilePreview {
                 .balances(null)
                 .balancesList(new ArrayList<>())
                 .build();
+
+        // Batch rename+move drains the shared staging folder once per run (Option B guard).
+        boolean movedThisRun = false;
 
         for (FileConfig reconFileConfig : reconFileConfigs) {
             SourceLocation sourceLocation = sourceLocationRepository.findByReconFileConfigId(reconFileConfig.getId())
@@ -251,6 +366,10 @@ public class TransactionFilePreview {
             if (!fileDir.isDirectory() || !fileDir.exists()) {
                 throw new ResourceNotFoundException("Directory not found: " + fileDir.getAbsolutePath());
             }
+
+            // Rename files if enabled on source location (before listing)
+            movedThisRun = performGuardedBatchRenameMove(
+                    sourceLocation, fileDir, glMaintenanceId, sourceType, movedThisRun) || movedThisRun;
 
             log.info("Processing recon files in local path: {}", localPath);
 
@@ -407,6 +526,15 @@ public class TransactionFilePreview {
         if (!fileDir.isDirectory() || !fileDir.exists()) {
             throw new RuntimeException("Directory not found: " + fileDir.getAbsolutePath());
         }
+
+        // Rename files if enabled on source location (before listing).
+        // Choice 1: a single-config preview still triggers the full batch move so
+        // every staged file is routed to its own config's destination. alreadyMoved
+        // is false here because there is no loop; the batch runs exactly once.
+        performGuardedBatchRenameMove(
+                sourceLocation, fileDir,
+                previewRequest.getGlMaintenanceId(), previewRequest.getSourceType(), false);
+
         log.info("Checking directory: {}", fileDir.getAbsolutePath());
 
         List<File> reconFiles;
@@ -492,8 +620,8 @@ public class TransactionFilePreview {
                     boolean matches = matchesBase && matchesDate && matchesExtension;
 
                     if (!matches && log.isDebugEnabled()) {
-                        log.debug("  File '{}' rejected: base={}, date={} (required: {}), ext={}",
-                                fileName, matchesBase, matchesDate, fileHasDate, matchesExtension);
+//                        log.debug("  File '{}' rejected: base={}, date={} (required: {}), ext={}",
+//                                fileName, matchesBase, matchesDate, fileHasDate, matchesExtension);
                     }
 
                     return matches;

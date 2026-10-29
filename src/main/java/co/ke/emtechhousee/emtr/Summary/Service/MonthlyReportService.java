@@ -21,6 +21,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Models.Modul
 import co.ke.emtechhousee.emtr.StandardConfigs.ModuleConfigurations.Repos.ModuleTypeRepo;
 import co.ke.emtechhousee.emtr.Summary.Models.SummaryConfig;
 import co.ke.emtechhousee.emtr.Summary.Repository.SummaryConfigRepository;
+import co.ke.emtechhousee.emtr.Utils.Consants.CONSTANTS;
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Model.GLBalance;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
@@ -68,10 +69,6 @@ public class MonthlyReportService {
     private final SummaryConfigRepository summaryConfigRepository;
     private final ObjectMapper objectMapper;
     private final GLBalanceRepository glBalanceRepository;
-    private final FileConfigRepository fileConfigRepository;
-    private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
-    private final ChargeIdentifierRepository chargeIdentifierRepository;
-    private final ReconBranchesRepository reconBranchesRepository;
     private final AuditTrailProvider audit;
     private final SummaryService summaryService;
     private final ModuleTypeRepo moduleTypeRepo;
@@ -112,10 +109,56 @@ public class MonthlyReportService {
                 throw new IllegalStateException("No active reconciliation GLs found for this module");
             }
 
+            LocalDate reconLocalDate = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            LocalDate previousMonthEndLocal = reconLocalDate.withDayOfMonth(1).minusDays(1);
+            Date previousMonthEndDate = Date.from(previousMonthEndLocal.atStartOfDay(ZoneId.systemDefault()).toInstant());
+            String previousMonthLabel = new SimpleDateFormat("MMMM").format(previousMonthEndDate) + " Balance";
+            String currentMonthLabel = new SimpleDateFormat("MMMM").format(reconDate) + " Balance";
+            Optional<ModuleType> moduleTypeOpt = moduleTypeRepo.findById(moduleId);
+            boolean includePreviousMonthColumn = moduleTypeOpt
+                    .map(moduleType -> reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousMonthEndDate, moduleType, ReconMgtStatus.COMPLETED))
+                    .orElse(false);
+            // Debits are the balance being amortized normally, but credits for a reversed
+            // (amortizeCredits) module — see CreditService/ModuleType.
+            String balanceSideCreditDebit = moduleTypeOpt
+                    .map(moduleType -> Boolean.TRUE.equals(moduleType.getAmortizeCredits()) ? "credit" : "debit")
+                    .orElse("debit");
+            String exceptionSideCreditDebit =
+                    "credit".equals(balanceSideCreditDebit) ? "debit" : "credit";
+
             List<Transactions> debits = new ArrayList<>();
+            Set<Long> debitIds = new HashSet<>();
             for (GlMaintenance gl : gls) {
-                debits.addAll(summaryService.findTransactionsByStatus(
-                        "balance", gl, reconDate, SourceType.SOURCE, sessionId, true, "debit"));
+                for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, reconDate, SourceType.SOURCE, sessionId, true, balanceSideCreditDebit)) {
+                    if (debitIds.add(debit.getId())) {
+                        debits.add(debit);
+                    }
+                }
+                for (Transactions credit : summaryService.findTransactionsByStatus(
+                        "exception", gl, reconDate, SourceType.SOURCE, sessionId, true, exceptionSideCreditDebit)) {
+
+                    if (debitIds.add(credit.getId())) {
+                        debits.add(credit);
+                    }
+                }
+
+            }
+            if (includePreviousMonthColumn) {
+                for (GlMaintenance gl : gls) {
+                    for (Transactions debit : summaryService.findTransactionsByStatus("balance", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, balanceSideCreditDebit)) {
+                        if (debitIds.add(debit.getId())) {
+                            debits.add(debit);
+                        }
+                    }
+                    for (Transactions credit : summaryService.findTransactionsByStatus(
+                            "exception", gl, previousMonthEndDate, SourceType.SOURCE, sessionId, true, exceptionSideCreditDebit)) {
+
+                        if (debitIds.add(credit.getId())) {
+                            debits.add(credit);
+                        }
+                    }
+                }
+
             }
             debits.sort(Comparator.comparing(Transactions::getReconDate, Comparator.nullsLast(Comparator.naturalOrder())));
 
@@ -125,15 +168,6 @@ public class MonthlyReportService {
             MonthlyReportExcelStyles styles = new MonthlyReportExcelStyles(workbook);
             Sheet sheet = workbook.createSheet("Monthly Report");
 
-            LocalDate reconLocalDate = reconDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            LocalDate previousMonthEndLocal = reconLocalDate.withDayOfMonth(1).minusDays(1);
-            Date previousMonthEndDate = Date.from(previousMonthEndLocal.atStartOfDay(ZoneId.systemDefault()).toInstant());
-            String previousMonthLabel = new SimpleDateFormat("MMMM").format(previousMonthEndDate) + " Balance";
-            String currentMonthLabel = new SimpleDateFormat("MMMM").format(reconDate) + " Balance";
-            boolean includePreviousMonthColumn = moduleTypeRepo.findById(moduleId)
-                    .map(moduleType -> reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(previousMonthEndDate, moduleType, ReconMgtStatus.COMPLETED))
-                    .orElse(false);
-
 
             List<BigDecimal> previousMonthValues = new ArrayList<>(debits.size());
             List<BigDecimal> currentMonthValues = new ArrayList<>(debits.size());
@@ -142,8 +176,14 @@ public class MonthlyReportService {
             BigDecimal totalCurrentMonth = BigDecimal.ZERO;
             BigDecimal totalMovement = BigDecimal.ZERO;
             for (Transactions debit : debits) {
-                BigDecimal currentMonthBalance = debit.getTranAmount();
-                currentMonthBalance = (currentMonthBalance != null ? currentMonthBalance : BigDecimal.ZERO).negate();
+                BigDecimal currentMonthBalance = summaryService.resolveCreditAmortizationTrackedAmount(debit, reconDate);
+                currentMonthBalance = currentMonthBalance != null
+                        ? currentMonthBalance
+                        : BigDecimal.ZERO;
+
+                if (CONSTANTS.Debit.equalsIgnoreCase(debit.getTranType())) {
+                    currentMonthBalance = currentMonthBalance.negate();
+                }
                 currentMonthValues.add(currentMonthBalance);
                 totalCurrentMonth = totalCurrentMonth.add(currentMonthBalance);
 
@@ -152,15 +192,18 @@ public class MonthlyReportService {
                     boolean existedAsOfPreviousMonth = debit.getReconDate() == null || !debit.getReconDate().after(previousMonthEndDate);
 
                     BigDecimal previousMonthBalance = existedAsOfPreviousMonth
-                            ? summaryService.resolveSectionAmount(debit, true, previousMonthEndDate)
+                            ? summaryService.resolveCreditAmortizationTrackedAmount(debit, previousMonthEndDate)
                             : BigDecimal.ZERO;
-                    previousMonthBalance = (previousMonthBalance != null ? previousMonthBalance : BigDecimal.ZERO).negate();
+
+                    previousMonthBalance = previousMonthBalance != null
+                            ? previousMonthBalance
+                            : BigDecimal.ZERO;
+
+                    if (CONSTANTS.Debit.equalsIgnoreCase(debit.getTranType())) {
+                        previousMonthBalance = previousMonthBalance.negate();
+                    }
                     previousMonthValues.add(previousMonthBalance);
                     totalPreviousMonth = totalPreviousMonth.add(previousMonthBalance);
-
-                    // Record wasn't there as of the previous month-end — there's nothing to
-                    // compare against, so the row gets a dash instead of a movement figure
-                    // (null here means "not applicable", not zero).
                     if (existedAsOfPreviousMonth) {
                         BigDecimal movement = currentMonthBalance.subtract(previousMonthBalance);
                         movementValues.add(movement);

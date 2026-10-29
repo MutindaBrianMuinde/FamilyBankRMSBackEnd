@@ -96,9 +96,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecondb_2
-    username: recon
-    password:
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: recon_user
+    password: StrongPassword123
 
 
     driverClassName: org.postgresql.Driver
@@ -122,15 +122,19 @@ spring:
             required: true
 
 
+#logging:
+#  level:
+#    co:
+#      ke:
+#        emtechhousee:
+#          emtr:
+#            Utils:
+#              GlobalFileReader:
+#                XMLFileReader: DEBUG
 logging:
   level:
-    co:
-      ke:
-        emtechhousee:
-          emtr:
-            Utils:
-              GlobalFileReader:
-                XMLFileReader: DEBUG
+    root: INFO
+    co.ke.emtechhousee.emtr: DEBUG
     org:
       hibernate:
         SQL: error

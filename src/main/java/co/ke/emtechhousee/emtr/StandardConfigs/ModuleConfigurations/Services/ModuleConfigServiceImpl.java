@@ -246,14 +246,23 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
             return List.of();
         }
 
-        List<Long> moduleIds = policyEnforcer.getModuleIdsWithPermission(token, permission);
-        if (moduleIds.isEmpty()) {
-            return List.of();
-        }
+        boolean canViewAllModules = "MANAGEMENT_REPORTS".equalsIgnoreCase(permission)
+                && token.getAuthorities().stream()
+                .anyMatch(authority -> "MANAGEMENT_REPORTS".equalsIgnoreCase(authority.getAuthority()));
 
-        List<ModuleType> moduleTypes = moduleTypeRepo.findAllById(moduleIds).stream()
-                .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
-                .toList();
+        List<ModuleType> moduleTypes;
+        if (canViewAllModules) {
+            moduleTypes = moduleTypeRepo.findAllByStatusTrueAndProcessType(ModuleType.ProcessType.RECONCILIATION);
+        } else {
+            List<Long> moduleIds = policyEnforcer.getModuleIdsWithPermission(token, permission);
+            if (moduleIds.isEmpty()) {
+                return List.of();
+            }
+
+            moduleTypes = moduleTypeRepo.findAllById(moduleIds).stream()
+                    .filter(moduleType -> Boolean.TRUE.equals(moduleType.getStatus()))
+                    .toList();
+        }
 
         // Batch these instead of one DB round-trip per module (previously findAllWithPermission
         // did a fetchLatestSuccessRmgtByModule + lazy glReconMgts load per module in the loop below).
@@ -383,6 +392,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setGlNumberMatchWithStatementAccount(moduleType.getGlNumberMatchWithStatementAccount());
         dto.setAutoBalanceMatching(moduleType.getAutoBalanceMatching());
         dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
+        dto.setScanCoreFiles(moduleType.getScanCoreFiles());
         dto.setVarianceCheck(moduleType.getHasVarianceCheck());
         dto.setHasSourceBalance(moduleType.getHasSourceBalance());
         dto.setHasDestBalance(moduleType.getHasDestBalance());
@@ -400,6 +410,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
         dto.setAutoCleanDuplicates(moduleType.getAutoCleanDuplicates());
         dto.setPostVarianceCheck(moduleType.getPostVarianceCheck());
         dto.setCreditAmortizationEnabled(moduleType.getCreditAmortizationEnabled());
+        dto.setAmortizeCredits(moduleType.getAmortizeCredits());
 
         if (moduleType.getSessions() != null) {
             dto.setSessions(
@@ -427,6 +438,7 @@ public class ModuleConfigServiceImpl implements ModuleConfigService {
                         item.setStatementAccountNumber(gl.getStatementAccountNumber());
                         item.setStatus(gl.getStatus());
                         item.setTolerance(gl.getTolerance());
+                        item.setAllowFileMiss(gl.getAllowFileMiss());
                         item.setApprovalStatus(gl.getApprovalStatus() != null ? gl.getApprovalStatus().name() : null);
                         if (gl.getCurrencies() != null) {
                             item.setCurrencyNames(gl.getCurrencies().stream()

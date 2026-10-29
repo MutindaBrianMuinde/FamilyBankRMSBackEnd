@@ -89,8 +89,8 @@ public class DynamicExportSchedulerService {
 
                         ScheduledFuture<?> future = taskScheduler.schedule(task, new CronTrigger(cron));
                         scheduledTasks.put(configId, future);
-                        log.info("Scheduled export for source ID: {} (config ID: {}) with cron: {}",
-                                sourceId, configId, cron);
+                        /*log.info("Scheduled export for source ID: {} (config ID: {}) with cron: {}",
+                                sourceId, configId, cron);*/
 
                     } catch (Exception e) {
                         log.error("Failed to schedule config ID: {} for source ID: {} with cron: {}: {}",
@@ -216,7 +216,12 @@ public class DynamicExportSchedulerService {
     }
 
     private boolean isFolderDownload(SourceLocation sourceLocation) {
-        if (sourceLocation == null || sourceLocation.getRemotePath() == null) return false;
+        if (sourceLocation == null) return false;
+        if (sourceLocation.getTargetType() == SourceLocation.TargetType.FOLDER) return true;
+
+        // Preserve the existing convention for older configs that inferred folder
+        // downloads from a remote path ending in a placeholder token.
+        if (sourceLocation.getRemotePath() == null) return false;
         String path = sourceLocation.getRemotePath().trim();
         while (path.endsWith("/") || path.endsWith("\\")) {
             path = path.substring(0, path.length() - 1);

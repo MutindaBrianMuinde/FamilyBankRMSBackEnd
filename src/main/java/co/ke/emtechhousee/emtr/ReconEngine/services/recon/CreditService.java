@@ -27,12 +27,25 @@ public class CreditService {
 
     private final CreditAmortizationMovementRepository creditAmortizationMovementRepository;
 
+    // Buffered per-thread so ledger entries accumulate across the whole matching loop and are
+    // written with a single saveAll() instead of one flush/commit per matched pair — see flushLedgerEntries().
+    private static final ThreadLocal<List<CreditAmortizationMovement>> pendingLedgerEntries = ThreadLocal.withInitial(ArrayList::new);
+
     public void processCreditAmortizationGroup(Map<String, Transactions> coreGroup,
                                                 Map<String, Transactions> thirdPartyGroup,
                                                 ReconciliationEngine.MatchResult matchResult,
                                                 String groupKey,
                                                 Date processingDate,
                                                 Long sessionId) {
+
+
+        boolean amortizeCredits = Stream.concat(coreGroup.values().stream(), thirdPartyGroup.values().stream())
+                .map(Transactions::getModuleType)
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .map(mt -> Boolean.TRUE.equals(mt.getAmortizeCredits()))
+                .orElse(false);
+
 
         List<Transactions> debits = new ArrayList<>();
         List<Transactions> credits = new ArrayList<>();
@@ -41,10 +54,20 @@ public class CreditService {
                 return;
             }
             String type = txn.getTranType().toUpperCase();
-            if (type.contains(CONSTANTS.Debit)) {
-                debits.add(txn);
-            } else if (type.contains(CONSTANTS.Credit)) {
-                credits.add(txn);
+            boolean isDebitType = type.equals(CONSTANTS.Debit);
+            boolean isCreditType = type.equals(CONSTANTS.Credit);
+            if (amortizeCredits) {
+                if (isCreditType) {
+                    debits.add(txn);
+                } else if (isDebitType) {
+                    credits.add(txn);
+                }
+            } else {
+                if (isDebitType) {
+                    debits.add(txn);
+                } else if (isCreditType) {
+                    credits.add(txn);
+                }
             }
         });
 
@@ -80,9 +103,6 @@ public class CreditService {
                     continue;
                 }
 
-                // The last debit in the FIFO queue has nowhere to spill over to, so it absorbs
-                // the credit's full remainder uncapped — same as a normal debit, just its own
-                // balance can go negative (overpaid) instead of stopping at zero.
                 boolean isLastDebit = debitPointer == debits.size() - 1;
                 BigDecimal applied = isLastDebit ? remainingToApply : remainingToApply.min(currentRemaining);
                 BigDecimal debitRemainingAfter = currentRemaining.subtract(applied);
@@ -120,13 +140,13 @@ public class CreditService {
                 markAsMovement(credit, processingDate, sessionId, "Amortized against debit(s) via credit-amortization FIFO queue");
             } else {
                 unappliedCredits.add(credit);
-                credit.setStatus(CONSTANTS.PARTIAL_MATCH);
+                credit.setStatus(CONSTANTS.PENDING);
                 credit.setDescription("Credit amortization: no remaining debit balance available in group " + groupKey + " to apply this credit against");
             }
         }
 
         if (!ledgerEntries.isEmpty()) {
-            creditAmortizationMovementRepository.saveAll(ledgerEntries);
+            pendingLedgerEntries.get().addAll(ledgerEntries);
         }
 
         Set<Transactions> unresolvedDebits = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -196,5 +216,23 @@ public class CreditService {
             txn.setLastCheckedSessionId(sessionId);
         }
         txn.setDescription("Fully amortized by credits on " + processingDate);
+    }
+
+    /**
+     * Persists all ledger entries buffered by processCreditAmortizationGroup() calls on this thread
+     * in one saveAll(). Must be called once after the matching loop for a reconciliation run completes —
+     * calling saveAll() per match instead forces a full Hibernate dirty-check flush of the entire
+     * persistence context on every match, which is quadratic in the number of matches.
+     */
+    public void flushLedgerEntries() {
+        List<CreditAmortizationMovement> entries = pendingLedgerEntries.get();
+        if (!entries.isEmpty()) {
+            creditAmortizationMovementRepository.saveAll(entries);
+            entries.clear();
+        }
+    }
+
+    public void cleanUp() {
+        pendingLedgerEntries.remove();
     }
 }

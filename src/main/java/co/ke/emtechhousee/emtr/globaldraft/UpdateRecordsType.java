@@ -5,5 +5,6 @@ public enum UpdateRecordsType {
     ROLE,
     POLICY,
     PERMISSIONS,
-    MODULES
+    MODULES,
+    TRANSACTIONS
 }

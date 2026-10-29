@@ -162,6 +162,8 @@ public class PermissionDefaults {
 
                 new Permissions(null,"VIEW_RECON_MANAGEMENT_RECORDS","View recon management records",PERMISSION_CATEGORY.MODULE,"RECON_RECORDS"),
 
+                new Permissions(null,"MANAGEMENT_REPORTS","View management reports",PERMISSION_CATEGORY.CONFIG,"MANAGEMENT_REPORTS"),
+
                 new Permissions(null,"CREATE_ROLLBACK","Create rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
                 new Permissions(null,"VIEW_ROLLBACK","View rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),
                 new Permissions(null,"EDIT_ROLLBACK","Edit rollback",PERMISSION_CATEGORY.MODULE,"ROLLBACK"),

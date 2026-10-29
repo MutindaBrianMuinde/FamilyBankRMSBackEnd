@@ -23,6 +23,7 @@ public class ModuleTypeResponseDTO {
     private Boolean varianceCheck;
     private Boolean autoBalanceMatching;
     private Boolean autoCleanDuplicates;
+    private Boolean scanCoreFiles;
     private Boolean hasSourceBalance;
     private Boolean hasDestBalance;
     private Boolean hasBridgeFile;
@@ -39,5 +40,6 @@ public class ModuleTypeResponseDTO {
     private List<ModuleSessionResponseDTO> sessions = new ArrayList<>();
     private Boolean postVarianceCheck;
     private Boolean creditAmortizationEnabled;
+    private Boolean amortizeCredits;
 
 }

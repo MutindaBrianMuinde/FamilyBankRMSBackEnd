@@ -46,6 +46,9 @@ public class ModuleType {
     @Column(name = "credit_amortization_enabled", nullable = false, columnDefinition = "boolean default false")
     private Boolean creditAmortizationEnabled = false;
 
+    @Column(name = "amortize_credits", nullable = false, columnDefinition = "boolean default false")
+    private Boolean amortizeCredits = false;
+
     @OneToMany(mappedBy = "moduleType", fetch = FetchType.LAZY)
     private List<GlMaintenance> glMaintenances = new ArrayList<>();
 
@@ -90,6 +93,9 @@ public class ModuleType {
 
     @Column(columnDefinition = "boolean default false")
     private Boolean postVarianceCheck;
+
+    @Column(name = "scan_core_files", columnDefinition = "boolean default false")
+    private Boolean scanCoreFiles = false;
 
     @CreationTimestamp
     private LocalDateTime createdAt;

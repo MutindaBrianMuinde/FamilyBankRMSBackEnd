@@ -40,6 +40,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -65,6 +66,8 @@ public class DynamicAnalyticsService {
     private final ReconStatusRepo reconStatusRepo;
     private final ReconMgtService reconMgtService;
     private final ObjectMapper objectMapper;
+    private final ModuleStatusTrendPdfGenerator moduleStatusTrendPdfGenerator;
+    private final ModuleStatusTrendExcelGenerator moduleStatusTrendExcelGenerator;
 
     // ─────────────────────────────────────────────────────────────────────────
     // GL ID RESOLUTION
@@ -93,6 +96,19 @@ public class DynamicAnalyticsService {
             throw new RuntimeException("No active GL Maintenance records found for moduleId: " + moduleId);
         }
         return ids;
+    }
+
+    /**
+     * Modules with credit amortization enabled never populate NewOutstandingTracker (see
+     * ReconHelperMethods.keepOutstandingStatusesOnce) — only CreditAmortizationTracker — so the
+     * tracker-status listing/search/excel queries need the CreditAmortizationTracker-backed
+     * counterpart instead of the plain outstandingTrackers one, same as SummaryService does.
+     */
+    private boolean isCreditAmortizationEnabled(Long moduleId) {
+        return moduleTypeRepo.findById(moduleId)
+                .map(ModuleType::getCreditAmortizationEnabled)
+                .map(Boolean.TRUE::equals)
+                .orElse(false);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -292,6 +308,35 @@ public class DynamicAnalyticsService {
         }
 
         return response;
+    }
+
+    /** Renders the same data getModuleAnalyticsTrend returns as a downloadable PDF/Excel file. */
+    @SuppressWarnings("unchecked")
+    public byte[] exportModuleAnalyticsTrend(Long moduleId, int days, Date anchorDate, String format) throws Exception {
+        EntityResponse<Map<String, Object>> trendResponse = getModuleAnalyticsTrend(moduleId, days, anchorDate);
+        if (trendResponse.getStatusCode() != HttpStatus.OK.value()) {
+            throw new ResourceValidationException(trendResponse.getMessage());
+        }
+
+        Map<String, Object> payload = trendResponse.getEntity();
+        List<Map<String, Object>> trend = (List<Map<String, Object>>) payload.getOrDefault("trend", List.of());
+
+        String moduleName = moduleTypeRepo.findById(moduleId)
+                .map(ModuleType::getModuleName)
+                .orElse("Module " + moduleId);
+
+        String latestReconDateStr = (String) payload.get("latestReconDate");
+        LocalDate reportAnchorDate = latestReconDateStr != null
+                ? LocalDate.parse(latestReconDateStr)
+                : LocalDate.now();
+
+        if ("pdf".equalsIgnoreCase(format)) {
+            return moduleStatusTrendPdfGenerator.generate(moduleName, days, reportAnchorDate, trend);
+        } else if ("excel".equalsIgnoreCase(format)) {
+            return moduleStatusTrendExcelGenerator.generate(moduleName, days, reportAnchorDate, trend);
+        }
+
+        throw new ResourceValidationException("Invalid format '" + format + "' — expected 'pdf' or 'excel'.");
     }
 
     private Map<String, Object> summarizeGlAnalyticsForTrend(List<GLReconMgt> glReconMgts) {
@@ -802,6 +847,8 @@ public class DynamicAnalyticsService {
                 page = analyticsRepository.findMatchesByDateAndGlIdsAndBranchCode(date, glIds, normalizedBranchCode, sessionId, pageable);
             } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                 page = analyticsRepository.findAllByDateAndGlIdsAndSessionAndBranchCode(date, glIds, normalizedBranchCode, sessionId, pageable);
+            } else if (isCreditAmortizationEnabled(moduleId)) {
+                page = analyticsRepository.findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndBranchCode(date, glIds, status, normalizedBranchCode, pageable);
             } else {
                 page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSessionAndBranchCode(date, glIds, status, normalizedBranchCode, sessionId, pageable);
             }
@@ -863,6 +910,8 @@ public class DynamicAnalyticsService {
                     page = analyticsRepository.findMatchesByDateRangeAndGlIds(date, endDate, glIds, pageable);
                 } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                     page = analyticsRepository.findAllByDateRangeAndGlIds(date, endDate, glIds, pageable);
+                } else if (isCreditAmortizationEnabled(moduleId)) {
+                    page = analyticsRepository.findByCreditAmortizationTrackerDateRangeAndGlIdsAndStatus(date, endDate, glIds, status, pageable);
                 } else {
                     page = analyticsRepository.findByTrackerDateRangeAndGlIdsAndStatus(date, endDate, glIds, status, pageable);
                 }
@@ -870,6 +919,8 @@ public class DynamicAnalyticsService {
                 page = analyticsRepository.findMatchesByDateAndGlIds(date, glIds, sessionId, pageable);
             } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                 page = analyticsRepository.findAllByDateAndGlIdsAndSession(date, glIds, sessionId, pageable);
+            } else if (isCreditAmortizationEnabled(moduleId)) {
+                page = analyticsRepository.findByCreditAmortizationTrackerDateAndGlIdsAndStatus(date, glIds, status, pageable);
             } else {
                 page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSession(
                         date, glIds, status, sessionId, pageable);
@@ -933,6 +984,8 @@ public class DynamicAnalyticsService {
                 page = analyticsRepository.findMatchesByDateAndGlIdsAndSourceAndBranchCode(date, glIds, sourceType, normalizedBranchCode, sessionId, pageable);
             } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                 page = analyticsRepository.findAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(date, glIds, sourceType, normalizedBranchCode, sessionId, pageable);
+            } else if (isCreditAmortizationEnabled(moduleId)) {
+                page = analyticsRepository.findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSourceAndBranchCode(date, glIds, status, sourceType, normalizedBranchCode, pageable);
             } else {
                 page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(date, glIds, status, sourceType, normalizedBranchCode, sessionId, pageable);
             }
@@ -970,6 +1023,9 @@ public class DynamicAnalyticsService {
                 page = analyticsRepository.findMatchesByDateAndGlIdsAndSource(date, glIds, sourceType, sessionId, pageable);
             } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
                 page = analyticsRepository.findAllByDateAndGlIdsAndSourceAndSession(date, glIds, sourceType, sessionId, pageable);
+            } else if (isCreditAmortizationEnabled(moduleId)) {
+                page = analyticsRepository.findByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSource(
+                        date, glIds, status, sourceType, pageable);
             } else {
                 page = analyticsRepository.findByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
                         date, glIds, status, sourceType, sessionId, pageable);
@@ -1019,6 +1075,9 @@ public class DynamicAnalyticsService {
         } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
             page = analyticsRepository.searchAllByDateAndGlIdsAndSourceAndSessionAndBranchCode(
                     reconDate, glIds, source, search, normalizedBranchCode, sessionId, pageable);
+        } else if (isCreditAmortizationEnabled(moduleId)) {
+            page = analyticsRepository.searchByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSourceAndBranchCode(
+                    reconDate, glIds, status, source, search, normalizedBranchCode, pageable);
         } else {
             page = analyticsRepository.searchByTrackerDateAndGlIdsAndStatusAndSourceAndSessionAndBranchCode(
                     reconDate, glIds, status, source, search, normalizedBranchCode, sessionId, pageable);
@@ -1061,6 +1120,9 @@ public class DynamicAnalyticsService {
         } else if ("ALL".equals(upperStatus) || "*".equals(status)) {
             page = analyticsRepository.searchAllByDateAndGlIdsAndSourceAndSession(
                     reconDate, glIds, source, search, sessionId, pageable);
+        } else if (isCreditAmortizationEnabled(moduleId)) {
+            page = analyticsRepository.searchByCreditAmortizationTrackerDateAndGlIdsAndStatusAndSource(
+                    reconDate, glIds, status, source, search, pageable);
         } else {
             page = analyticsRepository.searchByTrackerDateAndGlIdsAndStatusAndSourceAndSession(
                     reconDate, glIds, status, source, search, sessionId, pageable);
@@ -1090,77 +1152,477 @@ public class DynamicAnalyticsService {
     public byte[] generateExcelReport(Date date, Long moduleId,
                                       Long glMaintenanceId, Long sessionId,
                                       String status, String branchCode) throws Exception {
+
+
+        ModuleType moduleType = moduleTypeRepo.findById(moduleId)
+                .orElseThrow(() ->
+                         new ResourceNotFoundException("Module type not found: " + moduleId));
+
+
+        if (ReconType.DEAL_MATCHING.equals(moduleType.getReconType())) {
+
+             String moduleName = moduleType.getModuleName();
+
+            return generateDealMatchingExcel(date, moduleId, glMaintenanceId, sessionId, status, branchCode, moduleName);
+        }
+
+
         List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
 
         boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
-        boolean matchStatus  = "match".equalsIgnoreCase(status) || CONSTANTS.RESOLVED.equalsIgnoreCase(status);
-        boolean movementStatus  = CONSTANTS.MOVEMENT.equalsIgnoreCase(status);
+        boolean matchStatus = "match".equalsIgnoreCase(status)
+                || CONSTANTS.RESOLVED.equalsIgnoreCase(status);
+
+        boolean creditAmortizationEnabled = isCreditAmortizationEnabled(moduleId);
         String normalizedBranchCode = normalizeBranchCode(branchCode);
 
-        List<Transactions> transactions;
-        if (normalizedBranchCode != null) {
-            if (allStatuses) {
-                transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
-            } else if (matchStatus) {
-                transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcelAndBranchCode(date, glIds, sessionId, normalizedBranchCode);
-            }
-            else {
-                transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(date, glIds, status, sessionId, normalizedBranchCode);
-            }
-        } else if (allStatuses) {
-            transactions = analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
-        } else if (matchStatus) {
-            transactions = analyticsRepository.findMatchesByDateAndGlIdsForExcel(date, glIds, sessionId);
-        }else if(movementStatus){
-            transactions = analyticsRepository.findRecordsByDateAndStatusAndGlIdsForExcel(date, CONSTANTS.MOVEMENT, glIds, sessionId);
-        }
-        else {
-            transactions = analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcel(date, glIds, status, sessionId);
-        }
+        List<Transactions> transactions = fetchTransactionsForExcel(
+                date,
+                glIds,
+                sessionId,
+                status,
+                normalizedBranchCode,
+                allStatuses,
+                matchStatus,
+                creditAmortizationEnabled
+        );
 
         if (transactions == null || transactions.isEmpty()) {
             throw new RuntimeException("No data found for the specified criteria");
         }
 
         boolean includeAge = CONSTANTS.EXCEPTION.equalsIgnoreCase(status);
-        Workbook workbook  = new XSSFWorkbook();
 
-        CellStyle headerStyle = workbook.createCellStyle();
-        Font headerFont = workbook.createFont();
-        headerFont.setBold(true);
-        headerStyle.setFont(headerFont);
-        headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        try (Workbook workbook = new XSSFWorkbook()) {
 
-        List<Transactions> sourceTransactions = transactions.stream()
-                .filter(t -> t.getSource() != null && "SOURCE".equalsIgnoreCase(t.getSource().name()))
-                .toList();
-        List<Transactions> destinationTransactions = transactions.stream()
-                .filter(t -> t.getSource() != null && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
-                .toList();
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
 
-        if (!sourceTransactions.isEmpty()) {
-            Sheet sheet = workbook.createSheet("CORE");
-            List<String> cols = determineColumnsWithData(sourceTransactions, includeAge);
-            createHeader(sheet.createRow(0), headerStyle, cols);
-            int r = 1;
-            for (Transactions t : sourceTransactions) { populateRow(sheet.createRow(r++), t, cols, date); }
-            adjustColumnWidths(sheet, cols);
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(
+                    IndexedColors.GREY_25_PERCENT.getIndex()
+            );
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+            List<Transactions> sourceTransactions = transactions.stream()
+                    .filter(t -> t.getSource() != null
+                            && "SOURCE".equalsIgnoreCase(t.getSource().name()))
+                    .toList();
+
+            List<Transactions> destinationTransactions = transactions.stream()
+                    .filter(t -> t.getSource() != null
+                            && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
+                    .toList();
+
+            if (!sourceTransactions.isEmpty()) {
+                createExcelSheet(
+                        workbook,
+                        "CORE",
+                        sourceTransactions,
+                        includeAge,
+                        headerStyle,
+                        date
+                );
+            }
+
+            if (!destinationTransactions.isEmpty()) {
+                createExcelSheet(
+                        workbook,
+                        "THIRDPARTY",
+                        destinationTransactions,
+                        includeAge,
+                        headerStyle,
+                        date
+                );
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return out.toByteArray();
+        }
+    }
+    private List<Transactions> fetchTransactionsForExcel(
+            Date date,
+            List<Long> glIds,
+            Long sessionId,
+            String status,
+            String branchCode,
+            boolean allStatuses,
+            boolean matchStatus,
+            boolean creditAmortizationEnabled) {
+
+        boolean hasBranch = branchCode != null;
+
+        if (creditAmortizationEnabled) {
+            if (status.equalsIgnoreCase(CONSTANTS.MOVEMENT) || status.equalsIgnoreCase(CONSTANTS.RESOLVED)) {
+                return analyticsRepository.findByReconDateAndGlIdsAndStatusForExcel(date, glIds, status);
+            }
+
+            if (hasBranch) {
+                return analyticsRepository
+                        .findByCreditAmortizationTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
+                                date,
+                                glIds,
+                                status,
+                                branchCode
+                        );
+            }
+
+            return analyticsRepository
+                    .findByCreditAmortizationTrackerDateAndGlIdsAndStatusForExcel(
+                            date,
+                            glIds,
+                            status
+                    );
         }
 
-        if (!destinationTransactions.isEmpty()) {
-            Sheet sheet = workbook.createSheet("THIRDPARTY");
-            List<String> cols = determineColumnsWithData(destinationTransactions, includeAge);
-            createHeader(sheet.createRow(0), headerStyle, cols);
-            int r = 1;
-            for (Transactions t : destinationTransactions) { populateRow(sheet.createRow(r++), t, cols, date); }
-            adjustColumnWidths(sheet, cols);
+        if (hasBranch) {
+            if (allStatuses) {
+                return analyticsRepository.findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(date, glIds, sessionId, branchCode);
+            }
+
+            if (matchStatus) {
+                return analyticsRepository.findMatchesByDateAndGlIdsForExcelAndBranchCode(date, glIds, sessionId, branchCode);
+            }
+
+            return analyticsRepository.findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(date, glIds, status, sessionId, branchCode);
         }
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        workbook.write(out);
-        workbook.close();
-        return out.toByteArray();
+        if (allStatuses) {
+            return analyticsRepository.findAllByDateAndGlIdsAndSessionForExcel(date, glIds, sessionId);
+        }
+
+        if (matchStatus) {
+            return analyticsRepository
+                    .findMatchesByDateAndGlIdsForExcel(
+                            date,
+                            glIds,
+                            sessionId
+                    );
+        }
+
+        return analyticsRepository
+                .findByTrackerDateAndGlIdsAndStatusForExcel(
+                        date,
+                        glIds,
+                        status,
+                        sessionId
+                );
+    }
+    private void createExcelSheet(
+            Workbook workbook,
+            String sheetName,
+            List<Transactions> transactions,
+            boolean includeAge,
+            CellStyle headerStyle,
+            Date date) {
+
+        Sheet sheet = workbook.createSheet(sheetName);
+
+        List<String> columns =
+                determineColumnsWithData(transactions, includeAge);
+
+        createHeader(sheet.createRow(0), headerStyle, columns);
+
+        int rowNumber = 1;
+
+        for (Transactions transaction : transactions) {
+            populateRow(
+                    sheet.createRow(rowNumber++),
+                    transaction,
+                    columns,
+                    date
+            );
+        }
+
+        adjustColumnWidths(sheet, columns);
+    }
+
+    private byte[] generateDealMatchingExcel(Date date, Long moduleId, Long glMaintenanceId, Long sessionId,
+                                          String status, String branchCode, String moduleName) throws Exception {
+
+        boolean isMM = moduleName != null && moduleName.toLowerCase().contains("mm");
+        // isFX is not directly needed
+
+        List<Long> glIds = resolveGlIds(moduleId, glMaintenanceId);
+        boolean allStatuses = "*".equals(status) || "all".equalsIgnoreCase(status);
+        boolean matchStatus = "match".equalsIgnoreCase(status) || CONSTANTS.RESOLVED.equalsIgnoreCase(status);
+        String normalizedBranchCode = normalizeBranchCode(branchCode);
+        List<Transactions> transactions;
+
+        // ----- Fetch transactions (same as before) -----
+        if (normalizedBranchCode != null) {
+            if (allStatuses) {
+                transactions = analyticsRepository
+                        .findAllByDateAndGlIdsAndSessionForExcelAndBranchCode(
+                                date, glIds, sessionId, normalizedBranchCode);
+            } else if (matchStatus) {
+                transactions = analyticsRepository
+                        .findMatchesByDateAndGlIdsForExcelAndBranchCode(
+                                date, glIds, sessionId, normalizedBranchCode);
+            } else {
+                transactions = analyticsRepository
+                        .findByTrackerDateAndGlIdsAndStatusForExcelAndBranchCode(
+                                date, glIds, status, sessionId, normalizedBranchCode);
+            }
+        } else if (allStatuses) {
+            transactions = analyticsRepository
+                    .findAllByDateAndGlIdsAndSessionForExcel(
+                            date, glIds, sessionId);
+        } else if (matchStatus) {
+            transactions = analyticsRepository
+                    .findMatchesByDateAndGlIdsForExcel(
+                            date, glIds, sessionId);
+        } else {
+            transactions = analyticsRepository
+                    .findByTrackerDateAndGlIdsAndStatusForExcel(
+                            date, glIds, status, sessionId);
+        }
+
+        if (transactions == null || transactions.isEmpty()) {
+            throw new RuntimeException("No DEAL_MATCHING data found for the specified criteria");
+        }
+
+        Workbook workbook = new XSSFWorkbook();
+        try {
+            // Header style
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+            // Split by source (only for sorting, but we'll combine)
+            List<Transactions> thirdPartyTransactions = transactions.stream()
+                    .filter(t -> t.getSource() != null && "SOURCE".equalsIgnoreCase(t.getSource().name()))
+                    .toList();
+            List<Transactions> destinationTransactions = transactions.stream()
+                    .filter(t -> t.getSource() != null && "DESTINATION".equalsIgnoreCase(t.getSource().name()))
+                    .toList();
+
+            // Combine both sources into one list
+            List<Transactions> allTransactions = new ArrayList<>();
+            allTransactions.addAll(thirdPartyTransactions);
+            allTransactions.addAll(destinationTransactions);
+
+            if (allTransactions.isEmpty()) {
+                throw new RuntimeException("No transactions found after filtering by source type");
+            }
+
+            // Create a single sheet
+            String sheetName = isMM ? "MM Deals" : "FX Deals";
+            Sheet sheet = workbook.createSheet(sheetName);
+
+            // Create header row (uses same headers as before)
+            createDealMatchingHeader(sheet.createRow(0), headerStyle, isMM);
+
+            // Populate rows
+            int rowNum = 1;
+            for (Transactions transaction : allTransactions) {
+                populateDealMatchingRow(sheet.createRow(rowNum++), transaction, isMM);
+            }
+
+            // Auto-size columns
+            adjustDealMatchingColumnWidths(sheet, isMM);
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return out.toByteArray();
+        } finally {
+            workbook.close();
+        }
+    }
+
+    /**
+     * Creates the header row with 10 columns.
+     * For MM: Common Ref, Party A, Party B, Value Date, Rate,
+     *         Curr Lending, Amount Lending, Curr Borrowed, Amount Borrowed, Sold Date
+     * For FX: Common Ref, Party A, Party B, Value Date, Rate,
+     *         Curr Bought, Amount Bought, Curr Sold, Sold Amount, Sold Date
+     */
+    private void createDealMatchingHeader(Row headerRow, CellStyle headerStyle, boolean isMM) {
+
+        String[] headers;
+
+        if (isMM) {
+            headers = new String[]{
+                    "Common Reference",
+                    "Party A",
+                    "Party B",
+                    "Value Date",
+                    "Exchange Rate",
+                    "Description",               // only for MM
+                    "Curr Lending",
+                    "Amount Lending",
+                    "Curr Borrowed",
+                    "Amount Borrowed",
+                    "Sold Date"
+            };
+        } else {
+            // FX – no Description column
+            headers = new String[]{
+                    "Common Reference",
+                    "Party A",
+                    "Party B",
+                    "Value Date",
+                    "Exchange Rate",
+                    "Curr Bought",
+                    "Amount Bought",
+                    "Curr Sold",
+                    "Sold Amount",
+                    "Sold Date"
+            };
+        }
+
+        for (int i = 0; i < headers.length; i++) {
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(headers[i]);
+            cell.setCellStyle(headerStyle);
+        }
+    }
+
+   private void populateDealMatchingRow(Row row, Transactions t, boolean isMM) {
+
+        // Base columns (0..4) – same for both
+        // 0: Common Ref, 1: Party A, 2: Party B, 3: Value Date, 4: Exchange Rate
+
+        // 0. Common Reference
+        String commonReference = t.getRrn();
+        if (commonReference == null || commonReference.isBlank()) {
+            commonReference = t.getRefNum();
+        }
+        Cell cell = row.createCell(0);
+        cell.setCellValue(commonReference != null ? commonReference : "");
+
+        // 1. Party A
+        cell = row.createCell(1);
+        cell.setCellValue(t.getColumnI() != null ? t.getColumnI() : "");
+
+        // 2. Party B
+        cell = row.createCell(2);
+        cell.setCellValue(t.getColumnJ() != null ? t.getColumnJ() : "");
+
+        // 3. Value Date
+        cell = row.createCell(3);
+        if (t.getValueDate() != null) {
+            cell.setCellValue(t.getValueDate());
+            setDateFormat(cell);
+        }
+
+        // 4. Exchange Rate
+        cell = row.createCell(4);
+        if (t.getRate() != null) {
+            cell.setCellValue(t.getRate().doubleValue());
+        }
+
+        if (isMM) {
+            // -------------------- MM --------------------
+            // Column 5: Description
+            cell = row.createCell(5);
+            String desc = t.getColumnN();
+            cell.setCellValue(desc != null && !desc.isBlank() ? desc : "-");
+
+            boolean isLending = "Lending".equalsIgnoreCase(desc);
+
+            // Columns 6-9: Currency/Amount pairs
+            // 6: Curr Lending
+            cell = row.createCell(6);
+            if (isLending && t.getTransactionCurrency() != null) {
+                cell.setCellValue(t.getTransactionCurrency());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 7: Amount Lending
+            cell = row.createCell(7);
+            if (isLending && t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 8: Curr Borrowed
+            cell = row.createCell(8);
+            if (!isLending && t.getTransactionCurrency() != null) {
+                cell.setCellValue(t.getTransactionCurrency());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 9: Amount Borrowed
+            cell = row.createCell(9);
+            if (!isLending && t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            } else {
+                cell.setCellValue("-");
+            }
+
+            // 10: Sold Date
+            cell = row.createCell(10);
+            if (t.getReconDate() != null) {
+                cell.setCellValue(t.getReconDate());
+                setDateFormat(cell);
+            }
+
+        } else {
+            // -------------------- FX --------------------
+            // No Description column; columns 5-8 are currency/amount pairs
+            // 5: Curr Bought
+            cell = row.createCell(5);
+            cell.setCellValue(t.getTransactionCurrency() != null ? t.getTransactionCurrency() : "");
+
+            // 6: Amount Bought
+            cell = row.createCell(6);
+            if (t.getFxAmount() != null) {
+                cell.setCellValue(t.getFxAmount().doubleValue());
+            }
+
+            // 7: Curr Sold
+            cell = row.createCell(7);
+            cell.setCellValue(t.getRefCurrency() != null ? t.getRefCurrency() : "");
+
+            // 8: Sold Amount
+            cell = row.createCell(8);
+            if (t.getTranAmount() != null) {
+                cell.setCellValue(t.getTranAmount().doubleValue());
+            }
+
+            // 9: Sold Date
+            cell = row.createCell(9);
+            if (t.getReconDate() != null) {
+                cell.setCellValue(t.getReconDate());
+                setDateFormat(cell);
+            }
+        }
+    }
+
+    /** Sets date format for a cell (yyyy-MM-dd) */
+    private void setDateFormat(Cell cell) {
+        Workbook workbook = cell.getSheet().getWorkbook();
+        CellStyle dateStyle = workbook.createCellStyle();
+        CreationHelper creationHelper = workbook.getCreationHelper();
+        dateStyle.setDataFormat(creationHelper.createDataFormat().getFormat("dd/MMM/yyyy"));
+        cell.setCellStyle(dateStyle);
+    }
+
+   private void adjustDealMatchingColumnWidths(Sheet sheet, boolean isMM) {
+        int[] widths;
+        if (isMM) {
+            widths = new int[]{
+                25, 25, 25, 15, 15, 20,  // Description
+                15, 18, 15, 18, 15
+            };
+        } else {
+            widths = new int[]{
+                25, 25, 25, 15, 15,  // FX (no Description)
+                15, 18, 15, 18, 15
+            };
+        }
+        for (int i = 0; i < widths.length; i++) {
+            sheet.setColumnWidth(i, widths[i] * 256);
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 @Repository
@@ -53,4 +54,9 @@ public interface GlobalRollbackRequestRepository extends JpaRepository<GlobalRol
     Optional<GlobalRollbackRequest> findByModuleTypeAndReconDateAndProcessingStatusAndSessionId(ModuleType moduleType, LocalDate reconDate, ProcessingStatus processingStatus, Long sessionId);
 
     Optional<GlobalRollbackRequest> findByModuleTypeAndProcessingStatus(ModuleType moduleType, ProcessingStatus processingStatus);
+
+    Optional<GlobalRollbackRequest> findFirstByModuleTypeAndProcessingStatusIn(
+            ModuleType moduleType,
+            Collection<ProcessingStatus> processingStatuses
+    );
 }

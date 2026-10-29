@@ -7,8 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Stores branch-level float configuration.
@@ -80,7 +80,7 @@ public class BranchConfig {
                     foreignKey = @ForeignKey(name = "fk_float_ext_branch_config"))
     )
     @Builder.Default
-    private List<BranchExtEntry> floatExtEntries = new ArrayList<>();
+    private Set<BranchExtEntry> floatExtEntries = new HashSet<>();
 
     /**
      * Additional M-Pesa store codes/names for the SUPER-AGENCY side.
@@ -94,7 +94,7 @@ public class BranchConfig {
                     foreignKey = @ForeignKey(name = "fk_superagency_ext_branch_config"))
     )
     @Builder.Default
-    private List<BranchExtEntry> superAgencyExtEntries = new ArrayList<>();
+    private Set<BranchExtEntry> superAgencyExtEntries = new HashSet<>();
 
     @Column(name = "status", nullable = false)
     @Builder.Default
@@ -115,4 +115,7 @@ public class BranchConfig {
 
     @Column(name = "created_by")
     private String createdBy;
+
+    @Column(name = "updated_by")
+    private String updatedBy;
 }

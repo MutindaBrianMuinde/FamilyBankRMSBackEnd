@@ -37,6 +37,7 @@ import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.web.multipart.MultipartFile;
@@ -71,7 +72,7 @@ public class ReconEngineController {
             }
 
             if (hasSingleDate) {
-                return rangeHandler.executeDate(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()));
+                return rangeHandler.executeDate(reconRequest.getModuleTypeId(), reconRequest.getReconDate(), reconRequest.getSessionId(), Boolean.TRUE.equals(reconRequest.getProceedOnFileMiss()), Boolean.TRUE.equals(reconRequest.getProceedOnDateMismatch()));
             }
             return  rangeHandler.executeRange(reconRequest);
         } catch (FileMissChoiceException fmce) {
@@ -85,6 +86,21 @@ public class ReconEngineController {
                     .reconStatus(false)
                     .build();
 
+            return ResponseEntity.badRequest().body(errorResponse);
+        }
+    }
+
+    @PostMapping("/date-decision")
+    public ResponseEntity<?> submitDateDecision(@RequestBody DateDecisionRequest request) {
+        try {
+            return reconciliationEngine.resumeReconciliation(request.moduleTypeId(), Boolean.TRUE.equals(request.proceed()));
+        } catch (Exception e) {
+            log.error("Error resuming reconciliation after date decision: {}", e.getMessage(), e);
+            EntityResponse<Object> errorResponse = EntityResponse.builder()
+                    .message("Error: " + e.getMessage())
+                    .statusCode(400)
+                    .reconStatus(false)
+                    .build();
             return ResponseEntity.badRequest().body(errorResponse);
         }
     }
@@ -319,8 +335,8 @@ public class ReconEngineController {
     @Operation(summary = "Endpoint to update transactions table",
             description = "This endpoints acts as an update for transactions table specifically  as per the requirement")
     @PutMapping("/update-transactions")
-    public ResponseEntity<ApiResponse> updateTransactions(@RequestBody TransactionDetailDto transactionDetailDto){
-        transactionService.updateTransactions(transactionDetailDto);
+    public ResponseEntity<ApiResponse> updateTransactions(@RequestBody List<TransactionDetailDto> transactionDetailDtoList){
+        transactionService.initiateUpdateTrasactions(transactionDetailDtoList);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(true,null,201,"Update successful",LocalDateTime.now().toString()));
     }
 

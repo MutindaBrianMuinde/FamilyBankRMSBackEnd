@@ -7,8 +7,10 @@ import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.BalancerExtractor;
 import co.ke.emtechhousee.emtr.ReconEngine.branchhandler.models.ReconBranches;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.AmountOperation;
 import co.ke.emtechhousee.emtr.ReconEngine.enums.PreConditionAction;
+import co.ke.emtechhousee.emtr.ReconEngine.models.CreditAmortizationTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.NewOutstandingTracker;
 import co.ke.emtechhousee.emtr.ReconEngine.models.PreprocessingConfigurations;
+import co.ke.emtechhousee.emtr.ReconEngine.repositories.CreditAmortizationTrackerRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.PreprocessingConfigurationsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.models.Transactions;
@@ -98,6 +100,7 @@ public class ReconHelperMethods {
     private final BalancerExtractor balanceExtractor;
     private final ReconTypeConfigProcessor reconTypeConfigProcessor;
     private final DynamicTransactionRecordBuilder dynamicTransactionRecordBuilder;
+    private final CreditAmortizationTrackerRepository creditAmortizationTrackerRepository;
 
 
     private void applyToColumn(Transactions txn, String col, AmountOperation op, BigDecimal value) {
@@ -222,6 +225,84 @@ public class ReconHelperMethods {
     }
 
     public void getRecords(List<GlMaintenance> validatedGls, String reconDateStr, Date processingDate, List<Transactions> allCoreRecords, List<Transactions> allThirdPartyRecords, List<Transactions> bridgeRecords, boolean isCoreCombined, boolean isThirdPartyCombined, Boolean hasBridgeFile, ModuleType moduleType, ModuleSession session, boolean proceedOnFileMiss, List<GLBalance> allGlBalances) throws Exception {
+
+       if (ReconType.DEAL_MATCHING.equals(moduleType.getReconType())) {
+            log.info("DEAL_MATCHING detected. Routing directly to NostroFileReader.");
+
+            // Determine expected message type from module name (FX → 300, MM → 320)
+            String moduleName = moduleType.getModuleName().toUpperCase();
+            String expectedMsgType;
+            if (moduleName.contains("FX")) {
+                expectedMsgType = "300";
+            } else if (moduleName.contains("MM")) {
+                expectedMsgType = "320";
+            } else {
+                // Fallback – process both (should not happen if modules are correctly named)
+                log.warn("Module '{}' does not contain 'FX' or 'MM' – will process all message types.", moduleType.getModuleName());
+                expectedMsgType = null; // means all
+            }
+
+            Map<Long, GlMaintenance> glMap = validatedGls.stream()
+                    .collect(Collectors.toMap(GlMaintenance::getId, gl -> gl));
+            Set<Long> glIds = glMap.keySet();
+
+            // 1st call: SOURCE
+            NostroStmtReaderOutput sourceOutput = nostroFileReader.processNostroFiles(
+                    validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.SOURCE
+            );
+
+            // 2nd call: DESTINATION
+            NostroStmtReaderOutput destOutput = nostroFileReader.processNostroFiles(
+                    validatedGls, glIds, moduleType, reconDateStr, "Recon", SourceType.DESTINATION
+            );
+
+            // Fetch preprocessing configs for both sides
+            List<PreprocessingConfigurations> coreConfigs = preprocessingConfigurationsRepository
+                    .findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.SOURCE);
+            List<PreprocessingConfigurations> tpConfigs = preprocessingConfigurationsRepository
+                    .findByModuleType_IdAndSourceTypeAndActiveTrue(moduleType.getId(), SourceType.DESTINATION);
+
+            for (Long glId : glIds) {
+                GlMaintenance gl = glMap.get(glId);
+
+                // SOURCE → allCoreRecords
+                List<TransactionRecord> srcRecords = sourceOutput.transactionsByGl().getOrDefault(glId, Collections.emptyList());
+                List<Transactions> coreRecords = transactionsMapper(
+                        srcRecords, processingDate, SourceType.SOURCE, moduleType, gl, coreConfigs, session
+                );
+
+                // Filter by message type if expectedMsgType is set
+                if (expectedMsgType != null) {
+                    coreRecords = coreRecords.stream()
+                            .filter(t -> expectedMsgType.equals(t.getColumnG()))
+                            .collect(Collectors.toList());
+                    log.debug("Filtered SOURCE records for GL {} to {} transactions of type {}", 
+                            gl.getGlName(), coreRecords.size(), expectedMsgType);
+                }
+                allCoreRecords.addAll(coreRecords);
+
+                // DESTINATION → allThirdPartyRecords
+                List<TransactionRecord> destRecords = destOutput.transactionsByGl().getOrDefault(glId, Collections.emptyList());
+                List<Transactions> tpRecords = transactionsMapper(
+                        destRecords, processingDate, SourceType.DESTINATION, moduleType, gl, tpConfigs, session
+                );
+
+                if (expectedMsgType != null) {
+                    tpRecords = tpRecords.stream()
+                            .filter(t -> expectedMsgType.equals(t.getColumnG()))
+                            .collect(Collectors.toList());
+                    log.debug("Filtered DESTINATION records for GL {} to {} transactions of type {}", 
+                            gl.getGlName(), tpRecords.size(), expectedMsgType);
+                }
+                allThirdPartyRecords.addAll(tpRecords);
+
+                // (Optional) Balances – not used for DEAL_MATCHING, but can be skipped.
+            }
+
+            log.info("DEAL_MATCHING completed: Core={}, ThirdParty={}", 
+                    allCoreRecords.size(), allThirdPartyRecords.size());
+            return; // skip the rest of getRecords
+        }
 
         Long moduleTypeId = moduleType.getId();
         Long sessionId = session != null ? session.getId() : null;
@@ -403,6 +484,8 @@ public class ReconHelperMethods {
         }
 
         if (Objects.equals(moduleType.getReconType(), ReconType.NOSTROS)) {
+
+            
             Map<Long, GlMaintenance> glMap = validatedGls.stream().collect(Collectors.toMap(GlMaintenance::getId, g -> g));
             Set<Long> glIds = glMap.keySet();
             List<Transactions> tempTxns = new ArrayList<>();
@@ -1002,13 +1085,19 @@ public class ReconHelperMethods {
 
     private List<Transactions> getOutstandingTransactions(Long moduleTypeId, Date processingDate, ModuleSession session) {
         List<String> outstandingStatuses = reconStatusRepo.findReconStatusesToBeCarriedForward(moduleTypeId);
+        boolean creditAmortizationEnabled = moduleTypeRepo.existsByIdAndCreditAmortizationEnabledTrue(moduleTypeId);
         if (outstandingStatuses.isEmpty()) {
             return Collections.emptyList();
+        }
+        if(creditAmortizationEnabled){
+            return transactionsRepository.findOutstandingItemsByModuleAndStatusesForCreditAmortization(
+                    moduleTypeId, outstandingStatuses, processingDate);
         }
         if (session != null) {
             return transactionsRepository.findOutstandingItemsByModuleAndStatusesAndSession(
                     moduleTypeId, outstandingStatuses, processingDate, session.getSessionOrder());
         }
+
         return transactionsRepository.findOutstandingItemsByModuleAndStatuses(
                 moduleTypeId, outstandingStatuses, processingDate);
     }
@@ -1035,9 +1124,6 @@ public class ReconHelperMethods {
         return transactionRecords.stream()
                 .filter(Objects::nonNull)
                 .map(txn -> {
-                    boolean creditAmortizationEnabled = Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled());
-                    boolean isDebit = creditAmortizationEnabled && CONSTANTS.Debit.equalsIgnoreCase(txn.getTranType());
-                    boolean isCreditToFlip = creditAmortizationEnabled && CONSTANTS.Credit.equalsIgnoreCase(txn.getTranType()) && txn.getTranParticular() != null && !txn.getTranParticular().toLowerCase().startsWith("amortization");
                     Transactions transaction = Transactions.builder()
                             .rrn(txn.getRrn())
                             .solId(txn.getSolId())
@@ -1054,9 +1140,9 @@ public class ReconHelperMethods {
                             .tranRemarks(txn.getTranRemarks())
                             .tranParticular(txn.getTranParticular())
                             .tranParticular2(txn.getTranParticular2())
-                            .tranType(isCreditToFlip ? CONSTANTS.Debit : txn.getTranType())
-                            .tranAmount(isCreditToFlip && txn.getTranAmount() != null ? txn.getTranAmount().negate() : txn.getTranAmount())
-                            .originalAmount(isDebit ? (txn.getTranAmount() != null ? txn.getTranAmount() : BigDecimal.ZERO) : isCreditToFlip ? (txn.getTranAmount() != null ? txn.getTranAmount().negate() : BigDecimal.ZERO) : null)
+                            .tranType(txn.getTranType())
+                            .tranAmount(txn.getTranAmount())
+                            .originalAmount(txn.getTranAmount())
                             .totalAmount(txn.getTotalAmount())
                             .feeAmount(txn.getFeeAmount())
                             .refCurrency(txn.getRefCurrency())
@@ -1467,32 +1553,66 @@ public class ReconHelperMethods {
         return reconMgtRepo.existsByReconDateAndModuleTypeAndStatus(reconDate, moduleType, ReconMgtStatus.COMPLETED);
     }
 
-    public void keepOutstandingStatusesOnce(Transactions txn, String newStatus, Date reconDate, Long sessionId) {
 
-        if (txn.getOutstandingTrackers() == null) {
-            txn.setOutstandingTrackers(new ArrayList<>());
+    public void keepOutstandingStatusesOnce(ModuleType moduleType, Transactions txn, String newStatus, Date reconDate, Long sessionId) {
+        if (Boolean.TRUE.equals(moduleType.getCreditAmortizationEnabled())) {
+
+            if (txn.getCreditAmortizationTrackers() == null) {
+                txn.setCreditAmortizationTrackers(new ArrayList<>());
+            }
+            CreditAmortizationTracker tracker = txn.getCreditAmortizationTrackers().stream()
+                    .filter(t -> Objects.equals(txn.getTranAmount(), t.getTranAmount()))
+                    .findFirst()
+                    .orElse(null);
+            
+            if (tracker != null){
+                tracker.setCounter(tracker.getCounter() + 1);
+                tracker.setLastSeenDate(reconDate);
+
+            } else {
+                BigDecimal previousAmount = txn.getCreditAmortizationTrackers().isEmpty() ? txn.getOriginalAmount() : txn.getCreditAmortizationTrackers().getFirst().getTranAmount();
+                txn.getCreditAmortizationTrackers().add(
+                        CreditAmortizationTracker.builder()
+                                .firstSeenDate(reconDate)
+                                .lastSeenDate(reconDate)
+                                .counter(1)
+                                .transaction(txn)
+                                .previousAmount(previousAmount)
+                                .status(newStatus)
+                                .reconDate(reconDate)
+                                .tranAmount(txn.getTranAmount())
+                                .build()
+                );
+            }
+
+        }else{
+            if (txn.getOutstandingTrackers() == null) {
+                txn.setOutstandingTrackers(new ArrayList<>());
+            }
+            NewOutstandingTracker tracker = txn.getOutstandingTrackers().stream()
+                    .filter(t -> newStatus.equals(t.getStatus()))
+                    .findFirst()
+                    .orElse(null);
+            if (tracker != null) {
+                tracker.setCounter(tracker.getCounter() + 1);
+                tracker.setLastSeenDate(reconDate);
+                tracker.setLastSeenSessionId(sessionId);
+            } else {
+                txn.getOutstandingTrackers().add(
+                        NewOutstandingTracker.builder()
+                                .transaction(txn)
+                                .status(newStatus)
+                                .firstSeenDate(reconDate)
+                                .lastSeenDate(reconDate)
+                                .lastSeenSessionId(sessionId)
+                                .firstSeenSessionId(sessionId)
+                                .counter(1)
+                                .build()
+                );
+            }
         }
-        NewOutstandingTracker tracker = txn.getOutstandingTrackers().stream()
-                .filter(t -> newStatus.equals(t.getStatus()))
-                .findFirst()
-                .orElse(null);
-        if (tracker != null) {
-            tracker.setCounter(tracker.getCounter() + 1);
-            tracker.setLastSeenDate(reconDate);
-            tracker.setLastSeenSessionId(sessionId);
-        } else {
-            txn.getOutstandingTrackers().add(
-                    NewOutstandingTracker.builder()
-                            .transaction(txn)
-                            .status(newStatus)
-                            .firstSeenDate(reconDate)
-                            .lastSeenDate(reconDate)
-                            .lastSeenSessionId(sessionId)
-                            .firstSeenSessionId(sessionId)
-                            .counter(1)
-                            .build()
-            );
-        }
+
+
     }
 
     public ModuleSession resolveAndValidateSession(ModuleType moduleType, Long sessionId, ModuleSessionRepository sessionRepository) {

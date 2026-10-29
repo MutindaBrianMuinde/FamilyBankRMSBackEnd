@@ -60,6 +60,7 @@ public class ReconStatusService {
         Boolean sourceRecordsProcessed;
         Boolean destRecordsProcessed;
         Map<Integer, Set<Integer>> matchPairs;
+        Boolean isSelfComparison;
     }
 
     private final ReconStatusRepo reconStatusRepo;
@@ -191,9 +192,9 @@ public class ReconStatusService {
 
         ReconStatus reconStatus = reconStatusRepo.findById(reviewRequestDTO.getId()).orElseThrow(() -> new ResourceNotFoundException("Recon Status not found!"));
         String user = getUser();
-//        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
-//            throw new MakerCheckerFailException();
-//        }
+        if ((Objects.equals(reconStatus.getStatus(), ActivationStatus.PENDING_ACTIVATION) && user.equals(reconStatus.getCreatedBy())) || user.equals(reconStatus.getRequestedBy())) {
+            throw new MakerCheckerFailException();
+        }
 
         Long id = reviewRequestDTO.getId();
         ReviewAction action = reviewRequestDTO.getAction();
@@ -541,7 +542,7 @@ public class ReconStatusService {
                 continue;
             }
 
-            CandidateSet candidates = new CandidateSet(new HashSet<>(), new HashSet<>(), sourceRecords, destinationRecords, false, false, new HashMap<>());
+            CandidateSet candidates = new CandidateSet(new HashSet<>(), new HashSet<>(), sourceRecords, destinationRecords, false, false, new HashMap<>(), null);
 
             for (int i = 0; i < sourceRecords.size(); i++) {
                 if (!globalProcessedSourceIndices.contains(i)) {
@@ -584,14 +585,18 @@ public class ReconStatusService {
 
         log.info("----- Creating Outstanding Trackers -----");
 
+        // Resolved once instead of once per record — keepOutstandingStatusesOnce used to
+        // re-fetch this by ID on every single call (60,000+ times for a large run).
+        ModuleType trackerModuleType = moduleTypeRepo.findById(moduleTypeId).orElseThrow();
+
         for (Transactions sourceRecord : sourceRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, sourceRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, sourceRecord);
         }
 
         for (Transactions destinationRecord : destinationRecords) {
             lockRegistry.updateActivity(lockKey);
-            createOutstandingTracker(reconDate, sessionId, destinationRecord);
+            createOutstandingTracker(trackerModuleType, reconDate, sessionId, destinationRecord);
         }
 
         log.info("----- Done Creating Outstanding Trackers -----");
@@ -599,9 +604,9 @@ public class ReconStatusService {
         log.info("------------------ DONE PROCESSING RECON STATUSES ------------------");
     }
 
-    private void createOutstandingTracker(Date reconDate, Long sessionId, Transactions transaction) {
+    private void createOutstandingTracker(ModuleType moduleType, Date reconDate, Long sessionId, Transactions transaction) {
         if (!Objects.equals(transaction.getStatus(), CONSTANTS.MATCH)) {
-            reconHelperMethods.keepOutstandingStatusesOnce(transaction, transaction.getStatus(), reconDate, sessionId);
+            reconHelperMethods.keepOutstandingStatusesOnce(moduleType, transaction, transaction.getStatus(), reconDate, sessionId);
         }
     }
 
@@ -631,6 +636,7 @@ public class ReconStatusService {
         Map<Integer, Set<Integer>> newMatchPairs = new HashMap<>();
         Boolean sourceRecordsProcessed = candidates.getSourceRecordsProcessed();
         Boolean destRecordsProcessed = candidates.getDestRecordsProcessed();
+        Boolean isSelfComparison = candidates.getIsSelfComparison();
 
         switch (condition.getConditionCategory()) {
             case SOURCE -> {
@@ -654,6 +660,7 @@ public class ReconStatusService {
                 newDestIndices = candidates.getDestIndices();
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
+                isSelfComparison = true;
             }
             case DESTINATION_VS_DESTINATION -> {
                 var result = filterByComparisonWithPairs(candidates.getDestRecords(), candidates.getDestRecords(), candidates.getDestIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition, isMultiPairerResolution);
@@ -662,6 +669,7 @@ public class ReconStatusService {
                 newSourceIndices = candidates.getSourceIndices();
 
                 if (!destRecordsProcessed) destRecordsProcessed = true;
+                isSelfComparison = true;
             }
             case SOURCE_VS_DESTINATION -> {
                 var result = filterSourceVsDestComparisonWithPairs(candidates.getSourceRecords(), candidates.getDestRecords(), candidates.getSourceIndices(), candidates.getDestIndices(), candidates.getMatchPairs(), condition, isMultiPairerResolution);
@@ -671,12 +679,13 @@ public class ReconStatusService {
 
                 if (!sourceRecordsProcessed) sourceRecordsProcessed = true;
                 if (!destRecordsProcessed) destRecordsProcessed = true;
+                isSelfComparison = false;
             }
         }
 
         return new CandidateSet(newSourceIndices, newDestIndices,
                 candidates.getSourceRecords(), candidates.getDestRecords(),
-                sourceRecordsProcessed, destRecordsProcessed, newMatchPairs);
+                sourceRecordsProcessed, destRecordsProcessed, newMatchPairs, isSelfComparison);
     }
 
     private Set<Integer> filterByCondition(List<Transactions> records, Set<Integer> candidateIndices, StatusCondition condition) {
@@ -740,7 +749,7 @@ public class ReconStatusService {
             filterForExistingPairs(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, existingPairs, condition, matchingSourceIndices, matchingDestIndices, newMatchPairs, isMultiPairerResolution);
         }
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, newMatchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, newMatchPairs, false);
     }
     private void filterForExistingPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, Map<Integer, Set<Integer>> existingPairs, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> newMatchPairs, boolean isMultiPairerResolution) {
 
@@ -890,7 +899,7 @@ public class ReconStatusService {
             }
         }
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs, false);
     }
 
     private CandidateSet filterSourceVsDestPairwiseWithPairs(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, boolean isMultiPairerResolution) {
@@ -901,7 +910,7 @@ public class ReconStatusService {
 
         performPairwiseCheckOneToOne(sourceRecords, destRecords, candidateSourceIndices, candidateDestIndices, condition, matchingSourceIndices, matchingDestIndices, matchPairs, isMultiPairerResolution);
 
-        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs);
+        return new CandidateSet(matchingSourceIndices, matchingDestIndices, sourceRecords, destRecords, true, true, matchPairs, false);
     }
 
     private void performPairwiseCheck(List<Transactions> sourceRecords, List<Transactions> destRecords, Set<Integer> candidateSourceIndices, Set<Integer> candidateDestIndices, StatusCondition condition, Set<Integer> matchingSourceIndices, Set<Integer> matchingDestIndices, Map<Integer, Set<Integer>> matchPairs) {
@@ -1175,37 +1184,6 @@ public class ReconStatusService {
         return cachedColumnNames;
     }
 
-//    private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map, boolean isMultiPairerResolution) {
-//        Set<Integer> claimedDest = new HashSet<>();
-//        for (Integer i : csi) {
-//            Transactions sourceTx = s.get(i);
-//            Object valueA = FIELD_EXTRACTORS.getOrDefault(condition.getFieldA(), tx -> null).apply(sourceTx);
-//            if (valueA == null) continue;
-//
-//            for (Integer j : cdi) {
-//                if (!isMultiPairerResolution && claimedDest.contains(j)) continue;
-//                if (Objects.equals(i, j) && s == d) continue;
-//
-//                Transactions destTx = d.get(j);
-//                Object valueB = FIELD_EXTRACTORS.getOrDefault(condition.getFieldB(), tx -> null).apply(destTx);
-//                if (valueB == null) continue;
-//
-//                boolean matches = isEqualityCheck(condition)
-//                        ? Objects.equals(valueA.toString().trim(), valueB.toString().trim())
-//                        : evaluatePairwiseCondition(valueA, valueB, condition);
-//
-//                if (matches) {
-//                    msi.add(i);
-//                    mdi.add(j);
-//                    map.computeIfAbsent(i, k -> new HashSet<>()).add(j);
-//                    if (!isMultiPairerResolution) {
-//                        claimedDest.add(j);
-//                        break;
-//                    }
-//                }
-//            }
-//        }
-//    }
 
     private void performPairwiseCheckOneToOne(List<Transactions> s, List<Transactions> d, Set<Integer> csi, Set<Integer> cdi, StatusCondition condition, Set<Integer> msi, Set<Integer> mdi, Map<Integer, Set<Integer>> map, boolean isMultiPairerResolution) {
 
@@ -1276,6 +1254,26 @@ public class ReconStatusService {
 
         for (Integer source : matchPairs.keySet()) {
             tryAssign(source, matchPairs, destOwner, new HashSet<>());
+        }
+
+        boolean isSelfComparison = Boolean.TRUE.equals(candidates.getIsSelfComparison());
+
+        if (isSelfComparison) {
+            Set<Integer> combined = new HashSet<>();
+            Map<Integer, Set<Integer>> finalMatchPairs = new HashMap<>();
+            for (Map.Entry<Integer, Integer> e : destOwner.entrySet()) {
+                combined.add(e.getKey());
+                combined.add(e.getValue());
+                finalMatchPairs.computeIfAbsent(e.getValue(), k -> new HashSet<>()).add(e.getKey());
+            }
+
+            if (candidates.getSourceRecordsProcessed()) {
+                candidates.setSourceIndices(combined);
+            } else {
+                candidates.setDestIndices(combined);
+            }
+            candidates.setMatchPairs(finalMatchPairs);
+            return;
         }
 
         Set<Integer> finalSourceIndices = new HashSet<>();

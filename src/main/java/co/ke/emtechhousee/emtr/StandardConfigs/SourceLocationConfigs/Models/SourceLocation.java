@@ -172,17 +172,29 @@ public class SourceLocation {
     @Column(name = "response_data_path")
     private String responseDataPath;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private BodyType bodyType = BodyType.JSON;
     
     @Column(name = "token_path")
     private String tokenPath;
-
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     private AuthType authType = AuthType.NONE;
-
+    @Builder.Default
     @Column(name = "date_offset_days")
     private Integer dateOffsetDays = 0;
+
+    @Builder.Default
+    @Column(name = "rename_files_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean renameFilesEnabled = false;
+
+    @Builder.Default
+    @Column(name = "post_rename_move_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean postRenameMoveEnabled = false;
+
+    @Column(name = "staging_path", columnDefinition = "TEXT")
+    private String stagingPath;
 
     public enum TargetType {
         FILE,  

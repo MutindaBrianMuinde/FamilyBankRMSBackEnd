@@ -53,6 +53,7 @@ public class Transactions {
     private String accountNumber;
     @Column(length = 500)
     private String tranId;
+    private String trnRefNo;
     private String branch;
     @Temporal(TemporalType.DATE)
     private Date tranDate;
@@ -77,6 +78,7 @@ public class Transactions {
     private String refCurrency;
     private String accountCurrency;
     private String transactionCurrency;
+    @Column(precision = 15, scale = 6)
     private BigDecimal rate;
     private String channel;
     private String invoiceId;
@@ -239,8 +241,12 @@ public class Transactions {
     @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("firstSeenDate DESC")
     @BatchSize(size = 100)
-
     private List<NewOutstandingTracker> outstandingTrackers;
+
+    @OneToMany(mappedBy = "transaction", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("reconDate DESC")
+    @BatchSize(size = 100)
+    private List<CreditAmortizationTracker> creditAmortizationTrackers;
 
     @PrePersist
     @PreUpdate

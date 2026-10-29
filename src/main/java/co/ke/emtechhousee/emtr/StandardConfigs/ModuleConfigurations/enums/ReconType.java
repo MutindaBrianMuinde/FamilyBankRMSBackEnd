@@ -18,9 +18,10 @@ public enum ReconType {
     BRANCH,
     FINANCE,
     HR,
-    CREDIT;
+    CREDIT,
+    DEAL_MATCHING;
 
-    private static final Set<ReconType> RANGE_SUPPORTED = Set.of(HR, FINANCE,UTILITIES);
+    private static final Set<ReconType> RANGE_SUPPORTED = Set.of(HR, FINANCE, UTILITIES, FLOAT);
 
     public boolean supportsDateRange() {
         return RANGE_SUPPORTED.contains(this);
