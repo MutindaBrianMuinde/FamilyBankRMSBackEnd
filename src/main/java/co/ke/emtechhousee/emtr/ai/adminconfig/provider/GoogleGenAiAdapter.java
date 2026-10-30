@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -190,6 +191,31 @@ public class GoogleGenAiAdapter implements ProviderAdapter {
         if (config.getApiKey() == null || config.getApiKey().isBlank()) {
             throw new IllegalArgumentException("Google GenAI requires an API key from Google AI Studio");
         }
+    }
+
+    // ── Model listing (for admin live model-search) ───────────────────────────
+
+    private static final String MODELS_LIST_URL =
+            "https://generativelanguage.googleapis.com/v1beta/models?key=";
+
+    @Override
+    public boolean supportsModelListing() {
+        return true;
+    }
+
+    /**
+     * Lists Gemini models via {@code GET v1beta/models?key=<apiKey>}. Response shape:
+     * {@code {"models":[{"name":"models/gemini-2.5-flash", ...}]}}. The {@code models/} prefix is
+     * stripped so names match what the admin types (e.g. {@code gemini-2.5-flash}).
+     */
+    @Override
+    public List<String> listAvailableModels(AiModelConfig config) {
+        String url = MODELS_LIST_URL + config.getApiKey();
+        var root = ModelListingHttp.getJson(url, null);
+        List<String> names = ModelListingHttp.extractArrayField(root, "models", "name");
+        return names.stream()
+                .map(n -> n.startsWith("models/") ? n.substring("models/".length()) : n)
+                .toList();
     }
 
     @Override

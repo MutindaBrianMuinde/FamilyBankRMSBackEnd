@@ -29,17 +29,28 @@ spring:
   # persisted in the AiModelConfig registry. ModelResolver builds those on demand; there is
   # no need for provider-specific Spring profiles anymore.
   #
-  # Provider starters (Ollama, Google GenAI) are all on the classpath, so several model
+  # Provider starters (Ollama, Google GenAI, OpenAI) are all on the classpath, so several model
   # auto-configs would activate and create competing beans. We exclude everything except the
   # one Ollama embedding auto-config to keep boot unambiguous:
   #   - OllamaChatAutoConfiguration            → chat is runtime-resolved, no boot bean needed
   #   - GoogleGenAi chat + embedding autoconfig → added at runtime by the admin, not at boot
+  #   - OpenAi autoconfigs (chat, embedding, audio-speech, audio-transcription, image,
+  #                          moderation) → all built at runtime by OpenAiAdapter (reflection),
+  #                          not auto-wired at boot. These eagerly instantiate beans that demand
+  #                          spring.ai.openai.api-key at startup, and the embedding one also
+  #                          creates a second EmbeddingModel that makes PgVectorStore ambiguous.
   autoconfigure:
     exclude:
       - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
       - org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatAutoConfiguration
       - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiTextEmbeddingAutoConfiguration
       - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiEmbeddingConnectionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
 
   ai:
     ollama:
@@ -96,9 +107,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
+    url: jdbc:postgresql://localhost:5432/famrecondb_2
+    username: recon
+    password:
 
 
     driverClassName: org.postgresql.Driver
