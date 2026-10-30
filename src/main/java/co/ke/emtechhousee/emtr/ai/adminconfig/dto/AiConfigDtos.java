@@ -141,6 +141,40 @@ public final class AiConfigDtos {
 
     public record TestConnectionResult(boolean ok, int latencyMs, Integer dimension, String message) {}
 
+    // ── Live model search (admin model form) ───────────────────────────────────
+    /**
+     * Request for the live "does this model exist for this provider?" lookup. Carries the same
+     * credential shape as {@link TestConnectionRequest} (so a masked key + id still resolves to the
+     * stored secret) plus the typed {@code query}.
+     */
+    public record ModelSearchRequest(
+            String id,             // optional existing model id — resolves masked/blank secrets
+            String provider,       // OLLAMA | GOOGLE | OPENAI | ANTHROPIC | BEDROCK | AZURE_OPENAI
+            String baseUrl,
+            String apiKey,
+            String awsAccessKey,
+            String awsSecretKey,
+            String awsSessionToken,
+            String awsRegion,
+            String query) {}       // the model name the user is typing
+
+    /**
+     * Result of a model search.
+     * @param supported     whether the provider can list models (false → UI stays neutral)
+     * @param exists        whether {@code query} exactly matches an available model (case-insensitive)
+     * @param matchedModel  the provider's exact id for the match (preserves canonical casing)
+     * @param suggestions   up to a handful of models containing the query substring
+     * @param message       short human-readable status for the UI (inline)
+     * @param fullMessage   full raw provider/network error for a hover tooltip; null when not applicable
+     */
+    public record ModelSearchResult(
+            boolean supported,
+            boolean exists,
+            String matchedModel,
+            List<String> suggestions,
+            String message,
+            String fullMessage) {}
+
     // ── Chunk preview ────────────────────────────────────────────────────────
     public record ChunkPreviewRequest(
             String documentId,
