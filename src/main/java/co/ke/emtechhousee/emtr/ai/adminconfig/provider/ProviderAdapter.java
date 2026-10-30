@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -72,4 +73,32 @@ public interface ProviderAdapter {
      * Used for error messages and UI guidance.
      */
     String getConfigurationGuide();
+
+    /**
+     * Whether this adapter can query the provider for its list of available models.
+     * Adapters that return {@code true} must implement {@link #listAvailableModels(AiModelConfig)}.
+     *
+     * <p>Defaults to {@code false} so providers without a model-listing endpoint (or not yet
+     * wired, e.g. Bedrock) are safely treated as "unknown" by the model-search feature.
+     */
+    default boolean supportsModelListing() {
+        return false;
+    }
+
+    /**
+     * Query the provider for the list of available model identifiers.
+     *
+     * <p>Used by the admin UI's live model-search to tell the user whether the model name they
+     * are typing actually exists for the selected provider. Implementations should use the
+     * credentials/baseUrl on {@code config}, apply a short network timeout, and return the raw
+     * provider model IDs (callers handle normalization/matching).
+     *
+     * @param config transient config carrying provider, baseUrl and credentials
+     * @return list of model identifiers; empty if listing is unsupported or yields nothing
+     * @throws RuntimeException if the provider call fails (auth/network) — the caller converts
+     *         this into a non-fatal "could not verify" result
+     */
+    default List<String> listAvailableModels(AiModelConfig config) {
+        return List.of();
+    }
 }

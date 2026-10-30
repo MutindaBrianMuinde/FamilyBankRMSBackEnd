@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -131,6 +132,28 @@ public class OllamaAdapter implements ProviderAdapter {
         return (config.getBaseUrl() == null || config.getBaseUrl().isBlank())
                 ? DEFAULT_BASE_URL
                 : config.getBaseUrl();
+    }
+
+    // ── Model listing (for admin live model-search) ───────────────────────────
+
+    @Override
+    public boolean supportsModelListing() {
+        return true;
+    }
+
+    /**
+     * Lists locally-pulled models via {@code GET {baseUrl}/api/tags} (no auth — local server).
+     * Response shape: {@code {"models":[{"name":"qwen3:4b", ...}]}}. Names include the tag.
+     */
+    @Override
+    public List<String> listAvailableModels(AiModelConfig config) {
+        String base = resolveBaseUrl(config);
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        String url = base + "/api/tags";
+        var root = ModelListingHttp.getJson(url, null);
+        return ModelListingHttp.extractArrayField(root, "models", "name");
     }
 
     /**

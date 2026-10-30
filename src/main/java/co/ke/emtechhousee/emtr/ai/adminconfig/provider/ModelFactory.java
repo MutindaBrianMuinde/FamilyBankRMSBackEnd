@@ -155,6 +155,29 @@ public class ModelFactory {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
+    // Model Listing (admin live model-search)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Whether the given provider's adapter can enumerate available models.
+     */
+    public boolean supportsModelListing(ModelProvider provider) {
+        ProviderAdapter adapter = adapters.get(provider);
+        return adapter != null && adapter.supportsModelListing();
+    }
+
+    /**
+     * Query the provider for its available model ids using the supplied (transient) config.
+     * Propagates provider/network exceptions to the caller, which decides how to surface them.
+     *
+     * @throws IllegalArgumentException if the provider is unknown
+     */
+    public List<String> listAvailableModels(AiModelConfig config) {
+        ProviderAdapter adapter = getAdapter(config.getProvider());
+        return adapter.listAvailableModels(config);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
     // Cache Management
     // ══════════════════════════════════════════════════════════════════════════
 
