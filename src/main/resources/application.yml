@@ -2,7 +2,7 @@
 # Must end with a trailing slash — properties below concatenate directly (e.g. ${project-dir}src/...).
 # Relative "./" resolves to the process working directory (the backend module root) and works on
 # both Windows and Linux. Override with an absolute path per environment if needed.
-project-dir: ./
+project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
 
 production: false
 samesite: Strict
@@ -43,7 +43,8 @@ spring:
 
   ai:
     ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+#      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}F
+      base-url: ${OLLAMA_BASE_URL:https://reconai.emtechhouse.co.ke}
       embedding:
         model: ${AI_EMBEDDING_MODEL:bge-m3}   # 1024-dim boot embedding
     vectorstore:
@@ -96,9 +97,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
+    url: jdbc:postgresql://localhost:3326/reconmaster_ai
+    username: postgres
+    password: root
 
 
     driverClassName: org.postgresql.Driver
@@ -260,4 +261,4 @@ ai:
   # durable, backed-up volume — uploaded source docs are kept here so the corpus can be
   # re-chunked / re-embedded on a chunking or embedding-model change without user re-upload.
   kb:
-    storage-dir: ${AI_KB_DIR:C:/Users/X1 Carbon/Documents/EMTECH PROJECTS/ReconMaster/kb-store}
+    storage-dir: ${AI_KB_DIR:C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\kb-store}
