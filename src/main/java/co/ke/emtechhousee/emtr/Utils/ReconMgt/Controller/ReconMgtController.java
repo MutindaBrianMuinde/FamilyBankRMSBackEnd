@@ -56,6 +56,23 @@ public class ReconMgtController {
         }
     }
 
+    @GetMapping("/latest-successful-recon-date/initiation")
+    public ResponseEntity<?> fetchLatestSuccessfulReconDateForInitiation(
+            @RequestParam("moduleTypeId") Long moduleTypeId,
+            @RequestParam(value = "sessionId", required = false) Long sessionId
+    ) {
+        try {
+            return reconMgtService.fetchLatestSuccessfulReconDate(moduleTypeId, sessionId);
+        } catch (Exception e) {
+            log.error("Error fetching latest completed recon date for initiation: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(EntityResponse.builder()
+                            .message("Error fetching latest completed recon date for initiation.")
+                            .statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                            .build());
+        }
+    }
+
     @GetMapping("/latest-successful-recons")
     public ResponseEntity<?> fetchLatestSuccessfulRecons(
             @RequestParam("moduleTypeId") Long moduleTypeId,
