@@ -6,6 +6,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.ReconStatusConfig.Model.ReconStat
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -15,7 +16,7 @@ import java.util.Date;
 import java.util.List;
 
 @Repository
-public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, Long> {
+public interface DynamicAnalyticsRepository extends JpaRepository<Transactions, Long>, JpaSpecificationExecutor<Transactions> {
 
     interface BranchRecordCount {
         String getBranchCode();

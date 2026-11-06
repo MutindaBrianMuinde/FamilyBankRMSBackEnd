@@ -56,7 +56,7 @@ public class ManualExecutionController {
 
         } catch (Exception e) {
             log.error("Error getting transactions: {}", e.getMessage(), e);
-            throw new RuntimeException("Error retrieving transactions.");
+            throw new RuntimeException("Error retrieving transactions.", e);
         }
     }
     @PostMapping("/manual-match")
