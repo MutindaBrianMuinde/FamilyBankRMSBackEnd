@@ -10,10 +10,13 @@ public class SummaryExcelStyles {
     public final CellStyle headerLabel;
     public final CellStyle headerValue;
     public final CellStyle amount;
+    public final CellStyle summaryAmount;
     public final CellStyle sectionHeader;
     public final CellStyle tableHeader;
     public final CellStyle variance;
     public final CellStyle varianceAlert;
+    public final CellStyle summaryVariance;
+    public final CellStyle summaryVarianceAlert;
     public final CellStyle branchSeparator;
 
     public SummaryExcelStyles(Workbook wb) {
@@ -39,19 +42,27 @@ public class SummaryExcelStyles {
         headerLabel.setFont(bold11);
         headerLabel.setWrapText(true);
         headerLabel.setShrinkToFit(true);
+        headerLabel.setAlignment(HorizontalAlignment.CENTER);
         headerLabel.setVerticalAlignment(VerticalAlignment.CENTER);
+        applySolidBorder(headerLabel);
 
         headerValue = wb.createCellStyle();
         headerValue.setFont(bold11);
         headerValue.setWrapText(true);
         headerValue.setShrinkToFit(true);
+        headerValue.setAlignment(HorizontalAlignment.CENTER);
         headerValue.setVerticalAlignment(VerticalAlignment.CENTER);
+        applySolidBorder(headerValue);
 
         amount = wb.createCellStyle();
         amount.setFont(bold12);
         amount.setAlignment(HorizontalAlignment.RIGHT);
         amount.setShrinkToFit(true);
         amount.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
+
+        summaryAmount = wb.createCellStyle();
+        summaryAmount.cloneStyleFrom(amount);
+        applySolidBorder(summaryAmount);
 
 
         XSSFCellStyle section = (XSSFCellStyle) wb.createCellStyle();
@@ -76,6 +87,10 @@ public class SummaryExcelStyles {
         variance.setFillForegroundColor(IndexedColors.LIGHT_ORANGE.getIndex());
         variance.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
+        summaryVariance = wb.createCellStyle();
+        summaryVariance.cloneStyleFrom(variance);
+        applySolidBorder(summaryVariance);
+
         Font whiteBold12 = wb.createFont();
         whiteBold12.setBold(true);
         whiteBold12.setFontHeightInPoints((short) 11);
@@ -89,10 +104,21 @@ public class SummaryExcelStyles {
         varianceAlert.setFillForegroundColor(IndexedColors.RED.getIndex());
         varianceAlert.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
+        summaryVarianceAlert = wb.createCellStyle();
+        summaryVarianceAlert.cloneStyleFrom(varianceAlert);
+        applySolidBorder(summaryVarianceAlert);
+
         branchSeparator = wb.createCellStyle();
         branchSeparator.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
         branchSeparator.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         branchSeparator.setBorderTop(BorderStyle.THIN);
         branchSeparator.setBorderBottom(BorderStyle.THIN);
+    }
+
+    private void applySolidBorder(CellStyle style) {
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
     }
 }
