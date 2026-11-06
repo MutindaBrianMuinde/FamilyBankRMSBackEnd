@@ -41,6 +41,7 @@ import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -275,6 +276,8 @@ public class SummaryService {
             MovementSectionConfig movementSectionConfig = parseMovementSectionConfig(movementSectionJson);
             renderMovementSheet(workbook, styles, activeGls, startDate, reconDate, sessionId, movementSectionConfig);
         }
+
+        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
 
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
@@ -567,6 +570,8 @@ public class SummaryService {
             rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, combinedDisplayColumns, styles, reconDate);
         }
 
+        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
+
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);
 
@@ -739,16 +744,16 @@ public class SummaryService {
             workbook.removeSheetAt(workbook.getSheetIndex(tempSheet));
         }
 
-        Row dateRow = sheet.createRow(0);
+        Row dateRow = sheet.createRow(1);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, SUMMARY_HEADER_LABEL_START_COLUMN, "STATEMENT DATE", styles.headerLabel);
         createCell(dateRow, SUMMARY_DATA_START_COLUMN, new SimpleDateFormat("dd/MM/yyyy").format(reconDate), styles.headerValue);
 
-        Row glNoLabelRow = sheet.createRow(1);
+        Row glNoLabelRow = sheet.createRow(2);
         glNoLabelRow.setHeightInPoints(26);
         createCell(glNoLabelRow, SUMMARY_HEADER_LABEL_START_COLUMN, "GL NO", styles.headerLabel);
 
-        Row glNameLabelRow = sheet.createRow(2);
+        Row glNameLabelRow = sheet.createRow(3);
         glNameLabelRow.setHeightInPoints(26);
         createCell(glNameLabelRow, SUMMARY_HEADER_LABEL_START_COLUMN, "GL NAME", styles.headerLabel);
 
@@ -2680,7 +2685,7 @@ public class SummaryService {
             String headerOrientation,
             String branchNameHeaderLabel
     ) {
-        Row dateRow = sheet.createRow(0);
+        Row dateRow = sheet.createRow(1);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, SUMMARY_HEADER_LABEL_START_COLUMN, "STATEMENT DATE", styles.headerLabel);
         mergeSummaryLabelColumns(sheet, dateRow);
@@ -2688,7 +2693,7 @@ public class SummaryService {
 
 
         if(branchNameHeaderLabel != null){
-            Row branchRow = sheet.createRow(1);
+            Row branchRow = sheet.createRow(2);
             branchRow.setHeightInPoints(26);
             createCell(branchRow, SUMMARY_HEADER_LABEL_START_COLUMN, "BRANCH", styles.headerLabel);
             mergeSummaryLabelColumns(sheet, branchRow);
@@ -2697,9 +2702,9 @@ public class SummaryService {
 
         String orientation = headerOrientation == null ? "HORIZONTAL" : headerOrientation.trim().toUpperCase(Locale.ROOT);
         if ("VERTICAL".equals(orientation)) {
-            return renderVerticalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
+            return renderVerticalHeaderRows(sheet, 3, gls, reconDate, headerConfigJson, styles);
         }
-        return renderHorizontalHeaderRows(sheet, 2, gls, reconDate, headerConfigJson, styles);
+        return renderHorizontalHeaderRows(sheet, 3, gls, reconDate, headerConfigJson, styles);
     }
 
     private boolean isVerticalHeader(String headerOrientation) {
@@ -2738,7 +2743,7 @@ public class SummaryService {
             Map<Long, Map<String, OutputCellRef>> outputCellsByGl,
             List<ConfiguredStatusSection> configuredStatusSections
     ) {
-        Row dateRow = sheet.createRow(0);
+        Row dateRow = sheet.createRow(1);
         dateRow.setHeightInPoints(26);
         createCell(dateRow, SUMMARY_HEADER_LABEL_START_COLUMN, "STATEMENT DATE", styles.headerLabel);
         mergeSummaryLabelColumns(sheet, dateRow);
@@ -2756,7 +2761,7 @@ public class SummaryService {
             headerLabels.add(label);
         }
 
-        int startRow = 1;
+        int startRow = 2;
         Row headerRow = sheet.createRow(startRow);
         headerRow.setHeightInPoints(24);
         for (int colIdx = 0; colIdx < headerLabels.size(); colIdx++) {
@@ -4230,6 +4235,61 @@ public class SummaryService {
         RegionUtil.setBorderLeft(BorderStyle.THIN, mergedLabel, sheet);
     }
 
+    private void applySummaryReportBranding(
+            Workbook workbook,
+            Sheet sheet,
+            SummaryExcelStyles styles,
+            int displayedColumnCount
+    ) {
+        if (workbook == null || sheet == null) {
+            return;
+        }
+
+        int titleEndColumn = Math.max(5, Math.max(SUMMARY_DATA_START_COLUMN, displayedColumnCount - 1));
+        Row titleRow = sheet.getRow(0);
+        if (titleRow == null) {
+            titleRow = sheet.createRow(0);
+        }
+        titleRow.setHeightInPoints(28);
+        for (int column = SUMMARY_HEADER_LABEL_START_COLUMN; column <= titleEndColumn; column++) {
+            Cell cell = titleRow.getCell(column);
+            if (cell == null) {
+                cell = titleRow.createCell(column);
+            }
+            cell.setCellStyle(styles.reportTitle);
+        }
+        titleRow.getCell(SUMMARY_HEADER_LABEL_START_COLUMN).setCellValue("RECONCILIATION STATEMENT");
+        CellRangeAddress titleRegion = new CellRangeAddress(
+                titleRow.getRowNum(),
+                titleRow.getRowNum(),
+                SUMMARY_HEADER_LABEL_START_COLUMN,
+                titleEndColumn
+        );
+        sheet.addMergedRegion(titleRegion);
+        RegionUtil.setBorderTop(BorderStyle.THIN, titleRegion, sheet);
+        RegionUtil.setBorderRight(BorderStyle.THIN, titleRegion, sheet);
+        RegionUtil.setBorderBottom(BorderStyle.THIN, titleRegion, sheet);
+        RegionUtil.setBorderLeft(BorderStyle.THIN, titleRegion, sheet);
+
+        try (InputStream logoStream = SummaryService.class.getResourceAsStream("/reports/family_bank_logo.png")) {
+            if (logoStream == null) {
+                log.warn("Summary report logo was not found at /reports/logo.png");
+                return;
+            }
+            int pictureIndex = workbook.addPicture(logoStream.readAllBytes(), Workbook.PICTURE_TYPE_PNG);
+            Drawing<?> drawing = sheet.createDrawingPatriarch();
+            ClientAnchor anchor = workbook.getCreationHelper().createClientAnchor();
+            anchor.setCol1(0);
+            anchor.setRow1(1);
+            anchor.setCol2(2);
+            anchor.setRow2(5);
+            anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_DONT_RESIZE);
+            drawing.createPicture(anchor, pictureIndex);
+        } catch (Exception e) {
+            log.warn("Unable to add the summary report logo", e);
+        }
+    }
+
     private String amountCellReference(int rowNumber) {
         return CellReference.convertNumToColString(SUMMARY_AMOUNT_COLUMN) + rowNumber;
     }
@@ -4924,7 +4984,9 @@ public class SummaryService {
         List<Transactions> orderedTransactions = applyDefaultRrnSort ? sortTransactionsByRrn(txs) : txs;
 
         Row titleRow = sheet.createRow(rowIdx++);
-        createCell(titleRow, 0, title, styles.sectionHeader);
+        for (int column = 0; column < resolvedColumns.size(); column++) {
+            createCell(titleRow, column, column == 0 ? title : "", styles.sectionHeader);
+        }
         sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, Math.max(resolvedColumns.size() - 1, 0)));
 
         Row header = sheet.createRow(rowIdx++);
@@ -6149,7 +6211,9 @@ public class SummaryService {
         List<StatusDisplayColumn> resolvedColumns = (displayColumns == null || displayColumns.isEmpty()) ? DEFAULT_STATUS_COLUMNS : displayColumns;
 
         Row titleRow = sheet.createRow(rowIdx++);
-        createCell(titleRow, 0, "CHARGES SUMMARY", styles.sectionHeader);
+        for (int column = 0; column < resolvedColumns.size(); column++) {
+            createCell(titleRow, column, column == 0 ? "CHARGES SUMMARY" : "", styles.sectionHeader);
+        }
         sheet.addMergedRegion(new CellRangeAddress(titleRow.getRowNum(), titleRow.getRowNum(), 0, Math.max(resolvedColumns.size() - 1, 0)));
 
         Row header = sheet.createRow(rowIdx++);
