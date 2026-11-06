@@ -4271,7 +4271,7 @@ public class SummaryService {
         RegionUtil.setBorderBottom(BorderStyle.THIN, titleRegion, sheet);
         RegionUtil.setBorderLeft(BorderStyle.THIN, titleRegion, sheet);
 
-        try (InputStream logoStream = SummaryService.class.getResourceAsStream("/reports/family_bank_logo.png")) {
+        try (InputStream logoStream = SummaryService.class.getResourceAsStream("/reports/logo.png")) {
             if (logoStream == null) {
                 log.warn("Summary report logo was not found at /reports/logo.png");
                 return;
