@@ -64,4 +64,11 @@ public class GFRProductConfigRequest {
     // Amount Computation
     private Boolean amountComputationEnabled;
     private List<AmountAdjustmentRequest> amountAdjustments;
+
+    // AI reading settings
+    private Boolean alwaysUseAiRead;
+    private String aiParsingSuggestion;
+    private String aiParsingSuggestionReason;
+    /** Module-specific fixed rules appended to every AI read prompt for this file type. */
+    private String aiReadRules;
 }

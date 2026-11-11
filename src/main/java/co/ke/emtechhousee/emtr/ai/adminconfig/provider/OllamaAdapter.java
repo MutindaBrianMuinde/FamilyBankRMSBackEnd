@@ -10,8 +10,10 @@ import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -45,6 +47,18 @@ public class OllamaAdapter implements ProviderAdapter {
     /** Read timeout for Ollama API calls — bge-m3 embeddings can take 30+ seconds for large batches */
     private static final Duration READ_TIMEOUT = Duration.ofMinutes(5);
 
+    /**
+     * Spring AI's default retry template makes 10 attempts on transient errors. When Ollama sits
+     * behind a gateway that times out (nginx 504 after 60s), that turns one slow call into ~10
+     * minutes of invisible retries. Two attempts is enough for a genuine blip and surfaces the
+     * gateway error quickly.
+     */
+    private static final RetryTemplate RETRY_TEMPLATE = RetryTemplate.builder()
+            .maxAttempts(2)
+            .fixedBackoff(1_000)
+            .retryOn(TransientAiException.class)
+            .build();
+
     @Override
     public ModelProvider getProvider() {
         return ModelProvider.OLLAMA;
@@ -68,10 +82,17 @@ public class OllamaAdapter implements ProviderAdapter {
         if (config.getTemperature() != null) {
             opts.temperature(config.getTemperature());
         }
+        if (config.getContextWindow() != null && config.getContextWindow() > 0) {
+            opts.numCtx(Math.toIntExact(config.getContextWindow()));
+        }
+        if (config.getMaxOutputTokens() != null && config.getMaxOutputTokens() > 0) {
+            opts.numPredict(config.getMaxOutputTokens());
+        }
 
         ChatModel model = OllamaChatModel.builder()
                 .ollamaApi(api)
                 .defaultOptions(opts.build())
+                .retryTemplate(RETRY_TEMPLATE)
                 .build();
 
         return Optional.of(model);

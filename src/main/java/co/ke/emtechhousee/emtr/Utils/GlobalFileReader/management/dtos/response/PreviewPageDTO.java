@@ -13,6 +13,8 @@ public class PreviewPageDTO {
     private String previewId;
     private List<Object> headers;
     private List<List<Object>> rows;
+    /** First raw lines of the source file (capped), for original-file previews. */
+    private List<String> rawFileLines;
     private int page;
     private int size;
     private long totalElements;

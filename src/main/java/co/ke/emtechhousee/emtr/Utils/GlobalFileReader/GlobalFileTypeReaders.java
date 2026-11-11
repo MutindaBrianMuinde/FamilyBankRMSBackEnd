@@ -12,6 +12,9 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileTypeReaderUtils;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.IOUtils;
 import org.springframework.stereotype.Service;
@@ -75,6 +78,66 @@ public class GlobalFileTypeReaders {
                     .rawFileLines(allLines)
                     .build();
         }
+    }
+
+    /**
+     * Processes pre-materialized lines (e.g. produced by the AI reader) through the same
+     * line-filter and column-extraction pipeline as a text file, without touching disk.
+     */
+    public FileReadResult processedLinesTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, List<String> lines) {        List<TransactionRecord> transactionRecordList = new ArrayList<>();
+
+        List<String> allLines = lines.stream()
+                .filter(Objects::nonNull)
+                .map(this::sanitizeLine)
+                .toList();
+
+        // Extract file-level values once before filtering
+        Map<String, String> fileValues = extractFileValues(allLines, fileInfo);
+
+        List<String> filteredLines = applyLineFilter(allLines, fileInfo);
+
+        for (String line : filteredLines) {
+            TransactionRecord record = extractFileData(fileInfo, line);
+            record.setRawLine(line);
+            transactionRecordList.add(record);
+        }
+
+        injectFileValues(transactionRecordList, fileValues);
+        applyBlockScopedBindings(allLines, transactionRecordList, fileInfo);
+
+        return FileReadResult.builder()
+                .transactions(transactionRecordList)
+                .rawFileLines(allLines)
+                .build();
+    }
+
+    /**
+     * "pdf" parsing method: extract the text layer of each page, turn it into lines and run
+     * them through the standard line-filter/column-extraction pipeline. Scanned PDFs have no
+     * text layer — configure the "ocr" parsing method (always-read-with-AI) for those.
+     */
+    public FileReadResult processedPDFTransactionsFileWithRawLines(ReconTypeFileInfo fileInfo, File file) {
+        List<String> allLines;
+        try (PDDocument doc = Loader.loadPDF(file)) {
+            if (doc.getNumberOfPages() == 0) {
+                throw new FileReaderException("The PDF has no pages to read: " + file.getName());
+            }
+            PDFTextStripper stripper = new PDFTextStripper();
+            allLines = new ArrayList<>();
+            for (int page = 1; page <= doc.getNumberOfPages(); page++) {
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                for (String line : stripper.getText(doc).split("\\r?\\n")) {
+                    allLines.add(sanitizeLine(line));
+                }
+            }
+        } catch (FileReaderException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new FileReaderException("Failed to read PDF file '" + file.getName() + "': " + e.getMessage());
+        }
+        log.info("Extracted {} text line(s) from PDF {}", allLines.size(), file.getName());
+        return processedLinesTransactionsFileWithRawLines(fileInfo, allLines);
     }
 
 
@@ -278,7 +341,8 @@ public class GlobalFileTypeReaders {
         // Get delimiter for column-based filtering
         String delimiter = fileInfo.getDelimiter() != null ? fileInfo.getDelimiter() : "~|~";
 
-        return gfrLineFiltersHelper.applyMultipleFilters(lines, fileInfo.getLineFilters(), delimiter);
+        return gfrLineFiltersHelper.applyMultipleFilters(lines, fileInfo.getLineFilters(), delimiter,
+                Boolean.TRUE.equals(fileInfo.getRegexDelimiter()));
     }
 
     private String convertExcelRowToString(Row row, String delimiter) {
@@ -298,11 +362,15 @@ public class GlobalFileTypeReaders {
         return record.toString();
     }
 
-    private String escapeDelimiterForRegex(String delimiter) {
+    /**
+     * Split pattern for the file's delimiter: the raw regex when the config uses the
+     * "regex" delimiter option, otherwise the literal (quoted) separator.
+     */
+    private String delimiterSplitPattern(ReconTypeFileInfo fileInfo, String delimiter) {
         if (delimiter == null) {
             return null;
         }
-        return Pattern.quote(delimiter);
+        return Boolean.TRUE.equals(fileInfo.getRegexDelimiter()) ? delimiter : Pattern.quote(delimiter);
     }
 
     private TransactionRecord extractFileData(ReconTypeFileInfo fileInfo, String line) {
@@ -321,7 +389,7 @@ public class GlobalFileTypeReaders {
         // For column-based parsing, split the line
         String[] values = null;
         if (fileInfo.isColumnBasedParsing()) {
-            String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
+            String[] resValues = line.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()));
             values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
         }
 
@@ -350,7 +418,7 @@ public class GlobalFileTypeReaders {
 
     @Deprecated
     private TransactionRecord extractFileDataLegacy(ReconTypeFileInfo fileInfo, String line) {
-        String[] resValues = line.split(escapeDelimiterForRegex(fileInfo.getDelimiter()));
+        String[] resValues = line.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()));
         String[] values = fileReaderUtilities.resizeArray(resValues, fileInfo.getTotalColumns());
 
         BigDecimal rawAmount = extractAmount(values, fileInfo);
@@ -600,7 +668,8 @@ public class GlobalFileTypeReaders {
                 if (ObjectUtils.isEmpty(parsingMethod)) return false;
 
                 String tranType = null;
-                if (parsingMethod.trim().equalsIgnoreCase("delimited") || parsingMethod.trim().equalsIgnoreCase("fixed_width")) {
+                if (parsingMethod.trim().equalsIgnoreCase("delimited") || parsingMethod.trim().equalsIgnoreCase("fixed_width")
+                        || parsingMethod.trim().equalsIgnoreCase("pdf")) {
                     if (columnConfigs != null && columnConfigs.containsKey(colName)) {
                         tranType = extractValue(line, values, columnConfigs.get(colName));
                     } else if (columnConfigs != null && columnConfigs.containsKey("tranType")) {
@@ -975,7 +1044,7 @@ public class GlobalFileTypeReaders {
             String mode = binding.getExtractionMode() != null ? binding.getExtractionMode() : "FIXED_POSITION";
 
             if ("FIXED_POSITION".equalsIgnoreCase(mode)) {
-                String value = extractFixedPosition(allRawLines, binding, fileInfo.getDelimiter());
+                String value = extractFixedPosition(allRawLines, binding, fileInfo);
                 if (value != null) {
                     extracted.put(binding.getTargetField(), value);
                 }
@@ -983,7 +1052,7 @@ public class GlobalFileTypeReaders {
                 String scopeMode = binding.getScopeMode() != null ? binding.getScopeMode() : "GLOBAL";
                 if ("GLOBAL".equalsIgnoreCase(scopeMode)) {
                     // First match only — same as fixed but located by identifier
-                    String value = extractIdentifierAnchored(allRawLines, binding, fileInfo.getDelimiter(), true);
+                    String value = extractIdentifierAnchored(allRawLines, binding, fileInfo, true);
                     if (value != null) {
                         extracted.put(binding.getTargetField(), value);
                     }
@@ -995,7 +1064,7 @@ public class GlobalFileTypeReaders {
         return extracted;
     }
 
-    private String extractFixedPosition(List<String> allRawLines, FileValueBindingInfo binding, String delimiter) {
+    private String extractFixedPosition(List<String> allRawLines, FileValueBindingInfo binding, ReconTypeFileInfo fileInfo) {
         if (binding.getSourceRow() == null || binding.getTargetField() == null) {
             log.warn("FileValueBinding FIXED_POSITION: missing sourceRow or targetField — skipping");
             return null;
@@ -1007,7 +1076,7 @@ public class GlobalFileTypeReaders {
         }
 
         String rawLine = allRawLines.get(binding.getSourceRow());
-        String value = extractValueFromLine(rawLine, binding, delimiter);
+        String value = extractValueFromLine(rawLine, binding, fileInfo);
         if (value != null) {
             value = applyRegex(value, binding);
         }
@@ -1022,7 +1091,7 @@ public class GlobalFileTypeReaders {
      * @param firstMatchOnly true → GLOBAL mode (stop after first match)
      */
     private String extractIdentifierAnchored(List<String> allRawLines, FileValueBindingInfo binding,
-                                             String delimiter,
+                                             ReconTypeFileInfo fileInfo,
                                              boolean firstMatchOnly) {
         if (binding.getIdentifierValue() == null || binding.getTargetField() == null) {
             log.warn("FileValueBinding IDENTIFIER_ANCHORED: missing identifierValue or targetField — skipping");
@@ -1030,8 +1099,8 @@ public class GlobalFileTypeReaders {
         }
 
         for (String rawLine : allRawLines) {
-            if (lineMatchesIdentifier(rawLine, binding, delimiter)) {
-                String value = extractValueFromIdentifierLine(rawLine, binding, delimiter);
+            if (lineMatchesIdentifier(rawLine, binding, fileInfo)) {
+                String value = extractValueFromIdentifierLine(rawLine, binding, fileInfo);
                 if (value != null) {
                     value = applyRegex(value, binding);
                 }
@@ -1064,14 +1133,13 @@ public class GlobalFileTypeReaders {
             }
 
             // Build ordered list of (lineIndex, extractedValue) for each identifier match
-            String delimiter = fileInfo.getDelimiter();
             List<int[]> blockBoundaries = new ArrayList<>();  // [lineIndex]
             List<String> blockValues = new ArrayList<>();
 
             for (int i = 0; i < allRawLines.size(); i++) {
                 String line = allRawLines.get(i);
-                if (lineMatchesIdentifier(line, binding, delimiter)) {
-                    String value = extractValueFromIdentifierLine(line, binding, delimiter);
+                if (lineMatchesIdentifier(line, binding, fileInfo)) {
+                    String value = extractValueFromIdentifierLine(line, binding, fileInfo);
                     if (value != null) value = applyRegex(value, binding);
                     blockBoundaries.add(new int[]{i});
                     blockValues.add(value != null ? value : "");
@@ -1130,10 +1198,10 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    private boolean lineMatchesIdentifier(String rawLine, FileValueBindingInfo binding, String delimiter) {
+    private boolean lineMatchesIdentifier(String rawLine, FileValueBindingInfo binding, ReconTypeFileInfo fileInfo) {
         String text;
         if (binding.getIdentifierColumn() != null) {
-            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            String[] parts = rawLine.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()), -1);
             if (binding.getIdentifierColumn() >= parts.length) return false;
             text = parts[binding.getIdentifierColumn()].trim();
         } else {
@@ -1160,20 +1228,20 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    private String extractValueFromIdentifierLine(String rawLine, FileValueBindingInfo binding, String delimiter) {
+    private String extractValueFromIdentifierLine(String rawLine, FileValueBindingInfo binding, ReconTypeFileInfo fileInfo) {
         String extractionType = binding.getValueExtractionType() != null
                 ? binding.getValueExtractionType() : "SAME_CELL_AFTER_MARKER";
 
         if ("COLUMN_ON_SAME_ROW".equalsIgnoreCase(extractionType)) {
             if (binding.getValueColumn() == null) return null;
-            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            String[] parts = rawLine.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()), -1);
             if (binding.getValueColumn() >= parts.length) return null;
             return parts[binding.getValueColumn()].trim();
         } else {
             // SAME_CELL_AFTER_MARKER — strip the identifier prefix from the matching cell
             String text;
             if (binding.getIdentifierColumn() != null) {
-                String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+                String[] parts = rawLine.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()), -1);
                 if (binding.getIdentifierColumn() >= parts.length) return null;
                 text = parts[binding.getIdentifierColumn()].trim();
             } else {
@@ -1188,9 +1256,9 @@ public class GlobalFileTypeReaders {
         }
     }
 
-    private String extractValueFromLine(String rawLine, FileValueBindingInfo binding, String delimiter) {
+    private String extractValueFromLine(String rawLine, FileValueBindingInfo binding, ReconTypeFileInfo fileInfo) {
         if (binding.getSourceColIndex() != null) {
-            String[] parts = rawLine.split(escapeDelimiterForRegex(delimiter), -1);
+            String[] parts = rawLine.split(delimiterSplitPattern(fileInfo, fileInfo.getDelimiter()), -1);
             if (binding.getSourceColIndex() < parts.length) {
                 return parts[binding.getSourceColIndex()].trim();
             }
@@ -1249,7 +1317,9 @@ public class GlobalFileTypeReaders {
                 .replace("\uFEFF", "")
                 .replaceAll("[\\u200B-\\u200D]", "")
                 .replaceAll("[\\u0080-\\u009F]", "")
-                .replaceAll("\\p{Cntrl}", "");
+                // Keep U+001F: it is the AI reader's column delimiter, stripped here it merges
+                // every cell of an AI-produced line into one blob.
+                .replaceAll("[\\p{Cntrl}&&[^\\u001F]]", "");
     }
 
     private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {

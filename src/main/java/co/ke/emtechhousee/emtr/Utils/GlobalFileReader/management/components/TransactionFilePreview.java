@@ -108,7 +108,7 @@ public class TransactionFilePreview {
             List<File> reconFiles;
 
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
-                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx", ".pdf" -> {
                     reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
                 }
                 default -> throw new FilerException(
@@ -196,7 +196,7 @@ public class TransactionFilePreview {
 
             List<File> reconFiles;
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
-                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx", ".pdf" -> reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
                 default -> throw new FilerException("Unsupported file extension: " + reconFileConfig.getFileExtension());
             }
 
@@ -376,7 +376,7 @@ public class TransactionFilePreview {
             List<File> reconFiles;
 
             switch (reconFileConfig.getFileExtension().toLowerCase()) {
-                case ".txt", ".csv", ".xml", ".xls", ".xlsx" -> {
+                case ".txt", ".csv", ".xml", ".xls", ".xlsx", ".pdf" -> {
                     reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
                 }
                 default -> throw new FilerException("Unsupported file extension: " + reconFileConfig.getFileExtension());
@@ -540,7 +540,7 @@ public class TransactionFilePreview {
         List<File> reconFiles;
 
         switch (reconFileConfig.getFileExtension().toLowerCase()) {
-            case ".txt", ".csv", ".xml", ".xls", ".xlsx"  -> {
+            case ".txt", ".csv", ".xml", ".xls", ".xlsx", ".pdf"  -> {
                 reconFiles = listMatchingFiles(fileDir, reconFileConfig, reconDate, sessionName);
             }
             default -> throw new FilerException(

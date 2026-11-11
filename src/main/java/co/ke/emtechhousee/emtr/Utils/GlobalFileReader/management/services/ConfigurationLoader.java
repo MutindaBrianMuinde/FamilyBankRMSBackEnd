@@ -89,6 +89,11 @@ public class ConfigurationLoader {
         fileTypeConfig.setDelimiter(fileType.getDelimiter().equalsIgnoreCase("custom") ? fileType.getCustomDelimiter() : fileType.getDelimiter());
         fileTypeConfig.setParsingMethod(fileType.getParsingMethod());
         fileTypeConfig.setAmountFormat(fileType.getAmountFormat());
+        // AI reading settings
+        fileTypeConfig.setAlwaysUseAiRead(fileType.getAlwaysUseAiRead());
+        fileTypeConfig.setAiParsingSuggestion(fileType.getAiParsingSuggestion());
+        fileTypeConfig.setAiParsingSuggestionReason(fileType.getAiParsingSuggestionReason());
+        fileTypeConfig.setAiReadRules(fileType.getAiReadRules());
         // XML fields
         fileTypeConfig.setRecordPath(fileType.getRecordPath());
         fileTypeConfig.setNamespace(fileType.getNamespace());
@@ -294,6 +299,10 @@ public class ConfigurationLoader {
         fileTypeConfig.setRecordPath(request.getRecordPath());
         fileTypeConfig.setNamespace(request.getNamespace());
         fileTypeConfig.setUseNamespace(request.getUseNamespace());
+        fileTypeConfig.setAlwaysUseAiRead(request.getAlwaysUseAiRead());
+        fileTypeConfig.setAiParsingSuggestion(request.getAiParsingSuggestion());
+        fileTypeConfig.setAiParsingSuggestionReason(request.getAiParsingSuggestionReason());
+        fileTypeConfig.setAiReadRules(request.getAiReadRules());
 
         // Map line filter rules
         ProductsConfig.LineFilter lineFilter = new ProductsConfig.LineFilter();

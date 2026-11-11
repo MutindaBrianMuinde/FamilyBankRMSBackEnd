@@ -464,6 +464,43 @@ public class ModelResolver {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
+    // OCR Model Resolution
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Resolve the default OCR model as a chat model. OCR models are vision-capable chat
+     * models (e.g. llava, qwen2.5-vl, gemini-2.5-flash) that read scanned documents and
+     * images; callers send the file as media.
+     *
+     * @throws IllegalStateException if no default OCR model is configured
+     */
+    public ChatModel ocr() {
+        AiModelConfig def = defaultOf(ModelType.OCR);
+        if (def == null) {
+            throw new IllegalStateException(
+                    "No default OCR model configured. Add one under AI Assistant → Models → OCR.");
+        }
+        return modelFactory.tryBuildChatModel(def).orElseThrow(() -> new IllegalStateException(
+                "Could not build OCR model " + def.getProvider() + "/" + def.getName()
+                        + ". Check the provider settings and logs."));
+    }
+
+    /**
+     * The default OCR model config, or empty if none.
+     */
+    public Optional<AiModelConfig> defaultOcrConfig() {
+        return Optional.ofNullable(defaultOf(ModelType.OCR));
+    }
+
+    /**
+     * The default OCR model name, or {@code null} if none.
+     */
+    public String defaultOcrName() {
+        AiModelConfig def = defaultOf(ModelType.OCR);
+        return def == null ? null : def.getName();
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
     // Cache Management
     // ══════════════════════════════════════════════════════════════════════════
 

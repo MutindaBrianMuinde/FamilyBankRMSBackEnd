@@ -53,6 +53,12 @@ public class ProductsConfig {
         private String recordPath;  // e.g., "Document.BkToCstmrStmt.Stmt.Ntry"
         private String namespace;
         private Boolean useNamespace;
+
+        // AI reading settings
+        private Boolean alwaysUseAiRead;
+        private String aiParsingSuggestion;
+        private String aiParsingSuggestionReason;
+        private String aiReadRules;
     }
 
     @Data

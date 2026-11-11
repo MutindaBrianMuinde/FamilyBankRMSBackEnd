@@ -140,13 +140,17 @@ public class DynamicTransactionRecordBuilder {
                 }
                 return value.trim();
             } else if (targetType.equals(BigDecimal.class)) {
-                return new BigDecimal(value.trim().replace(",", ""));
+                BigDecimal decimal = parseDecimal(value);
+                return decimal != null ? decimal : getDefaultValueForType(targetType);
             } else if (targetType.equals(Long.class)) {
-                return Long.parseLong(value.trim().replace(",", ""));
+                BigDecimal decimal = parseDecimal(value);
+                return decimal != null ? decimal.longValue() : getDefaultValueForType(targetType);
             } else if (targetType.equals(Integer.class)) {
-                return Integer.parseInt(value.trim().replace(",", ""));
+                BigDecimal decimal = parseDecimal(value);
+                return decimal != null ? decimal.intValue() : getDefaultValueForType(targetType);
             } else if (targetType.equals(Double.class)) {
-                return Double.parseDouble(value.trim().replace(",", ""));
+                BigDecimal decimal = parseDecimal(value);
+                return decimal != null ? decimal.doubleValue() : getDefaultValueForType(targetType);
             } else if (targetType.equals(Boolean.class)) {
                 return Boolean.parseBoolean(value.trim());
             } else if (targetType.equals(LocalDateTime.class)) {
@@ -162,6 +166,38 @@ public class DynamicTransactionRecordBuilder {
         } catch (Exception e) {
             log.error("Error converting value '{}' to type {}: {}", value, targetType.getSimpleName(), e.getMessage());
             return getDefaultValueForType(targetType);
+        }
+    }
+
+    /**
+     * Printed money to a decimal: "KES 2,000", "$5.00", "(1,234.00)", "1,234.00 CR",
+     * "1.55726E+12". The AI read copies values exactly as printed, so the currency prefix,
+     * thousands separators, brackets (credit notation) and CR/DR markers must be handled here.
+     * Returns null when the cell holds no number (headers, statuses) — the caller then uses the
+     * type default, same as before.
+     */
+    private static final java.util.regex.Pattern NUMERIC_P = java.util.regex.Pattern.compile(
+            "[-+]?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?");
+
+    private static BigDecimal parseDecimal(String value) {
+        if (value == null) return null;
+        String v = value.replace('\u00A0', ' ').trim();
+        if (v.isEmpty()) return null;
+        boolean negative = false;
+        if (v.startsWith("(") && v.endsWith(")")) {
+            negative = true;
+            v = v.substring(1, v.length() - 1);
+        }
+        String upper = v.trim().toUpperCase(Locale.ROOT);
+        if (upper.endsWith("DR") || upper.endsWith("DB") || upper.endsWith("DT")) negative = !negative;
+        v = v.replaceAll("[\\s,'\\u2019]", "");
+        java.util.regex.Matcher m = NUMERIC_P.matcher(v);
+        if (!m.find()) return null;
+        try {
+            BigDecimal decimal = new BigDecimal(m.group());
+            return negative ? decimal.negate() : decimal;
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 
