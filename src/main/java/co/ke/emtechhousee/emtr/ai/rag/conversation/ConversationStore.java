@@ -129,6 +129,50 @@ public class ConversationStore {
     }
 
     /**
+     * Append a turn and stamp it with the owning user id. All behaviour is identical to
+     * {@link #append} — this overload simply sets {@code userId} on the persisted entity so
+     * turns are user-attributable for the chat history API.
+     *
+     * <p>If {@code userId} is null, delegates to {@link #append(String, String, String)}.
+     *
+     * @param userId the authenticated user id (may be null — falls back to {@link #append})
+     * @return the assigned seq
+     */
+    @Transactional
+    public long appendWithUser(String conversationId, String role, String content, Long userId) {
+        if (userId == null) {
+            return append(conversationId, role, content);
+        }
+        if (conversationId == null || conversationId.isBlank()) {
+            throw new IllegalArgumentException("conversationId is required");
+        }
+        ReentrantLock lock = lockFor(conversationId);
+        lock.lock();
+        try {
+            long nextSeq = nextSeq(conversationId);
+            ConversationTurn entity = ConversationTurn.builder()
+                    .conversationId(conversationId)
+                    .seq(nextSeq)
+                    .role(role)
+                    .content(content == null ? "" : content)
+                    .createdAt(Instant.now())
+                    .userId(userId)
+                    .build();
+            repo.save(entity);
+
+            Turn turn = new Turn(nextSeq, role, entity.getContent(), entity.getCreatedAt());
+            cache.compute(conversationId, (k, existing) -> {
+                List<Turn> list = existing != null ? existing : loadFreshInto();
+                list.add(turn);
+                return list;
+            });
+            return nextSeq;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Compaction primitive: delete all turns with {@code seq < keepFromSeq} and insert a single
      * {@code summary} turn immediately before them (so the summary sorts ahead of the kept turns).
      *

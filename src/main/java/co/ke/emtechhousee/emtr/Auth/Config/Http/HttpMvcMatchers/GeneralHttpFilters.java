@@ -193,6 +193,13 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // AI Configuration Layer (Phase 1.5) — runtime/index profiles, documents, audit, tuning
                                 .requestMatchers("/api/v1/ai/admin/config/**").access(p.configPolicy("MANAGE_AI_KB"))
 
+                                // AI Chat History — every authenticated user can manage their own conversations
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/ai/chat-history").authenticated()
+                                .requestMatchers(HttpMethod.GET,    "/api/v1/ai/chat-history/**").authenticated()
+                                .requestMatchers(HttpMethod.PATCH,  "/api/v1/ai/chat-history/**").authenticated()
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/ai/chat-history/**").authenticated()
+                                .requestMatchers(HttpMethod.POST,   "/api/v1/ai/chat-history/logout-cleanup").authenticated()
+
                                 .anyRequest().authenticated()
 
                 );

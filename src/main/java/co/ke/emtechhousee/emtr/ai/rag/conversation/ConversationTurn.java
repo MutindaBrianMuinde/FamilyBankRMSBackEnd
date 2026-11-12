@@ -59,6 +59,13 @@ public class ConversationTurn {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /**
+     * Owning user id (nullable — anonymous / pre-history turns have no owner).
+     * Set by {@link ConversationStore#appendWithUser} when a userId is known.
+     */
+    @Column(name = "user_id")
+    private Long userId;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();

@@ -28,4 +28,9 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @Modifying
     @Query("delete from ConversationTurn t where t.conversationId = :cid")
     int deleteByConversationId(@Param("cid") String conversationId);
+
+    /** Backfill: associate all existing turns for a conversationId with a userId. */
+    @Modifying
+    @Query("update ConversationTurn t set t.userId = :userId where t.conversationId = :cid and t.userId is null")
+    int backfillUserId(@Param("cid") String conversationId, @Param("userId") Long userId);
 }

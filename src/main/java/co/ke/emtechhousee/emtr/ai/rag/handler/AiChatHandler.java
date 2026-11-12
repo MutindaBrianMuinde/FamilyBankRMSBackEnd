@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.ai.rag.router.RouterDtos.RouterClassification;
 import co.ke.emtechhousee.emtr.ai.rag.router.RouterDtos.RouterConfidence;
 import co.ke.emtechhousee.emtr.ai.rag.router.RouterDtos.RouterContext;
 import co.ke.emtechhousee.emtr.ai.rag.service.RagService;
+import co.ke.emtechhousee.emtr.ai.rag.conversation.ChatSessionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -56,6 +57,7 @@ public class AiChatHandler {
     private final co.ke.emtechhousee.emtr.ai.rag.planning.PlanningService planningService;
     private final co.ke.emtechhousee.emtr.ai.rag.conversation.ConversationStore conversationStore;
     private final co.ke.emtechhousee.emtr.ai.rag.conversation.ConversationCompactionService compactionService;
+    private final ChatSessionService chatSessionService;
     private final co.ke.emtechhousee.emtr.ai.rag.execution.ConversationExecutionService executionStateService;
     private final co.ke.emtechhousee.emtr.ai.rag.execution.ConfirmationIntentDetector confirmationIntentDetector;
     private final co.ke.emtechhousee.emtr.ai.rag.execution.PlanExecutionService planExecutionService;
@@ -111,7 +113,11 @@ public class AiChatHandler {
         //    (client-supplied); we fall back to sessionId for older clients that don't send one.
         String conversationId = resolveConversationId(message);
         try {
-            conversationStore.append(conversationId, "user", message.getQuestion());
+            Long userId = parseUserId(authContext);
+            conversationStore.appendWithUser(conversationId, "user", message.getQuestion(), userId);
+            if (userId != null) {
+                chatSessionService.registerOrTouch(conversationId, userId, message.getQuestion());
+            }
             compactionService.maybeCompact(conversationId);
         } catch (Exception e) {
             // Never let a memory/compaction hiccup break the turn — proceed without persistence.
@@ -382,6 +388,7 @@ public class AiChatHandler {
         if (content == null || content.isBlank()) return;
         try {
             conversationStore.append(conversationId, "assistant", content);
+            chatSessionService.updatePreviewIfAbsent(conversationId, content);
         } catch (Exception e) {
             log.warn("Failed to persist assistant turn for conversation {}: {}", conversationId, e.getMessage());
         }
@@ -541,6 +548,12 @@ public class AiChatHandler {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** Parse the userId from the connect-time auth context. Returns null if absent or non-numeric. */
+    private Long parseUserId(co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext ctx) {
+        if (ctx == null || ctx.xUserId() == null) return null;
+        try { return Long.parseLong(ctx.xUserId()); } catch (NumberFormatException e) { return null; }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
