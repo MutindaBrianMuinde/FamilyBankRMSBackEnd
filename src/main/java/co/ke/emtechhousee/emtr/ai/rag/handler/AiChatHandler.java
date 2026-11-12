@@ -209,6 +209,7 @@ public class AiChatHandler {
             AiChatMessage message, String destination, String conversationId,
             co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext authContext) {
         String sessionId = message.getSessionId();
+        Long userId = parseUserId(authContext);
         var intent = confirmationIntentDetector.detect(message.getQuestion());
         log.info("║  [CONFIRM-GATE] conversation={} reply=\"{}\" → intent={}",
                 conversationId, message.getQuestion(), intent);
@@ -225,7 +226,7 @@ public class AiChatHandler {
                             + "what you'd like me to do?";
                     messagingTemplate.convertAndSend(destination, AiResponseChunk.clarify(sessionId, msg));
                     messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                    appendAssistantTurn(conversationId, msg);
+                    appendAssistantTurn(conversationId, msg, userId);
                     return true;
                 }
                 executionStateService.markExecuting(conversationId);
@@ -268,7 +269,7 @@ public class AiChatHandler {
                     executionStateService.markExecutionFailed(conversationId);
                 }
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                appendAssistantTurn(conversationId, summary);
+                appendAssistantTurn(conversationId, summary, userId);
                 return true;
             }
             case REJECT -> {
@@ -276,7 +277,7 @@ public class AiChatHandler {
                 String msg = "No problem — I've cancelled that. Let me know if there's anything else.";
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.chunk(sessionId, msg));
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                appendAssistantTurn(conversationId, msg);
+                appendAssistantTurn(conversationId, msg, userId);
                 return true;
             }
             default -> {
@@ -296,6 +297,7 @@ public class AiChatHandler {
             AiChatMessage message, String destination, String conversationId,
             co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext authContext) {
         String sessionId = message.getSessionId();
+        Long userId = parseUserId(authContext);
         var intent = confirmationIntentDetector.detect(message.getQuestion());
         log.info("║  [STEP-CONFIRM-GATE] conversation={} reply=\"{}\" → intent={}",
                 conversationId, message.getQuestion(), intent);
@@ -308,7 +310,7 @@ public class AiChatHandler {
                     String msg = "Sorry — I've lost track of the step I was waiting on. Could you restate what you'd like me to do?";
                     messagingTemplate.convertAndSend(destination, AiResponseChunk.clarify(sessionId, msg));
                     messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                    appendAssistantTurn(conversationId, msg);
+                    appendAssistantTurn(conversationId, msg, userId);
                     return true;
                 }
                 executionStateService.markExecuting(conversationId);
@@ -330,7 +332,7 @@ public class AiChatHandler {
                     executionStateService.markExecutionFailed(conversationId);
                 }
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                appendAssistantTurn(conversationId, summary);
+                appendAssistantTurn(conversationId, summary, userId);
                 return true;
             }
             case REJECT -> {
@@ -338,7 +340,7 @@ public class AiChatHandler {
                 String msg = "Okay — I've stopped here and won't run the remaining steps.";
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.chunk(sessionId, msg));
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                appendAssistantTurn(conversationId, msg);
+                appendAssistantTurn(conversationId, msg, userId);
                 return true;
             }
             default -> {
@@ -385,9 +387,22 @@ public class AiChatHandler {
 
     /** Append the assistant's reply text to the conversation (best-effort). */
     private void appendAssistantTurn(String conversationId, String content) {
+        appendAssistantTurn(conversationId, content, null);
+    }
+
+    /**
+     * Append the assistant's reply text to the conversation, stamped with the owning user id (best-effort).
+     * When userId is non-null, uses {@code appendWithUser} so assistant turns carry the same userId
+     * as the preceding user turn — avoiding null-owner rows in ai_conversation_turn.
+     */
+    private void appendAssistantTurn(String conversationId, String content, Long userId) {
         if (content == null || content.isBlank()) return;
         try {
-            conversationStore.append(conversationId, "assistant", content);
+            if (userId != null) {
+                conversationStore.appendWithUser(conversationId, "assistant", content, userId);
+            } else {
+                conversationStore.append(conversationId, "assistant", content);
+            }
             chatSessionService.updatePreviewIfAbsent(conversationId, content);
         } catch (Exception e) {
             log.warn("Failed to persist assistant turn for conversation {}: {}", conversationId, e.getMessage());
@@ -427,6 +442,7 @@ public class AiChatHandler {
         List<co.ke.emtechhousee.emtr.ai.rag.attachment.AiChatAttachment> attachments =
                 loadAttachments(message, authContext);
         boolean hasAttachments = !attachments.isEmpty();
+        Long userId = parseUserId(authContext);
 
         log.info("╔══════════════════════════════════════════════════════════════════════");
         log.info("║  FAQ PATH — RAG Retrieval");
@@ -504,7 +520,7 @@ public class AiChatHandler {
                             // Persist the assistant's full answer as this turn's assistant message.
                             // NOTE: attachments are intentionally NOT persisted into history — only the
                             // assistant's answer is — so their token cost isn't re-paid every turn.
-                            appendAssistantTurn(conversationId, answer.toString());
+                            appendAssistantTurn(conversationId, answer.toString(), userId);
                             messagingTemplate.convertAndSend(destination,
                                     AiResponseChunk.done(sessionId));
                             // Per-turn only: purge the files now that they've been consumed.
@@ -567,6 +583,7 @@ public class AiChatHandler {
                                   String conversationId,
                                   co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext authContext) {
         String sessionId = message.getSessionId();
+        Long userId = parseUserId(authContext);
 
         log.info("╔══════════════════════════════════════════════════════════════════════");
         log.info("║  ACTION PATH — Tool Planning (Phase 5)");
@@ -585,7 +602,7 @@ public class AiChatHandler {
                     + "identifiers/values involved)?";
             messagingTemplate.convertAndSend(destination, AiResponseChunk.clarify(sessionId, clarify));
             messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-            appendAssistantTurn(conversationId, clarify);
+            appendAssistantTurn(conversationId, clarify, userId);
             return;
         }
 
@@ -625,14 +642,14 @@ public class AiChatHandler {
                 // record the summary so follow-ups ("replace X with Y", "plus Egypt") have context.
                 executionStateService.markPlanProposed(conversationId, result.getPlan(), message.getQuestion());
                 String summary = result.getPlan() != null ? result.getPlan().getSummary() : null;
-                appendAssistantTurn(conversationId, summary);
+                appendAssistantTurn(conversationId, summary, userId);
             }
             case CLARIFY, NO_TOOLS -> {
                 messagingTemplate.convertAndSend(destination,
                         AiResponseChunk.clarify(sessionId, result.getClarifyingQuestion(),
                                 result.getCandidates()));
                 messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
-                appendAssistantTurn(conversationId, result.getClarifyingQuestion());
+                appendAssistantTurn(conversationId, result.getClarifyingQuestion(), userId);
             }
             case ERROR -> {
                 messagingTemplate.convertAndSend(destination,
@@ -661,6 +678,7 @@ public class AiChatHandler {
     private void handleWebSearchPath(AiChatMessage message, String destination, long tRequest, String conversationId,
                                      co.ke.emtechhousee.emtr.ai.rag.execution.AgentAuthContext authContext) {
         String sessionId = message.getSessionId();
+        Long userId = parseUserId(authContext);
 
         // Attachments supplement the web-search answer (the user may attach a file to reason about
         // alongside general knowledge). This does NOT change the trajectory — the router chose
@@ -723,7 +741,7 @@ public class AiChatHandler {
                     AiResponseChunk.chunk(sessionId, response));
             messagingTemplate.convertAndSend(destination,
                     AiResponseChunk.done(sessionId));
-            appendAssistantTurn(conversationId, response);
+            appendAssistantTurn(conversationId, response, userId);
             attachmentStorageService.purge(attachments);
             
             long wallMs = System.currentTimeMillis() - tRequest;

@@ -117,6 +117,19 @@ public class ChatHistoryController {
         return ResponseEntity.ok(ResponseBuilder.success(null, "Session data cleared"));
     }
 
+    // ── Session restoration after login ───────────────────────────────────────
+
+    @GetMapping("/restore-latest")
+    public ResponseEntity<ApiResponse<ChatSessionService.SessionRestoreDto>> restoreLatest() {
+        User user = getCurrentUser();
+        Optional<ChatSessionService.SessionRestoreDto> dto =
+                chatSessionService.restoreLatestSession(user.getId());
+        if (dto.isEmpty()) {
+            return ResponseEntity.ok(ResponseBuilder.success(null, "No prior session found"));
+        }
+        return ResponseEntity.ok(ResponseBuilder.success(dto.get(), "Session restored"));
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private User getCurrentUser() {

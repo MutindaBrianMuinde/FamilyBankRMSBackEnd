@@ -153,9 +153,11 @@ public class ChatSessionService {
     @Transactional(readOnly = true)
     public Optional<ChatSessionDto> getSession(String conversationId, Long userId) {
         return sessionRepo.findByConversationId(conversationId)
-                .filter(s -> s.getDeletedAt() == null)
                 .map(s -> {
+                    // Ownership is always checked first — before the deletedAt filter — so that a
+                    // non-owner can never distinguish "deleted" from "never existed" via a 404 vs 403.
                     requireOwner(s, userId);
+                    if (s.getDeletedAt() != null) return null; // soft-deleted for the owner
                     return toDto(s);
                 });
     }
