@@ -193,6 +193,12 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 // AI Configuration Layer (Phase 1.5) — runtime/index profiles, documents, audit, tuning
                                 .requestMatchers("/api/v1/ai/admin/config/**").access(p.configPolicy("MANAGE_AI_KB"))
 
+                                // AI Dynamic Dashboards — per-user saved dashboards CRUD (VISUALIZE feature).
+                                // The execute-bindings + component-catalogue endpoints are intentionally NOT
+                                // matched here: they fall through to authenticated() so any AI user can render
+                                // a dashboard; only saving/managing requires MANAGE_AI_DASHBOARDS.
+                                .requestMatchers("/api/v1/ai/dashboards/**").access(p.configPolicy("MANAGE_AI_DASHBOARDS"))
+
                                 .anyRequest().authenticated()
 
                 );

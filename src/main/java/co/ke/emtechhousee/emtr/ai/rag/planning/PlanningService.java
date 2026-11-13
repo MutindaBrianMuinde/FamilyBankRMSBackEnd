@@ -504,7 +504,7 @@ public class PlanningService {
         return "";
     }
 
-    String renderCompositeParams(CompositeToolDto composite) {
+    public String renderCompositeParams(CompositeToolDto composite) {
         if (composite == null || composite.getGraph() == null) return "";
         // Only the FIRST non-executed tool's inputs are needed upfront. In a workflow tool_a → tool_b,
         // tool_b's inputs are produced by the run (bindings/resolver from tool_a's output), so the

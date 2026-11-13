@@ -81,6 +81,15 @@ public class AiResponseChunk {
     private Integer succeededCount;
     private Integer failedCount;
 
+    // ── VISUALIZE: LLM-generated dashboard spec ─────────────────────────────────
+    /**
+     * Present on VISUALIZE frames — the full {@code DashboardSpec} the Brain LLM produced for a
+     * visualization request. The client renders a "Dashboard Ready" confirmation card and, on
+     * confirm, opens the dashboard tab and resolves the spec's data bindings. A single structured
+     * frame (no streaming), like PLAN.
+     */
+    private co.ke.emtechhousee.emtr.ai.visualize.dto.DashboardSpecDtos.DashboardSpec dashboardSpec;
+
     // ── Phase 4: per-step confirmation ──────────────────────────────────────────
     /**
      * Present on STEP_CONFIRM frames — the pending step whose inferred/missing inputs need the
@@ -218,6 +227,24 @@ public class AiResponseChunk {
                 .sessionId(sessionId)
                 .message(question)
                 .candidates(candidates)
+                .build();
+    }
+
+    /**
+     * Creates a VISUALIZE frame carrying the generated {@code DashboardSpec}. No streaming — the spec
+     * is a single structured JSON object the client renders as a confirmable dashboard.
+     *
+     * @param sessionId the active chat session identifier
+     * @param spec      the full dashboard spec produced by the Brain LLM
+     * @return a VISUALIZE frame
+     */
+    public static AiResponseChunk visualize(
+            String sessionId,
+            co.ke.emtechhousee.emtr.ai.visualize.dto.DashboardSpecDtos.DashboardSpec spec) {
+        return AiResponseChunk.builder()
+                .type("VISUALIZE")
+                .sessionId(sessionId)
+                .dashboardSpec(spec)
                 .build();
     }
 

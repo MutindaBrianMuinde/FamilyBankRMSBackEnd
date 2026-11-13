@@ -235,6 +235,15 @@ public class ToolRetrievalService {
     // ══════════════════════════════════════════════════════════════════════════
 
     public List<ToolCandidate> retrieve(String userRequest, int topK) {
+        return retrieve(userRequest, topK, SIMILARITY_THRESHOLD);
+    }
+
+    /**
+     * Retrieve candidate tools, allowing the caller to override the similarity floor. Callers that need
+     * stricter matching (e.g. the VISUALIZE dashboard builder, to avoid binding widgets to loosely
+     * related tools) pass a higher threshold; the default planning path keeps {@link #SIMILARITY_THRESHOLD}.
+     */
+    public List<ToolCandidate> retrieve(String userRequest, int topK, double similarityThreshold) {
         if (userRequest == null || userRequest.isBlank()) return List.of();
         VectorStore store = toolIndexStore();
         if (store == null) {
@@ -248,7 +257,7 @@ public class ToolRetrievalService {
                     SearchRequest.builder()
                             .query(userRequest)
                             .topK(k)
-                            .similarityThreshold(SIMILARITY_THRESHOLD)
+                            .similarityThreshold(similarityThreshold)
                             .build());
         } catch (Exception e) {
             log.error("Tool similarity search failed: {}", e.getMessage(), e);
@@ -270,7 +279,7 @@ public class ToolRetrievalService {
                     .build());
         }
         log.info("Tool retrieval: query=\"{}\" → {} candidate(s) above threshold {}",
-                truncate(userRequest, 80), candidates.size(), SIMILARITY_THRESHOLD);
+                truncate(userRequest, 80), candidates.size(), similarityThreshold);
         return candidates;
     }
 

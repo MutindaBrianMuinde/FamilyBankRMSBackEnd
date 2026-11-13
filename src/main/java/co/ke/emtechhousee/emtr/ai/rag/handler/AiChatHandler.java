@@ -61,6 +61,7 @@ public class AiChatHandler {
     private final co.ke.emtechhousee.emtr.ai.rag.execution.PlanExecutionService planExecutionService;
     private final co.ke.emtechhousee.emtr.ai.rag.attachment.AttachmentStorageService attachmentStorageService;
     private final co.ke.emtechhousee.emtr.ai.rag.attachment.AttachmentPromptService attachmentPromptService;
+    private final co.ke.emtechhousee.emtr.ai.visualize.service.VisualizeService visualizeService;
 
     @MessageMapping("/ai.chat")
     public void handleChat(AiChatMessage message,
@@ -159,8 +160,68 @@ public class AiChatHandler {
             case FAQ -> handleFaqPath(message, destination, tRequest, conversationId, authContext);
             case ACTION -> handleActionPath(message, classification, destination, tRequest, conversationId, authContext);
             case WEB_SEARCH -> handleWebSearchPath(message, destination, tRequest, conversationId, authContext);
+            case VISUALIZE -> handleVisualizePath(message, classification, destination, tRequest, conversationId);
             case UNCLEAR -> handleUnclearPath(message, destination, tRequest, conversationId);
         }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // VISUALIZE Path (LLM-generated dashboard spec — no execution, no RAG)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Build a dashboard spec for a visualization request and send it as a single VISUALIZE frame. The
+     * spec carries tool references + mapping paths only — the frontend resolves live data separately via
+     * {@code /api/v1/ai/dashboard/execute-bindings}. Nothing is executed on this path.
+     */
+    private void handleVisualizePath(AiChatMessage message, RouterClassification classification,
+                                     String destination, long tRequest, String conversationId) {
+        String sessionId = message.getSessionId();
+
+        log.info("╔══════════════════════════════════════════════════════════════════════");
+        log.info("║  VISUALIZE PATH — Dashboard generation");
+        log.info("║  Session    : {}", sessionId);
+        log.info("║  Intents    : {} (from router — skips a decompose round trip)",
+                classification.getIntents());
+        log.info("╚══════════════════════════════════════════════════════════════════════");
+
+        try {
+            // Reuse the data intents the router already produced in its classify call — no second
+            // LLM round trip just to decompose. VisualizeService falls back to decomposing itself
+            // if these are absent (e.g. the manual-parse fallback path couldn't extract them).
+            var result = visualizeService.visualize(message.getQuestion(),
+                    loadPlannerHistory(conversationId), classification.getIntents());
+            switch (result.getOutcome()) {
+                case SPEC -> {
+                    var spec = result.getSpec();
+                    messagingTemplate.convertAndSend(destination,
+                            AiResponseChunk.visualize(sessionId, spec));
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                    String summary = "Prepared a dashboard: \"" + spec.getTitle() + "\" ("
+                            + spec.getWidgets().size() + " widget(s), "
+                            + spec.getDataBindings().size() + " data source(s)).";
+                    appendAssistantTurn(conversationId, summary);
+                }
+                case CLARIFY -> {
+                    messagingTemplate.convertAndSend(destination,
+                            AiResponseChunk.clarify(sessionId, result.getMessage()));
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                    appendAssistantTurn(conversationId, result.getMessage());
+                }
+                case ERROR -> {
+                    messagingTemplate.convertAndSend(destination,
+                            AiResponseChunk.error(sessionId, result.getMessage()));
+                    messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+                }
+            }
+        } catch (Exception e) {
+            log.error("║  ✗ Visualize path FAILED: {}", e.getMessage(), e);
+            messagingTemplate.convertAndSend(destination,
+                    AiResponseChunk.error(sessionId, "Failed to build dashboard: " + e.getMessage()));
+            messagingTemplate.convertAndSend(destination, AiResponseChunk.done(sessionId));
+        }
+
+        log.info("║  VISUALIZE PATH COMPLETE — {}ms", System.currentTimeMillis() - tRequest);
     }
 
     /** Stable conversation key: prefer the client-supplied conversationId, else fall back to sessionId. */

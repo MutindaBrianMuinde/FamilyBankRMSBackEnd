@@ -224,7 +224,8 @@ public class PermissionDefaults {
                 new Permissions(null, "DELETE_RECON_BRANCH", "Delete Recon branches", PERMISSION_CATEGORY.CONFIG, "BRANCH_CONFIG"),
 
                 // RAG
-                new Permissions(null, "MANAGE_AI_KB", "Manage AI Knowledge Base Ingestion and Status", PERMISSION_CATEGORY.CONFIG, "RAG")
+                new Permissions(null, "MANAGE_AI_KB", "Manage AI Knowledge Base Ingestion and Status", PERMISSION_CATEGORY.CONFIG, "RAG"),
+                new Permissions(null, "MANAGE_AI_DASHBOARDS", "Manage AI Dashboards", PERMISSION_CATEGORY.CONFIG, "RAG")
         );
     }
 }
