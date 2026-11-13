@@ -39,6 +39,9 @@ public final class RouterDtos {
         @JsonProperty("web-search")
         WEB_SEARCH,
 
+        @JsonProperty("visualize")
+        VISUALIZE,
+
         @JsonProperty("unclear")
         UNCLEAR
     }
@@ -79,6 +82,14 @@ public final class RouterDtos {
         private RouterCategory category;
         private RouterConfidence confidence;
         private String reason;
+
+        /**
+         * Data intents for a VISUALIZE classification — the request decomposed into concrete datasets
+         * the dashboard needs. Produced in the SAME router call (no extra round trip) and handed to the
+         * VISUALIZE stage, which uses them directly instead of re-decomposing. Empty/absent for every
+         * other category.
+         */
+        private List<String> intents;
 
         /**
          * Create a fallback classification when the router fails.

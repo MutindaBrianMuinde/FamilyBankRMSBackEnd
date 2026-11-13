@@ -73,14 +73,29 @@ public class OrchestratorRouterService {
               file, run a reconciliation).
             - web-search: the user is asking for information that should be answered
               using web search rather than the internal RAG/tooling path.
+            - visualize: the user wants to SEE data — a dashboard, chart, graph,
+              report, trend, breakdown, or visual summary built from live platform
+              data (e.g. "show me ATM exception trends this month", "build a
+              settlement summary dashboard", "chart the match rate over time").
+              Choose this over action when the intent is to view/analyse data
+              visually rather than perform a configuration or onboarding step.
             - unclear: you cannot confidently tell which of the above applies, or
               the message is a fragment that depends on missing context.
 
+            When (and ONLY when) you choose "visualize", also decompose the request
+            into a short list of concrete DATA INTENTS in the same response — each a
+            single, self-contained description of ONE dataset the dashboard needs
+            (what data, which module, what filters/time window), phrased so it can
+            retrieve the right data tool by similarity search. Prefer 1–4 intents; do
+            not invent datasets the user didn't ask for. For every other category,
+            return an empty "intents" list.
+
             Respond with only this JSON, no other text:
             {
-              "category": "faq" | "action" | "web-search" | "unclear",
+              "category": "faq" | "action" | "web-search" | "visualize" | "unclear",
               "confidence": "high" | "medium" | "low",
-              "reason": "<one short phrase, for logging only>"
+              "reason": "<one short phrase, for logging only>",
+              "intents": ["<data intent 1>", "<data intent 2>"]
             }
             """;
 
@@ -172,6 +187,9 @@ public class OrchestratorRouterService {
                     log.info("║        category   = {}", result.getCategory());
                     log.info("║        confidence = {}", result.getConfidence());
                     log.info("║        reason     = \"{}\"", result.getReason());
+                    if (result.getIntents() != null && !result.getIntents().isEmpty()) {
+                        log.info("║        intents    = {}", result.getIntents());
+                    }
                     break;
                 }
                 
@@ -224,6 +242,7 @@ public class OrchestratorRouterService {
                     ? "Tool planning path (Phase 5)" 
                     : "Clarifying question (low/medium confidence)";
             case WEB_SEARCH -> "Direct Brain LLM (no RAG)";
+            case VISUALIZE -> "Dashboard generation (VISUALIZE spec)";
             case UNCLEAR -> "Clarifying question (no RAG, no tools)";
         };
     }
@@ -328,9 +347,11 @@ public class OrchestratorRouterService {
             category = RouterCategory.FAQ;
         } else if (lower.contains("\"action\"") || lower.contains("'action'")) {
             category = RouterCategory.ACTION;
-        } else if (lower.contains("\"web-search\"") || lower.contains("'web-search'") || 
+        } else if (lower.contains("\"web-search\"") || lower.contains("'web-search'") ||
                    lower.contains("\"web_search\"") || lower.contains("\"websearch\"")) {
             category = RouterCategory.WEB_SEARCH;
+        } else if (lower.contains("\"visualize\"") || lower.contains("'visualize'")) {
+            category = RouterCategory.VISUALIZE;
         } else if (lower.contains("\"unclear\"") || lower.contains("'unclear'")) {
             category = RouterCategory.UNCLEAR;
         }
