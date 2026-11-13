@@ -1,6 +1,9 @@
 package co.ke.emtechhousee.emtr.Utils.Sftp.service;
 
 import co.ke.emtechhousee.emtr.Auth.User.UserRepository;
+import co.ke.emtechhousee.emtr.Utils.Sftp.enums.ConflictPolicy;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileConflictException;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileConflictHandler;
 import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileProgressTracker;
 import co.ke.emtechhousee.emtr.StandardConfigs.FileConfigs.models.FileConfig;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
@@ -58,14 +61,16 @@ public class SftpService {
     @Value("${sftp.ssh-key-path:}")
     private String configuredSshKeyPath;
 
+
     @Transactional
-    public void processSftpFiles(SourceLocation location, Date date, String jobId) throws Exception {
-        processSftpFiles(location, date, false, jobId);
+    public FileConflictHandler.Outcome processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
+        return processSftpFiles(location, date, isCron, jobId, null);
     }
 
-    
     @Transactional
-    public void processSftpFiles(SourceLocation location, Date date, boolean isCron, String jobId) throws Exception {
+    public FileConflictHandler.Outcome processSftpFiles(SourceLocation location, Date date,
+                                                        boolean isCron, String jobId,
+                                                        ConflictPolicy requestedPolicy) throws Exception {
         progressTracker.start(jobId);
         validateSourceType(location);
         validateSftpConfig(location);
@@ -73,27 +78,46 @@ public class SftpService {
         FileConfig fileConfig = location.getReconFileConfig();
         validateFileConfig(fileConfig);
 
+        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
+
+        ConflictPolicy policy = isCron ? ConflictPolicy.SKIP : requestedPolicy;
+
         progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
 
-        SourceLocation effectiveLocation = withEffectiveLocalPath(location);
-
         SourceHandler handler = handlerFactory.getHandler("SFTP");
+        FileConflictHandler.Outcome outcome;
         try {
-            handler.process(effectiveLocation, fileConfig, date, jobId);
+            outcome = handler.process(effectiveLocation, fileConfig, date, jobId, policy);
+        } catch (FileConflictException e) {
+            progressTracker.fail(jobId, e.getMessage());
+            throw e;
+        } catch (ApiException e) {
+            progressTracker.fail(jobId, e.getMessage());
+            if (isCron) alertService.sendFailureAlert(location, e.getMessage());
+            throw e;
         } catch (Exception e) {
             String reason = e instanceof SftpException ?
                     "Remote file not found. Check configured path and file name. Detail: " + e.getMessage() :
                     e.getMessage();
             progressTracker.fail(jobId, reason);
-            if (isCron) {
-                alertService.sendFailureAlert(location, reason);
-            }
+            if (isCron) alertService.sendFailureAlert(location, reason);
             throw new ResourceNotFoundException(reason);
         }
-        progressTracker.complete(jobId, "Single-file download complete");
 
-        log.info("Single-file download complete for location id={}", location.getId());
+        progressTracker.complete(jobId, outcomeMessage(outcome));
+        log.info("Single-file download finished for location id={} outcome={}", location.getId(), outcome);
+        return outcome;
+    }
+
+    private String outcomeMessage(FileConflictHandler.Outcome outcome) {
+        return switch (outcome) {
+            case SKIPPED -> "File already exists - skipped";
+            case REPLACED -> "Existing file replaced";
+            case MERGED -> "Remote content appended to existing file";
+            case BACKED_UP_AND_REPLACED -> "Existing file backed up and replaced";
+            default -> "Single-file download complete";
+        };
     }
 
 
@@ -106,7 +130,6 @@ public class SftpService {
         String password;
         String remotePathTemplate;
         String localPathTemplate;
-        String fileDateFormat;
         FileConfig fileConfig;
         Date date;
         String createdBy;
@@ -134,7 +157,6 @@ public class SftpService {
                 .password(safeDecrypt(effectiveLocation.getPassword()))
                 .remotePathTemplate(effectiveLocation.getRemotePath())
                 .localPathTemplate(effectiveLocation.getLocalPath())   // ← already swapped when postRenameMoveEnabled
-                .fileDateFormat(fileConfig.getFileDateFormat())
                 .fileConfig(fileConfig)
                 .date(date)
                 .createdBy(effectiveLocation.getCreatedBy())

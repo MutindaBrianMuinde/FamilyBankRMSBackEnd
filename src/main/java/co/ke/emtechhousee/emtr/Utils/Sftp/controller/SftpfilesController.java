@@ -3,7 +3,10 @@ package co.ke.emtechhousee.emtr.Utils.Sftp.controller;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Models.SourceLocation;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.Repository.SourceLocationRepository;
 import co.ke.emtechhousee.emtr.StandardConfigs.SourceLocationConfigs.enums.SourceType;
+import co.ke.emtechhousee.emtr.Utils.Sftp.enums.ConflictPolicy;
 import co.ke.emtechhousee.emtr.Utils.Sftp.handler.ConnectionTestResponse;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileConflictException;
+import co.ke.emtechhousee.emtr.Utils.Sftp.handler.FileConflictHandler;
 import co.ke.emtechhousee.emtr.Utils.Sftp.service.SftpService;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
@@ -30,7 +33,7 @@ public class SftpfilesController {
     private final SourceLocationRepository sourceLocationRepository;
 
     @GetMapping("/download-file")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFileFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr, @RequestParam(required = false) String jobId) throws Exception {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> downloadFileFromSFTP(@RequestParam Long sourceLocationId, @RequestParam String dateStr, @RequestParam(required = false) String jobId, @RequestParam(required = false) ConflictPolicy onConflict) throws Exception {
 
         SourceLocation location = sourceLocationRepository.findById(sourceLocationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Source Location not found!"));
@@ -40,17 +43,37 @@ public class SftpfilesController {
         Date date = sdf.parse(dateStr);
 
         String effectiveJobId = (jobId != null && !jobId.isBlank()) ? jobId : UUID.randomUUID().toString();
-        sftpService.processSftpFiles(location, date, false, effectiveJobId);
 
-        ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
-                .success(true)
-                .result(Map.of("jobId", effectiveJobId))
-                .code(HttpStatus.OK.value())
-                .message("SFTP download triggered successfully")
-                .timestamp(LocalDateTime.now().toString())
-                .build();
+        try {
+            FileConflictHandler.Outcome outcome = sftpService.processSftpFiles(location, date, false, effectiveJobId, onConflict);
 
-        return ResponseEntity.ok(response);
+            String message = outcome == FileConflictHandler.Outcome.SKIPPED
+                    ? "File already exists, skipped"
+                    : "SFTP download completed: " + outcome;
+
+            ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
+                    .success(true)
+                    .result(Map.of("jobId", effectiveJobId, "outcome", outcome.name()))
+                    .code(HttpStatus.OK.value())
+                    .message(message)
+                    .timestamp(LocalDateTime.now().toString())
+                    .build();
+            return ResponseEntity.ok(response);
+
+        } catch (FileConflictException e) {
+            Map<String, Object> result = new LinkedHashMap<>(e.getDetails());
+            result.put("jobId", effectiveJobId);
+
+            ApiResponse<Map<String, Object>> response = ApiResponse.<Map<String, Object>>builder()
+                    .success(false)
+                    .result(result)
+                    .code(HttpStatus.CONFLICT.value())
+                    .message(e.getMessage() + "\nChoose one of allowed actions")
+                    .timestamp(LocalDateTime.now().toString())
+                    .build();
+
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        }
     }
 
 
@@ -76,8 +99,7 @@ public class SftpfilesController {
 
 
     @PostMapping("/test-connection")
-    public ResponseEntity<ConnectionTestResponse> testSftpConnection(
-            @RequestBody SftpConnectionTestRequest request) {
+    public ResponseEntity<ConnectionTestResponse> testSftpConnection(@RequestBody SftpConnectionTestRequest request) {
 
         try {
             SourceLocation tempLocation = SourceLocation.builder()

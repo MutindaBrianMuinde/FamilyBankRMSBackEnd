@@ -23,10 +23,12 @@ import co.ke.emtechhousee.emtr.Utils.EntityResponse;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.exceptions.custom.MakerCheckerFailException;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -109,16 +111,21 @@ public class ManualExecutionService {
         log.info("GL IDS {}", glIds);
 
         Pageable sortedPageable = applyManualMatchingSort(pageable, sortFields, sortDirection);
-        String normalizedSearchTerm = normalizeSearchTerm(searchTerm);
-        Page<Transactions> page = analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
-                formattedDate,
-                glIds,
-                statuses,
-                null,
-                sessionId,
-                normalizedSearchTerm,
-                sortedPageable
-        );
+        List<String> searchTerms = normalizeSearchTerms(searchTerm);
+        Page<Transactions> page = searchTerms.size() > 1
+                ? analyticsRepository.findAll(
+                        buildManualMatchingSpecification(reconDate, glIds, statuses, sessionId, searchTerms),
+                        withoutExplicitNullPrecedence(sortedPageable)
+                )
+                : analyticsRepository.findByReconDateAndGlIdsAndStatusesAndSourceAndSession(
+                        formattedDate,
+                        glIds,
+                        statuses,
+                        null,
+                        sessionId,
+                        searchTerms.isEmpty() ? "" : searchTerms.getFirst(),
+                        sortedPageable
+                );
 
 
         List<TransactionDTO> dtoList = page.getContent().stream()
@@ -147,11 +154,97 @@ public class ManualExecutionService {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
-    private String normalizeSearchTerm(String searchTerm) {
+    private Pageable withoutExplicitNullPrecedence(Pageable pageable) {
+        Sort criteriaCompatibleSort = Sort.by(
+                pageable.getSort().stream()
+                        .map(order -> order.with(Sort.NullHandling.NATIVE))
+                        .toList()
+        );
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), criteriaCompatibleSort);
+    }
+
+    private List<String> normalizeSearchTerms(String searchTerm) {
         if (searchTerm == null || searchTerm.isBlank()) {
-            return "";
+            return List.of();
         }
-        return searchTerm.trim().toLowerCase(Locale.ROOT);
+        return Arrays.stream(searchTerm.split(","))
+                .map(String::trim)
+                .filter(term -> !term.isBlank())
+                .map(term -> term.toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+    }
+
+    private Specification<Transactions> buildManualMatchingSpecification(
+            Date reconDate,
+            List<Long> glIds,
+            List<String> statuses,
+            Long sessionId,
+            List<String> searchTerms
+    ) {
+        return (root, query, cb) -> {
+            // The original repository query uses JOIN FETCH. Preserve that behavior for
+            // the page-content query because DTO conversion reads these lazy relations.
+            // Fetches must not be added to the generated count query.
+            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+                root.fetch("glMaintenance", JoinType.INNER).fetch("moduleType", JoinType.INNER);
+                root.fetch("moduleType", JoinType.INNER);
+                root.fetch("session", JoinType.LEFT);
+            }
+
+            var gl = root.join("glMaintenance", JoinType.INNER);
+            var session = root.join("session", JoinType.LEFT);
+
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.lessThanOrEqualTo(root.get("reconDate"), reconDate));
+            predicates.add(gl.get("id").in(glIds));
+            if (statuses != null && !statuses.isEmpty()) {
+                predicates.add(root.get("status").in(statuses));
+            }
+            predicates.add(cb.or(
+                    cb.isNull(root.get("manualMatchStatus")),
+                    cb.notEqual(root.get("manualMatchStatus"), ManualMatchStatus.PENDING)
+            ));
+            if (sessionId != null) {
+                predicates.add(cb.equal(session.get("id"), sessionId));
+            }
+
+            List<jakarta.persistence.criteria.Predicate> termMatches = new ArrayList<>();
+            for (String term : searchTerms) {
+                String pattern = "%" + term + "%";
+                List<jakarta.persistence.criteria.Predicate> fieldMatches = new ArrayList<>(List.of(
+                        cb.like(cb.lower(root.get("rrn")), pattern),
+                        cb.like(cb.lower(root.get("tranType")), pattern),
+                        cb.like(cb.lower(root.get("tranParticular")), pattern),
+                        cb.like(cb.lower(root.get("status")), pattern),
+                        cb.like(cb.lower(root.get("tranId")), pattern),
+                        cb.like(cb.lower(root.get("refNum")), pattern),
+                        cb.like(cb.lower(gl.get("glName")), pattern),
+                        cb.like(cb.lower(gl.get("glNumber")), pattern),
+                        cb.like(cb.lower(root.get("source").as(String.class)), pattern),
+                        cb.like(cb.lower(session.get("sessionName")), pattern)
+                ));
+
+                try {
+                    fieldMatches.add(cb.equal(root.get("tranAmount"), new BigDecimal(term)));
+                } catch (NumberFormatException ignored) {
+                    // Not an amount search term.
+                }
+
+                try {
+                    java.sql.Date date = java.sql.Date.valueOf(term);
+                    fieldMatches.add(cb.equal(root.get("reconDate"), date));
+                    fieldMatches.add(cb.equal(root.get("tranDate"), date));
+                    fieldMatches.add(cb.equal(root.get("valueDate"), date));
+                } catch (IllegalArgumentException ignored) {
+                    // Not an ISO date search term.
+                }
+
+                termMatches.add(cb.or(fieldMatches.toArray(jakarta.persistence.criteria.Predicate[]::new)));
+            }
+            predicates.add(cb.or(termMatches.toArray(jakarta.persistence.criteria.Predicate[]::new)));
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
     }
 
     private Sort buildManualMatchingSort(String sortFields, String sortDirection) {

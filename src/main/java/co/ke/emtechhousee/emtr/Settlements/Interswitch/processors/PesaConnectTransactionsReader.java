@@ -139,7 +139,7 @@ public class PesaConnectTransactionsReader {
                                 && FBL_BINS.contains(bin)) {
 
                             partTranType = PART_TRAN_DEBIT;
-                            glAccount = GL_POS;
+                            glAccount = GL_DEFAULT;
 
                         } else {
                             glAccount = PART_TRAN_CREDIT.equals(partTranType)

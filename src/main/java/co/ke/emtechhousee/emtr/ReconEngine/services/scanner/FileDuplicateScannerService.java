@@ -52,6 +52,14 @@ import java.util.Set;
  * skipped for that file and a warning is logged — the file is passed through
  * unchanged so reconciliation can still proceed.
  *
+ * <h3>Previous-day fallback</h3>
+ * The previous-day input may be supplied as a list of candidates ordered
+ * most-recent-first. The scanner walks the list and uses the first candidate
+ * that (a) exists and (b) contains at least one data row. This handles the
+ * common case of empty weekend/holiday files: if Sunday's file is empty and
+ * Monday is being reconciled, the scanner falls back to Saturday's data
+ * automatically.
+ *
  * <h3>Last-row rule</h3>
  * The very last non-blank data row of the current file is the authoritative
  * GL balance row. It is <b>never</b> compared, moved, or otherwise
@@ -69,33 +77,45 @@ public class FileDuplicateScannerService {
     /** The column that uniquely identifies a transaction across days. */
     private static final String COL_SR_NO  = "AC_ENTRY_SR_NO";
 
-    /**
-     * Optional amount columns. Used only for a defensive warning when the
-     * same SR_NO appears twice in the same file with different amounts.
-     * Either may be absent in any given file — their absence is not an error.
-     */
-    private static final String COL_DR_AMT = "DR_AMOUNT";
-    private static final String COL_CR_AMT = "CR_AMOUNT";
-
     private static final String MAIN_SHEET = "Main";
     private static final String DUP_SHEET  = "Duplicates";
 
     private static final int SXSSF_ROW_WINDOW = 200;
 
+    // ───────────────────────────── public API ─────────────────────────────
+
+    /**
+     * Convenience overload for a single previous file. Equivalent to passing
+     * a one-element list, or an empty list if {@code previousFile} is null.
+     */
+    public ScanResult scanAndDeduplicate(Path currentFile,
+                                         Path previousFile,
+                                         Path outputFile,
+                                         Path duplicatesOutputFile) throws Exception {
+        List<Path> candidates = (previousFile == null)
+                ? Collections.emptyList()
+                : List.of(previousFile);
+        return scanAndDeduplicate(currentFile, candidates, outputFile, duplicatesOutputFile);
+    }
 
     /**
      * Builds a cleaned copy of {@code currentFile} at {@code outputFile}.
      *
-     * @param currentFile          today's raw statement file (never modified by this method)
-     * @param previousFile         yesterday's raw statement file; may be null or missing
-     * @param outputFile           where the cleaned main data goes
-     * @param duplicatesOutputFile where removed rows go for CSV inputs.
-     *                             Ignored for XLSX (duplicates become a sheet).
-     *                             May be null for XLSX.
+     * <p>The previous-day key set is drawn from the first entry in
+     * {@code previousCandidates} that exists and contains at least one data
+     * row. Missing, empty, and unreadable candidates are skipped in order.
+     * If no candidate yields any keys, every row is kept.
+     *
+     * @param currentFile           today's raw statement file (never modified by this method)
+     * @param previousCandidates    ordered candidates, most recent first; may be null or empty
+     * @param outputFile            where the cleaned main data goes
+     * @param duplicatesOutputFile  where removed rows go for CSV inputs.
+     *                              Ignored for XLSX (duplicates become a sheet).
+     *                              May be null for XLSX.
      * @return kept/duplicate row counts, for logging and audit
      */
     public ScanResult scanAndDeduplicate(Path currentFile,
-                                         Path previousFile,
+                                         List<Path> previousCandidates,
                                          Path outputFile,
                                          Path duplicatesOutputFile) throws Exception {
 
@@ -109,17 +129,44 @@ public class FileDuplicateScannerService {
             throw new IllegalArgumentException("scanFile: outputFile must not be null");
         }
 
-        // ── Pass 1: collect SR_NOs from the previous business day ──
-        Set<String> previousKeys;
-        if (previousFile != null && Files.exists(previousFile)) {
-            previousKeys = loadCompositeKeys(previousFile);
-            log.info("scanFile: pass 1 read {} distinct SR_NO(s) from {} in {} ms",
-                     previousKeys.size(), previousFile,
-                     System.currentTimeMillis() - t0);
-        } else {
-            previousKeys = Collections.emptySet();
-            log.info("scanFile: pass 1 skipped — previous file not found at {} " +
-                     "(all rows will be kept)", previousFile);
+        // ── Pass 1: choose the most recent non-empty previous file ──
+        Set<String> previousKeys = Collections.emptySet();
+        Path chosenPrevious = null;
+
+        if (previousCandidates != null && !previousCandidates.isEmpty()) {
+            int total = previousCandidates.size();
+            for (int i = 0; i < total; i++) {
+                Path candidate = previousCandidates.get(i);
+                if (candidate == null || !Files.exists(candidate)) {
+                    log.debug("scanFile: previous candidate {} not found ({}/{})",
+                              candidate, i + 1, total);
+                    continue;
+                }
+                try {
+                    Set<String> keys = loadCompositeKeys(candidate);
+                    if (!keys.isEmpty()) {
+                        previousKeys = keys;
+                        chosenPrevious = candidate;
+                        log.info("scanFile: pass 1 read {} distinct SR_NO(s) from {} " +
+                                 "(candidate {}/{}) in {} ms",
+                                 keys.size(), candidate, i + 1, total,
+                                 System.currentTimeMillis() - t0);
+                        break;
+                    }
+                    log.info("scanFile: previous candidate {} is empty ({} data rows) — " +
+                             "trying next ({}/{})", candidate, keys.size(), i + 1, total);
+                } catch (Exception e) {
+                    log.warn("scanFile: could not read previous candidate {}: {} — " +
+                             "trying next ({}/{})",
+                             candidate, e.getMessage(), i + 1, total);
+                }
+            }
+        }
+
+        if (chosenPrevious == null) {
+            log.info("scanFile: pass 1 skipped — no non-empty previous file among {} " +
+                     "candidate(s) (all rows will be kept)",
+                     previousCandidates == null ? 0 : previousCandidates.size());
         }
 
         Files.createDirectories(outputFile.getParent());
@@ -138,22 +185,26 @@ public class FileDuplicateScannerService {
             counts = splitXlsx(currentFile, outputFile, previousKeys);
         }
 
-        log.info("scanFile: wrote {} ({} format) | kept={} | duplicates={} | total {} ms",
-                 outputFile, isCsv ? "CSV" : "XLSX", counts[0], counts[1],
+        log.info("scanFile: wrote {} ({} format) | previous={} | kept={} | duplicates={} | total {} ms",
+                 outputFile, isCsv ? "CSV" : "XLSX",
+                 chosenPrevious != null ? chosenPrevious.getFileName() : "(none)",
+                 counts[0], counts[1],
                  System.currentTimeMillis() - t0);
 
         return new ScanResult(outputFile, counts[0], counts[1]);
     }
 
+    // ───────────────────────────── format detection ───────────────────────
 
     private boolean isCsv(Path file) {
         String name = file.getFileName().toString().toLowerCase();
         return name.endsWith(".csv") || name.endsWith(".txt") || name.endsWith(".tsv");
     }
 
+    // ───────────────────────────── PASS 1 ─────────────────────────────────
 
     private Set<String> loadCompositeKeys(Path file) throws Exception {
-        Set<String> keys = new HashSet<>(1 << 16); // ~65k initial capacity
+        Set<String> keys = new HashSet<>(1 << 16);
 
         if (isCsv(file)) {
             loadCsvKeys(file, keys);
@@ -174,7 +225,7 @@ public class FileDuplicateScannerService {
 
                 if (!headerParsed) {
                     headerParsed = true;
-                    List<String> cols = parseCsvLine(line);
+                    List<String> cols = parseCsvLine(stripBom(line));
                     sr = indexOf(cols, COL_SR_NO);
                     if (sr < 0) {
                         log.warn("scanFile: CSV header is missing '{}' — no keys " +
@@ -217,21 +268,17 @@ public class FileDuplicateScannerService {
         });
     }
 
+    // ───────────────────────────── PASS 2 — CSV ───────────────────────────
 
-    /**
-     * Streams the input CSV line-by-line, splitting rows between
-     * {@code mainOut} and {@code dupOut}. No POI involved — this is a pure
-     * line-based pass. Encoding is UTF-8; quoted fields are honoured.
-     */
     private int[] splitCsv(Path input,
                            Path mainOut,
                            Path dupOut,
                            Set<String> previousKeys) throws IOException {
 
-        int sr = -1, dr = -1, cr = -1;
+        int sr = -1;
         boolean headerParsed = false;
 
-        String pending = null;     // one-row lookahead buffer
+        String pending = null;
         int kept = 0, dups = 0;
 
         try (BufferedReader reader = Files.newBufferedReader(input, StandardCharsets.UTF_8);
@@ -241,14 +288,11 @@ public class FileDuplicateScannerService {
             String line;
             while ((line = reader.readLine()) != null) {
 
-                // Header: replicate to both files verbatim.
                 if (!headerParsed) {
                     if (isBlankLine(line)) continue;
                     headerParsed = true;
-                    List<String> cols = parseCsvLine(line);
+                    List<String> cols = parseCsvLine(stripBom(line));
                     sr = indexOf(cols, COL_SR_NO);
-                    dr = indexOf(cols, COL_DR_AMT);   // optional, for warning only
-                    cr = indexOf(cols, COL_CR_AMT);   // optional, for warning only
                     if (sr < 0) {
                         log.warn("scanFile: CSV header missing '{}' — file will " +
                                  "pass through unchanged", COL_SR_NO);
@@ -260,8 +304,6 @@ public class FileDuplicateScannerService {
 
                 if (isBlankLine(line)) continue;
 
-                // Lookahead: the previously-buffered row is now proven NOT
-                // to be the last one; safe to process through dedup.
                 if (pending != null) {
                     if (sr >= 0 && isDuplicate(pending, sr, previousKeys)) {
                         writeLine(dupWriter, pending);
@@ -274,8 +316,6 @@ public class FileDuplicateScannerService {
                 pending = line;
             }
 
-            // Whatever is still buffered is the last non-blank data row —
-            // the balance row. Always goes to Main, never compared.
             if (pending != null) {
                 writeLine(mainWriter, pending);
                 kept++;
@@ -292,6 +332,7 @@ public class FileDuplicateScannerService {
         return key != null && previousKeys.contains(key);
     }
 
+    // ───────────────────────────── PASS 2 — XLSX ──────────────────────────
 
     private int[] splitXlsx(Path input,
                             Path output,
@@ -318,6 +359,7 @@ public class FileDuplicateScannerService {
         }
     }
 
+    // ───────────────────────────── SAX reader ─────────────────────────────
 
     private void parseFirstSheetXlsx(Path file, RowSink sink) throws Exception {
         try (OPCPackage pkg = OPCPackage.open(file.toFile())) {
@@ -354,6 +396,7 @@ public class FileDuplicateScannerService {
         }
     }
 
+    // ───────────────────────────── helpers ────────────────────────────────
 
     private static int indexOf(List<String> header, String name) {
         for (int i = 0; i < header.size(); i++) {
@@ -386,6 +429,14 @@ public class FileDuplicateScannerService {
         return line == null || line.trim().isEmpty();
     }
 
+    /** Strips a UTF-8 BOM (\uFEFF) if present at the start of a line. */
+    private static String stripBom(String line) {
+        if (line != null && !line.isEmpty() && line.charAt(0) == '\uFEFF') {
+            return line.substring(1);
+        }
+        return line;
+    }
+
     private static void writeRow(SXSSFRow row, List<String> cells) {
         for (int i = 0; i < cells.size(); i++) {
             row.createCell(i).setCellValue(cells.get(i));
@@ -401,11 +452,6 @@ public class FileDuplicateScannerService {
         return s == null ? "null" : (s.length() <= 120 ? s : s.substring(0, 120) + "…");
     }
 
-    /**
-     * Minimal RFC-4180 CSV parser. Handles quoted fields and embedded quotes
-     * ("" → "). Does not handle embedded newlines inside quoted fields — a
-     * rare shape in core-banking statement exports.
-     */
     private static List<String> parseCsvLine(String line) {
         List<String> out = new ArrayList<>(32);
         StringBuilder cur = new StringBuilder();
@@ -445,6 +491,7 @@ public class FileDuplicateScannerService {
 
     public record ScanResult(Path cleanedFile, int keptRows, int duplicateRows) {}
 
+    // ───────────────────────── XLSX last-row-aware splitter ───────────────
 
     private static final class LastRowAwareXlsxSplitter implements RowSink {
 
