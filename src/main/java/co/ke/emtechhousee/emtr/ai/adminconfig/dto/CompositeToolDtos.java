@@ -48,6 +48,37 @@ public final class CompositeToolDtos {
         private RequestBody requestBody;
         private ResponseSchema responseSchema;
         private HttpStatusMapping httpStatusMapping;
+        /**
+         * Sample responses captured at authoring time via "Run &amp; Capture" on the curl tab (or pasted
+         * manually). Persisted inside the graph JSON so the real success/failure response shapes survive
+         * save/reload — the Brain LLM reads the first success sample's body to infer accurate
+         * dataMapping dot-paths when building a {@code DashboardSpec}. Mirrors the frontend
+         * {@code NodeSampleResponse[]}.
+         */
+        private List<NodeSampleResponse> sampleResponses;
+    }
+
+    /**
+     * A single captured sample response for an inline HTTP node. Mirrors the frontend
+     * {@code NodeSampleResponse} shape exactly so it round-trips through the graph JSON.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class NodeSampleResponse {
+        /** "success" for 2xx responses, "failure" for 4xx/5xx or network errors. */
+        private String category;
+        /** The actual HTTP status code returned (e.g. 200, 404, 500). */
+        private Integer httpStatus;
+        /** Human-readable label for this sample (e.g. "Normal response", "Not found"). */
+        private String label;
+        /** Raw JSON string of the response body — pretty-printed for readability. */
+        private String body;
+        /** ISO timestamp of when this sample was captured. */
+        private String capturedAt;
+        /** How the sample was obtained: "run" (live) or "manual" (pasted). */
+        private String capturedBy;
     }
 
     /**
