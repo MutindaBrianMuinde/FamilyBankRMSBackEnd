@@ -1,0 +1,10 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    "Turn history wiped on delete — deleteSession calls conversationStore.clear() which hard-deletes all ConversationTurn rows. The method Javadoc says turns are retained for audit. Either remove the clear() call and evict only the in-memory cache entry, or update the Javadoc to match. Affects both single-session delete and logout bulk-delete.",
+    "renameSession accepts soft-deleted sessions — requireSession does not filter by deletedAt, so a PATCH to a deleted session's title succeeds silently, leaving a renamed row unreachable via GET. Add a deletedAt == null guard in requireSession or in renameSession itself.",
+    "bulkDeleteUserSessions outer @Transactional is misleading — the exception handler inside the loop swallows failures, so a mid-loop failure silently commits partial deletions without rollback. Remove the @Transactional annotation if best-effort-per-session is the intent.",
+    "EntityNotFoundException propagates as 500 from turn-history endpoints — getTurns, renameSession, deleteSession, and restoreSessionContext do not catch EntityNotFoundException from requireSession. An unknown conversationId produces a 500 unless a global @ControllerAdvice maps this exception to 404."
+  ],
+  "reviewDoc": "/home/kennyweche/DevApps/Springboot/fam-recon-master-backend/.agents/tasks/chat-history-review.md"
+}
