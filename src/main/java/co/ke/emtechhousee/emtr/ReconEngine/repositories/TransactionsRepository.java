@@ -1059,21 +1059,4 @@ WHERE t.glMaintenance = :glMaintenance
     Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
 
     List<Transactions> findAllByGlMaintenanceAndLastFlagged(GlMaintenance glMaintenance, LocalDate lastFlagged);
-
-    /** Count transactions matched on a given date for a module (resolved today). */
-    @Query("SELECT COUNT(t) FROM Transactions t " +
-            "WHERE t.glMaintenance.moduleType.id = :moduleId " +
-            "AND t.lastCheckedDate = :date " +
-            "AND t.status = :status " +
-            "AND t.matchDate = :date")
-    long countResolvedToday(@Param("moduleId") Long moduleId, @Param("date") Date date, @Param("status") String status);
-
-    /** Count transactions matched on a given date for a module and session (resolved today). */
-    @Query("SELECT COUNT(t) FROM Transactions t " +
-            "WHERE t.glMaintenance.moduleType.id = :moduleId " +
-            "AND t.lastCheckedDate = :date " +
-            "AND t.status = :status " +
-            "AND t.matchDate = :date " +
-            "AND t.lastCheckedSessionId = :sessionId")
-    long countResolvedTodayBySession(@Param("moduleId") Long moduleId, @Param("date") Date date, @Param("status") String status, @Param("sessionId") Long sessionId);
 }
