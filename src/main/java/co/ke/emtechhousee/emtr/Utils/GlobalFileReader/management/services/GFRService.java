@@ -1089,11 +1089,12 @@ public class GFRService {
         }
     }
 
-    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort) {
+    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort, String searchTerm) {
         try {
 
             Pageable pageable = (sort == null || sort.isBlank()) ? PageRequest.of(page, size) : PageRequest.of(page, size, Sort.by(sort));
-            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(pageable);
+            String normalizedSearch = StringUtils.hasText(searchTerm) ? searchTerm.trim() : null;
+            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(normalizedSearch, pageable);
 
             Map<String, Object> response = new HashMap<>();
             response.put("data", gfrConfigs.getContent());

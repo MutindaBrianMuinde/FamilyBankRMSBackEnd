@@ -35,8 +35,11 @@ public interface GFRProductConfigRepo extends JpaRepository<GFRProductConfig, Lo
                      left join gfr_filetypes_config gfc on grc.id = gfc.recontype_id
                      left join file_config fc on fc.id = gpc.file_config_id
                      join gl_maintenance gm on gpc.gl_maintenance_id = gm.id
+            where (cast(:searchTerm as text) is null
+                   or lower(fc.file_name) like lower(concat('%', :searchTerm, '%'))
+                   or lower(gm.gl_name) like lower(concat('%', :searchTerm, '%')))
             """)
-    Page<GFRConfig> getAllGFRConfigs(Pageable pageable);
+    Page<GFRConfig> getAllGFRConfigs(@Param("searchTerm") String searchTerm, Pageable pageable);
 
     boolean existsByGlMaintenanceIdAndFileConfigId(Long glMaintenanceId, Long fileConfigId);
 
