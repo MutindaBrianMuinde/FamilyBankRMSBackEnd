@@ -80,7 +80,9 @@ public class SftpService {
 
         SourceLocation effectiveLocation = withEffectiveLocalPath(location);
 
-        ConflictPolicy policy = isCron ? ConflictPolicy.SKIP : requestedPolicy;
+        // Cron can never be asked a question, so it always gets a policy.
+        // Manual calls pass what the user chose; null means "ask the user" (409).
+        ConflictPolicy policy = isCron ? resolveCronPolicy(location) : requestedPolicy;
 
         progressTracker.update(jobId, "Validating configuration", 20);
         progressTracker.update(jobId, "Connecting and downloading", 50);
@@ -108,6 +110,10 @@ public class SftpService {
         progressTracker.complete(jobId, outcomeMessage(outcome));
         log.info("Single-file download finished for location id={} outcome={}", location.getId(), outcome);
         return outcome;
+    }
+
+    private ConflictPolicy resolveCronPolicy(SourceLocation location) {
+        return ConflictPolicy.SKIP;
     }
 
     private String outcomeMessage(FileConflictHandler.Outcome outcome) {

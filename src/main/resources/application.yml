@@ -11,11 +11,6 @@ server:
   tomcat:
     access-log-enabled: true
 
-scheduler:
-  timezone: "Africa/Nairobi"
-  tick-millis: 60000
-  max-concurrent-runs: 1
-
 spring:
   servlet:
     multipart:
@@ -61,9 +56,9 @@ spring:
 
   datasource:
 
-    url: jdbc:postgresql://localhost:5432/famrecon
-    username: root
-    password: admin
+    url: jdbc:postgresql://localhost:5432/fam_recon_db
+    username: dev
+    password: portmore
 
 
     driverClassName: org.postgresql.Driver
