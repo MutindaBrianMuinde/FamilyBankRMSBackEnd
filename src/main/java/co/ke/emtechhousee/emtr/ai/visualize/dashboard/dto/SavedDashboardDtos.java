@@ -40,6 +40,14 @@ public final class SavedDashboardDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    public static class FavouriteRequest {
+        private boolean favourite;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class SavedDashboardDto {
         private String id;
         private String userId;
@@ -49,6 +57,7 @@ public final class SavedDashboardDtos {
         private String createdAt;
         private String updatedAt;
         private String lastRunAt;
+        private boolean favourite;
     }
 
     @Data

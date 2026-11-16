@@ -84,6 +84,13 @@ public class SavedDashboardService {
     }
 
     @Transactional
+    public SavedDashboardDto setFavourite(UUID id, boolean favourite) {
+        SavedDashboard entity = require(id);
+        entity.setFavourite(favourite);
+        return toDto(repository.save(entity));
+    }
+
+    @Transactional
     public void delete(UUID id) {
         repository.delete(require(id));
     }
@@ -110,6 +117,7 @@ public class SavedDashboardService {
                 .createdAt(asString(e.getCreatedAt()))
                 .updatedAt(asString(e.getUpdatedAt()))
                 .lastRunAt(asString(e.getLastRunAt()))
+                .favourite(e.isFavourite())
                 .build();
     }
 

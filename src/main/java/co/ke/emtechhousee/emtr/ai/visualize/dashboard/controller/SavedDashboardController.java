@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.ai.visualize.dashboard.controller;
 
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ApiResponse;
 import co.ke.emtechhousee.emtr.Utils.apiresponse.ResponseBuilder;
+import co.ke.emtechhousee.emtr.ai.visualize.dashboard.dto.SavedDashboardDtos.FavouriteRequest;
 import co.ke.emtechhousee.emtr.ai.visualize.dashboard.dto.SavedDashboardDtos.SaveDashboardRequest;
 import co.ke.emtechhousee.emtr.ai.visualize.dashboard.dto.SavedDashboardDtos.SavedDashboardDto;
 import co.ke.emtechhousee.emtr.ai.visualize.dashboard.dto.SavedDashboardDtos.SavedDashboardListResponse;
@@ -59,6 +60,15 @@ public class SavedDashboardController {
     public ResponseEntity<ApiResponse<SavedDashboardDto>> update(
             @PathVariable UUID id, @RequestBody UpdateDashboardRequest request) {
         return ResponseEntity.ok(ResponseBuilder.success(service.update(id, request), "Dashboard updated"));
+    }
+
+    @PutMapping("/{id}/favourite")
+    public ResponseEntity<ApiResponse<SavedDashboardDto>> setFavourite(
+            @PathVariable UUID id, @RequestBody FavouriteRequest request) {
+        boolean favourite = request != null && request.isFavourite();
+        return ResponseEntity.ok(ResponseBuilder.success(
+                service.setFavourite(id, favourite),
+                favourite ? "Added to favourites" : "Removed from favourites"));
     }
 
     @DeleteMapping("/{id}")

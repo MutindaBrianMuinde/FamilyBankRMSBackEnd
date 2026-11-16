@@ -60,6 +60,10 @@ public class SavedDashboard {
     @Column(name = "last_run_at")
     private LocalDateTime lastRunAt;
 
+    /** Whether the user has pinned this dashboard as a favourite. */
+    @Column(name = "is_favourite", nullable = false)
+    private boolean favourite;
+
     @PrePersist
     void onCreate() {
         LocalDateTime now = LocalDateTime.now();

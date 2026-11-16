@@ -79,6 +79,20 @@ class SavedDashboardServiceTests {
     }
 
     @Test
+    void setFavourite_updatesFlag_scopedToUser() {
+        UUID id = UUID.randomUUID();
+        SavedDashboard entity = SavedDashboard.builder()
+                .id(id).userId("alice").name("ATM").specJson("{\"title\":\"ATM\"}").build();
+        when(repo.findByIdAndUserId(id, "alice")).thenReturn(Optional.of(entity));
+        when(repo.save(any(SavedDashboard.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SavedDashboardDto dto = service.setFavourite(id, true);
+
+        assertTrue(entity.isFavourite());
+        assertTrue(dto.isFavourite());
+    }
+
+    @Test
     void create_requiresNameAndSpec() {
         assertThrows(IllegalArgumentException.class, () -> service.create(
                 SaveDashboardRequest.builder().name("  ").spec(minimalSpec()).build()));
