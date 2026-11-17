@@ -59,6 +59,10 @@ final class GfrAiSupport {
     static final int OLLAMA_NUM_CTX = 8192;
     /** Fixed seed so repeated reads of the same image transcribe the same way. */
     static final int OLLAMA_SEED = 42;
+    /** A band narrower than this is a sliver, not a readable strip. */
+    static final int MIN_BAND_HEIGHT_PX = 100;
+    /** Call-load ceiling per page; a real rendered page never needs more than this to stay in budget. */
+    static final int MAX_IMAGE_BANDS = 20;
 
     private GfrAiSupport() {}
 
@@ -141,6 +145,24 @@ final class GfrAiSupport {
         if (CODE_P.matcher(s).matches()) return Shape.CODE;
         if (REF_P.matcher(s).matches()) return Shape.REF;
         return Shape.TEXT;
+    }
+
+    /** Lowercase, strip everything but letters/digits — "TRN_REF_NO" and "trn ref no" normalize alike. */
+    static String normName(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    /**
+     * Fuzzy header-vs-column-name match: normalized equality, or one normalized name containing the
+     * other once both are at least 4 characters (so "Date" matches "tranDate" and "Withdrawal (Dr)"
+     * matches "debitAmount", while one-letter fragments never match). Used to drop header rows the
+     * model transcribed as data and to re-align answers that carry their own header line.
+     */
+    static boolean nameMatch(String headerCell, String colName) {
+        String h = normName(headerCell);
+        String n = normName(colName);
+        if (h.isEmpty() || n.isEmpty()) return false;
+        return h.equals(n) || (h.length() >= 4 && n.length() >= 4 && (h.contains(n) || n.contains(h)));
     }
 
     static boolean startsWithDate(String line) {
@@ -686,72 +708,154 @@ final class GfrAiSupport {
             int cut = Math.max(1, Math.min(h - 1, emptiestScanline(img, (int) (h * 0.4), (int) (h * 0.6))));
             BufferedImage top = img.getSubimage(0, 0, img.getWidth(), cut);
             BufferedImage bottom = img.getSubimage(0, cut, img.getWidth(), h - cut);
-            return new ImageBand[]{new ImageBand(toPng(top), inkRatio(top), countTextRows(top, 0)),
-                    new ImageBand(toPng(bottom), inkRatio(bottom), countTextRows(bottom, 0))};
+            return new ImageBand[]{new ImageBand(toPng(top), inkRatio(top), countTextRows(top, 0), false),
+                    new ImageBand(toPng(bottom), inkRatio(bottom), countTextRows(bottom, 0), false)};
         } catch (Exception e) {
             return null;
         }
     }
 
     /**
+     * Bands a rendered page for a vision read, sized from what is actually printed on it: the
+     * number of printed-row clusters inside the page's inked extent, times the configured column
+     * count, against the per-call cell ceiling. A page that fits in one call stays whole; a dense
+     * page splits only as much as the ceiling requires. Cuts fall inside the inked extent only, so
+     * blank margins above or below the table are never sent as their own band. When the page
+     * cannot be decoded the original bytes are returned as a single band, as before.
+     */
+    static ImageBand[] bandImage(byte[] png, int columnCount, int cellsPerCall) {
+        BufferedImage img;
+        try {
+            img = ImageIO.read(new ByteArrayInputStream(png));
+        } catch (Exception e) {
+            return new ImageBand[]{new ImageBand(png, -1, -1, false)};
+        }
+        if (img == null) return new ImageBand[]{new ImageBand(png, -1, -1, false)};
+        return bandImage(img, png, imageBandsFor(img, columnCount, cellsPerCall));
+    }
+
+    /**
+     * Number of calls a page needs, from its own ink: printed rows (clusters of inked scanlines,
+     * header and footer lines included) × configured columns against the cell ceiling. Never more
+     * bands than rows, never fewer than one. Purely a function of the page and the saved config —
+     * no assumed page density.
+     */
+    static int imageBandsFor(BufferedImage img, int columnCount, int cellsPerCall) {
+        int rows = printedRows(img);
+        if (rows <= 0) return 1;
+        long cells = (long) rows * Math.max(1, columnCount);
+        int bands = (int) Math.ceil(cells / (double) Math.max(1, cellsPerCall));
+        return Math.max(1, Math.min(Math.min(MAX_IMAGE_BANDS, rows), bands));
+    }
+
+    /** Printed-row clusters on the page, counted the same way {@link #countTextRows} counts them. */
+    static int printedRows(BufferedImage img) {
+        return inkClusters(img, 0, img.getHeight() - 1).size();
+    }
+
+    /** Topmost and bottommost inked scanlines on the page as {@code {top, bottom}}, or null when blank. */
+    static int[] contentExtent(BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int top = -1;
+        int bottom = -1;
+        for (int y = 0; y < h; y++) {
+            if (inkedPixels(img, y, w) >= 2) {
+                if (top < 0) top = y;
+                bottom = y;
+            }
+        }
+        return top < 0 ? null : new int[]{top, bottom};
+    }
+
+    /**
      * Splits a page image into {@code bands} horizontal strips, each boundary cut at the
-     * emptiest scanline near its ideal position so no table row is sliced. Bands after the first
-     * carry the page's column-header strip above them — without the headings every call guesses
-     * column meanings afresh and rows drift between bands. Bands are strictly disjoint: no upward
-     * overlap, because an overlapped row would be transcribed twice and a genuine duplicate in the
-     * source is indistinguishable from the re-read. Each band reports the ink ratio of its raw
-     * pixels so callers can tell a genuinely empty band from one the model wrongly skipped. Falls
-     * back to the whole image (single band) when the image is too small or anything goes wrong.
+     * emptiest scanline near its ideal position so no table row is sliced. Strips span only the
+     * page's inked extent: blank margins are dropped instead of being sent as bands. Bands after
+     * the first carry the page's column-header strip above them — without the headings every call
+     * guesses column meanings afresh and rows drift between bands. Bands are strictly disjoint: no
+     * upward overlap, because an overlapped row would be transcribed twice and a genuine duplicate
+     * in the source is indistinguishable from the re-read. Each band reports the ink ratio of its
+     * raw pixels so callers can tell a genuinely empty band from one the model wrongly skipped.
+     * Falls back to the whole image (single band) when the image is too small or anything fails.
      */
     static ImageBand[] bandImage(byte[] png, int bands) {
         BufferedImage img;
         try {
             img = ImageIO.read(new ByteArrayInputStream(png));
         } catch (Exception e) {
-            return new ImageBand[]{new ImageBand(png, -1, -1)};
+            return new ImageBand[]{new ImageBand(png, -1, -1, false)};
         }
-        if (img == null) return new ImageBand[]{new ImageBand(png, -1, -1)};
+        if (img == null) return new ImageBand[]{new ImageBand(png, -1, -1, false)};
+        return bandImage(img, png, bands);
+    }
+
+    /**
+     * Cut rows for {@code bands} strips spanning {@code {top, bottom}}: each at the emptiest
+     * scanline near its ideal position, strictly increasing, so no printed row is sliced and no
+     * band is a sliver.
+     */
+    static int[] bandCuts(BufferedImage img, int top, int bottom, int bands) {
+        int contentH = bottom - top + 1;
+        int reach = Math.max(10, (int) (contentH * 0.06));
+        int[] cuts = new int[Math.max(0, bands - 1)];
+        for (int b = 1; b < bands; b++) {
+            int ideal = top + (int) ((long) contentH * b / bands);
+            int from = Math.max(top + 1, ideal - reach);
+            int to = Math.min(bottom, Math.max(from, ideal + reach));
+            cuts[b - 1] = Math.max(top + 1, Math.min(bottom, emptiestScanline(img, from, to)));
+        }
+        for (int b = 1; b < cuts.length; b++) {
+            if (cuts[b] <= cuts[b - 1]) cuts[b] = Math.min(bottom, cuts[b - 1] + 1);
+        }
+        return cuts;
+    }
+
+    private static ImageBand[] bandImage(BufferedImage img, byte[] png, int bands) {
         try {
-            if (bands <= 1 || img.getHeight() < bands * 100) {
-                return new ImageBand[]{new ImageBand(png, inkRatio(img), countTextRows(img, 0))};
+            int[] extent = contentExtent(img);
+            if (extent == null) {
+                return new ImageBand[]{new ImageBand(png, inkRatio(img), countTextRows(img, 0), false)};
             }
-            int h = img.getHeight();
-            int w = img.getWidth();
-            int reach = Math.max(10, (int) (h * 0.06));
-            List<Integer> cuts = new ArrayList<>(bands - 1);
-            for (int b = 1; b < bands; b++) {
-                int ideal = (int) (h * b / (double) bands);
-                int from = Math.max(0, ideal - reach);
-                int to = Math.min(h - 1, ideal + reach);
-                cuts.add(Math.max(1, Math.min(h - 1, emptiestScanline(img, from, to))));
+            int top = extent[0];
+            int bottom = extent[1];
+            int contentH = bottom - top + 1;
+            while (bands > 1 && contentH < bands * MIN_BAND_HEIGHT_PX) bands--;
+            if (bands <= 1) {
+                BufferedImage whole = img.getSubimage(0, top, img.getWidth(), contentH);
+                return new ImageBand[]{new ImageBand(toPng(whole), inkRatio(whole), countTextRows(whole, 0), false)};
             }
-            for (int b = 1; b < cuts.size(); b++) {
-                if (cuts.get(b) <= cuts.get(b - 1)) cuts.set(b, Math.min(h - 1, cuts.get(b - 1) + 1));
-            }
+
             int headerBottom = headerBottom(img);
+            boolean hasHeader = headerBottom > top;
+            int[] cuts = bandCuts(img, top, bottom, bands);
+
             ImageBand[] out = new ImageBand[bands];
-            int top = 0;
+            int start = top;
             for (int b = 0; b < bands; b++) {
-                int bottom = (b < bands - 1) ? cuts.get(b) : h;
-                BufferedImage raw = img.getSubimage(0, top, w, Math.max(1, bottom - top));
+                int end = (b < bands - 1) ? cuts[b] : bottom + 1;
+                if (end <= start) end = start + 1;
+                BufferedImage raw = img.getSubimage(0, start, img.getWidth(), end - start);
                 double ink = inkRatio(raw);
                 // The first band's count starts below the detected header (title + column
                 // headings): the model is told to skip headers, so counting them would always
                 // flag a mismatch.
-                int rows = countTextRows(raw, (b == 0 && headerBottom > 0) ? headerBottom : 0);
-                BufferedImage strip = (b > 0 && headerBottom > 0) ? withHeaderStamp(img, headerBottom, raw) : raw;
-                out[b] = new ImageBand(toPng(strip), ink, rows);
-                top = bottom;
+                int rows = countTextRows(raw, (b == 0 && hasHeader) ? Math.max(0, headerBottom - start) : 0);
+                boolean stamped = b > 0 && hasHeader;
+                BufferedImage strip = stamped ? withHeaderStamp(img, headerBottom, raw) : raw;
+                out[b] = new ImageBand(toPng(strip), ink, rows, stamped);
+                start = end;
             }
             return out;
         } catch (Exception e) {
-            return new ImageBand[]{new ImageBand(png, -1, -1)};
+            return new ImageBand[]{new ImageBand(png, -1, -1, false)};
         }
     }
 
     /** One band of a page image: the PNG, the dark-pixel ratio of its raw pixels
-     *  (-1 when unknown), and the pixel-counted printed-row count (-1 when unknown). */
-    record ImageBand(byte[] png, double inkRatio, int textRows) {}
+     *  (-1 when unknown), the pixel-counted printed-row count (-1 when unknown), and whether the
+     *  page's column-header strip was physically stamped onto the top of this band. */
+    record ImageBand(byte[] png, double inkRatio, int textRows, boolean headerStamped) {}
 
     /** Median distance between inked rows in the table body, scaled to a safe overlap (6–40px). */
     private static int bandOverlap(BufferedImage img) {
@@ -783,22 +887,7 @@ final class GfrAiSupport {
      */
     static int countTextRows(BufferedImage img, int fromY) {
         int h = img.getHeight();
-        int w = img.getWidth();
-        List<int[]> clusters = new ArrayList<>();
-        int start = -1;
-        int gap = 0;
-        for (int y = Math.max(0, fromY); y < h; y++) {
-            if (inkedPixels(img, y, w) >= 2) {
-                if (start < 0) start = y;
-                gap = 0;
-            } else if (start >= 0 && ++gap > 2) {
-                clusters.add(new int[]{start, y - gap});
-                start = -1;
-                gap = 0;
-            }
-        }
-        if (start >= 0) clusters.add(new int[]{start, h - 1});
-        clusters.removeIf(c -> c[1] - c[0] + 1 < 3);
+        List<int[]> clusters = inkClusters(img, Math.max(0, fromY), h - 1);
         if (clusters.isEmpty()) return -1;
         int pitch = bandOverlap(img) * 2;
         int best = 1;
@@ -815,28 +904,44 @@ final class GfrAiSupport {
     }
 
     /**
+     * Runs of inked scanlines between {@code fromY} and {@code toY} (inclusive), with gaps of up
+     * to {@code maxGap} blank rows bridged and runs shorter than 3px discarded. One printed line
+     * is one cluster.
+     */
+    private static List<int[]> inkClusters(BufferedImage img, int fromY, int toY) {
+        return inkClusters(img, fromY, toY, 2);
+    }
+
+    private static List<int[]> inkClusters(BufferedImage img, int fromY, int toY, int maxGap) {
+        int w = img.getWidth();
+        int last = Math.min(img.getHeight() - 1, toY);
+        List<int[]> clusters = new ArrayList<>();
+        int start = -1;
+        int gap = 0;
+        for (int y = Math.max(0, fromY); y <= last; y++) {
+            if (inkedPixels(img, y, w) >= 2) {
+                if (start < 0) start = y;
+                gap = 0;
+            } else if (start >= 0 && ++gap > maxGap) {
+                clusters.add(new int[]{start, y - gap});
+                start = -1;
+                gap = 0;
+            }
+        }
+        if (start >= 0) clusters.add(new int[]{start, last});
+        clusters.removeIf(c -> c[1] - c[0] + 1 < 3);
+        return clusters;
+    }
+
+    /**
      * Bottom of the page's column-header block: ink clusters (row-gap tolerance 3) in the top 30%
      * of the page, ending at the second cluster (title line + header line) and capped at 25% of
      * the page height. 0 when no header could be located.
      */
     private static int headerBottom(BufferedImage img) {
         int h = img.getHeight();
-        int w = img.getWidth();
         int scanTo = Math.max(1, (int) (h * 0.30));
-        List<int[]> clusters = new ArrayList<>();
-        int start = -1;
-        int gap = 0;
-        for (int y = 0; y < scanTo; y++) {
-            if (inkedPixels(img, y, w) >= 2) {
-                if (start < 0) start = y;
-                gap = 0;
-            } else if (start >= 0 && ++gap > 3) {
-                clusters.add(new int[]{start, y - gap});
-                start = -1;
-                gap = 0;
-            }
-        }
-        if (start >= 0) clusters.add(new int[]{start, scanTo - 1});
+        List<int[]> clusters = inkClusters(img, 0, scanTo - 1, 3);
         if (clusters.isEmpty()) return 0;
         int bottom = (clusters.size() >= 2 ? clusters.get(1) : clusters.get(0))[1];
         return Math.min(bottom + 1, (int) (h * 0.25));

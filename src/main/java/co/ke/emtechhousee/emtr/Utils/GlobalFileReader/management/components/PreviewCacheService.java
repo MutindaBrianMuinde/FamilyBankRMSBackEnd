@@ -1,5 +1,6 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.components;
 
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.AiReadQualitySummary;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.CachedPreview;
 import org.springframework.stereotype.Service;
 
@@ -34,6 +35,14 @@ public class PreviewCacheService {
         return id;
     }
 
+    public String put(List<Object> headers, List<List<Object>> rows, List<String> rawFileLines,
+                      AiReadQualitySummary quality) {
+        String id = UUID.randomUUID().toString();
+        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        cache.put(id, new CachedPreview(headers, rows, rawFileLines, quality, expiresAt));
+        return id;
+    }
+
     public void put(String previewId, List<Object> headers, List<List<Object>> rows) {
         long expiresAt = System.currentTimeMillis() + ttlMillis;
         cache.put(previewId, new CachedPreview(headers, rows, expiresAt));
@@ -42,6 +51,12 @@ public class PreviewCacheService {
     public void put(String previewId, List<Object> headers, List<List<Object>> rows, List<String> rawFileLines) {
         long expiresAt = System.currentTimeMillis() + ttlMillis;
         cache.put(previewId, new CachedPreview(headers, rows, rawFileLines, expiresAt));
+    }
+
+    public void put(String previewId, List<Object> headers, List<List<Object>> rows, List<String> rawFileLines,
+                    AiReadQualitySummary quality) {
+        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        cache.put(previewId, new CachedPreview(headers, rows, rawFileLines, quality, expiresAt));
     }
 
     public Optional<CachedPreview> get(String previewId) {

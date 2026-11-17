@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.AiReadQualitySummary;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -65,6 +66,13 @@ public class ReconTypeFileInfo {
      * Saved on the file-type config during AI mapping; null/blank means "no extra rules".
      */
     private String aiReadRules;
+
+    /**
+     * Outcome of the last AI read of this file: null when the file was not read by the AI path,
+     * otherwise a summary stating whether the extraction could be fully verified. Written by
+     * GfrAiReadService and copied into the preview response.
+     */
+    private AiReadQualitySummary aiReadQuality;
 
     // LEGACY: Keep these for backward compatibility, but prefer using columnConfigs
     private int tranDateIdx;

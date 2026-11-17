@@ -1205,10 +1205,11 @@ public class GFRService {
 
             // Store raw file lines from fileInfo if available
             List<String> rawFileLines = fileInfo.getRawFileLines();
-            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
+            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
             PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(newPreviewId);
             dto.setRawFileLines(truncateRawLines(rawFileLines));
+            dto.setAiReadQuality(fileInfo.getAiReadQuality());
             return dto;
 
         } else {
@@ -1222,6 +1223,7 @@ public class GFRService {
             PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(previewId);
             dto.setRawFileLines(truncateRawLines(cached.getRawFileLines()));
+            dto.setAiReadQuality(cached.getQuality());
             return dto;
         }
     }
@@ -1411,10 +1413,10 @@ public class GFRService {
         // Step 5: Update cache with the previewId, or issue a fresh one when it had expired
         List<String> rawFileLines = fileInfo.getRawFileLines();
         if (effectivePreviewId == null) {
-            effectivePreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
+            effectivePreviewId = previewCacheService.put(headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
         } else {
             previewCacheService.evict(effectivePreviewId);
-            previewCacheService.put(effectivePreviewId, headers, dataRows, rawFileLines);
+            previewCacheService.put(effectivePreviewId, headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
         }
 
         log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", effectivePreviewId, dataRows.size());
@@ -1422,6 +1424,7 @@ public class GFRService {
         // Step 6: Apply search, sort, and pagination
         PreviewPageDTO dto = applySearchSortAndPage(effectivePreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
         dto.setPreviewId(effectivePreviewId);
+        dto.setAiReadQuality(fileInfo.getAiReadQuality());
 
         return dto;
     }
