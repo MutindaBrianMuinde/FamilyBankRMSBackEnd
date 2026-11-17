@@ -76,8 +76,10 @@ dependencies {
 	// Supports standard real-time API and optional Batch API for high-throughput scenarios
 	implementation 'org.springframework.ai:spring-ai-starter-model-google-genai-embedding'
 
-	// ── OpenAI (future alternative) ──────────────────────────────────────────
-	// implementation 'org.springframework.ai:spring-ai-openai-spring-boot-starter'
+	// ── OpenAI ────────────────────────────────────────────────────────────────
+	// Renamed in Spring AI 1.1.x: spring-ai-openai-spring-boot-starter → spring-ai-starter-model-openai
+	// Enables OpenAI + OpenAI-compatible chat/embedding models (used by OpenAiAdapter).
+	implementation 'org.springframework.ai:spring-ai-starter-model-openai'
 
 	// Source: https://mvnrepository.com/artifact/com.itextpdf/itextpdf
 	implementation("com.itextpdf:itextpdf:5.5.13.3")

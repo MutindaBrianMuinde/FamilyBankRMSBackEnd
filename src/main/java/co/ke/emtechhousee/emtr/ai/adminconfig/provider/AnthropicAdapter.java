@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -84,6 +85,29 @@ public class AnthropicAdapter implements ProviderAdapter {
         if (config.getApiKey() == null || config.getApiKey().isBlank()) {
             throw new IllegalArgumentException("Anthropic requires an API key from console.anthropic.com");
         }
+    }
+
+    // ── Model listing (for admin live model-search) ───────────────────────────
+
+    private static final String MODELS_LIST_URL = "https://api.anthropic.com/v1/models";
+    private static final String ANTHROPIC_VERSION = "2023-06-01";
+
+    @Override
+    public boolean supportsModelListing() {
+        return true;
+    }
+
+    /**
+     * Lists Claude models via {@code GET /v1/models} with {@code x-api-key} and
+     * {@code anthropic-version} headers. Response shape: {@code {"data":[{"id":"claude-...", ...}]}}.
+     */
+    @Override
+    public List<String> listAvailableModels(AiModelConfig config) {
+        var root = ModelListingHttp.getJson(MODELS_LIST_URL, h -> {
+            h.set("x-api-key", config.getApiKey());
+            h.set("anthropic-version", ANTHROPIC_VERSION);
+        });
+        return ModelListingHttp.extractArrayField(root, "data", "id");
     }
 
     @Override

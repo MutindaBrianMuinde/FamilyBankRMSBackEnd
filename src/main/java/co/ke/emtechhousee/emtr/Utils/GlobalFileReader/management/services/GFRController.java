@@ -64,8 +64,8 @@ public class GFRController {
     }
 
     @GetMapping()
-    public ResponseEntity<?> getAllGFRConfigs(@RequestParam int page, @RequestParam int size, @RequestParam(required = false) String sort) {
-        return ResponseEntity.ok(gfrService.getAllGFRConfigs(page, size, sort));
+    public ResponseEntity<?> getAllGFRConfigs(@RequestParam int page, @RequestParam int size, @RequestParam(required = false) String sort, @RequestParam(required = false) String searchTerm) {
+        return ResponseEntity.ok(gfrService.getAllGFRConfigs(page, size, sort, searchTerm));
     }
 
     @GetMapping("bridge-columns")

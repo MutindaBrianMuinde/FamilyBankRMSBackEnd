@@ -5,6 +5,7 @@ import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiConfigAudit;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProviderConverter;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelType;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfile;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.RagProfileBuildStatus;
@@ -419,6 +420,156 @@ public class AiConfigService {
 
     private int elapsed(long start) {
         return (int) (System.currentTimeMillis() - start);
+    }
+
+    // ── Live model search (admin model form) ───────────────────────────────────
+
+    /** Max substring suggestions returned to the UI. */
+    private static final int MAX_SUGGESTIONS = 8;
+
+    /**
+     * Short-TTL cache of provider model lists so rapid keystrokes (even with client debounce)
+     * don't repeatedly hit the provider. Keyed by provider + baseUrl + api-key hash so different
+     * credentials/endpoints don't collide. Entries expire quickly since the list is only needed
+     * during an editing session.
+     */
+    private final com.github.benmanes.caffeine.cache.Cache<String, List<String>> modelListCache =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(200)
+                    .expireAfterWrite(java.time.Duration.ofSeconds(60))
+                    .build();
+
+    /**
+     * Live model search for the admin model form. Resolves masked secrets (same as
+     * {@link #testConnection}), asks the provider adapter for its available models (cached
+     * briefly), and reports whether the typed query exists plus near-match suggestions.
+     *
+     * <p>Never throws on provider/network failure — those collapse into a {@code supported=false}
+     * result so a keystroke can't 500. Callers (the UI) treat that as "couldn't verify".
+     */
+    public ModelSearchResult searchModels(ModelSearchRequest req) {
+        String query = req.query() == null ? "" : req.query().strip();
+        if (query.isEmpty()) {
+            return new ModelSearchResult(false, false, null, List.of(), "Type a model name to search.", null);
+        }
+
+        ModelProvider provider;
+        try {
+            provider = ModelProviderConverter.normalize(req.provider());
+        } catch (Exception e) {
+            return new ModelSearchResult(false, false, null, List.of(), "Unknown provider.", null);
+        }
+
+        if (!modelFactory.supportsModelListing(provider)) {
+            return new ModelSearchResult(false, false, null, List.of(),
+                    "Live search isn't available for this provider.", null);
+        }
+
+        // Resolve masked/blank secrets against the stored model (if an id was supplied).
+        AiModelConfig stored = null;
+        if (req.id() != null && !req.id().isBlank()) {
+            try {
+                stored = modelRepo.findById(UUID.fromString(req.id())).orElse(null);
+            } catch (IllegalArgumentException ignored) {
+                // malformed id — fall through to request-supplied values
+            }
+        }
+        String apiKey          = resolveSecret(req.apiKey(),          stored == null ? null : stored.getApiKey());
+        String awsAccessKey    = resolveSecret(req.awsAccessKey(),    stored == null ? null : stored.getAwsAccessKey());
+        String awsSecretKey    = resolveSecret(req.awsSecretKey(),    stored == null ? null : stored.getAwsSecretKey());
+        String awsSessionToken = resolveSecret(req.awsSessionToken(), stored == null ? null : stored.getAwsSessionToken());
+
+        AiModelConfig cfg;
+        try {
+            cfg = AiModelConfig.builder()
+                    .provider(provider)
+                    .name(query)
+                    .baseUrl(req.baseUrl())
+                    .apiKey(apiKey)
+                    .awsAccessKey(awsAccessKey)
+                    .awsSecretKey(awsSecretKey)
+                    .awsSessionToken(awsSessionToken)
+                    .awsRegion(req.awsRegion())
+                    .build();
+        } catch (Exception e) {
+            return new ModelSearchResult(false, false, null, List.of(), "Invalid configuration.", null);
+        }
+
+        List<String> available;
+        try {
+            String cacheKey = provider + "|" + nullSafe(req.baseUrl()) + "|" + Integer.toHexString(nullSafe(apiKey).hashCode());
+            available = modelListCache.get(cacheKey, k -> modelFactory.listAvailableModels(cfg));
+        } catch (Exception e) {
+            String full = rootMessage(e);
+            log.debug("Model listing failed for {}: {}", provider, full);
+            // Surface the HTTP status (e.g. "401 Unauthorized") inline so a bad API key is
+            // distinguishable from a true connectivity failure. The full provider error is
+            // carried in fullMessage for the UI's hover tooltip.
+            String statusPart = httpStatusPart(full);
+            String inline = statusPart != null
+                    ? provider + ": " + statusPart
+                    : "Couldn't reach " + provider + " to verify models.";
+            return new ModelSearchResult(false, false, null, List.of(), inline, full);
+        }
+
+        if (available == null || available.isEmpty()) {
+            return new ModelSearchResult(true, false, null, List.of(),
+                    "No models returned by the provider.", null);
+        }
+
+        return matchModels(available, query);
+    }
+
+    /**
+     * Pure matching logic (no I/O) — exact (case-insensitive) match + substring suggestions.
+     * Package-private and static so it can be unit-tested directly.
+     */
+    static ModelSearchResult matchModels(List<String> available, String query) {
+        String q = query.strip().toLowerCase();
+
+        String exact = available.stream()
+                .filter(m -> m.equalsIgnoreCase(query.strip()))
+                .findFirst()
+                .orElse(null);
+
+        List<String> suggestions = available.stream()
+                .filter(m -> m.toLowerCase().contains(q))
+                .distinct()
+                .limit(MAX_SUGGESTIONS)
+                .collect(Collectors.toList());
+
+        if (exact != null) {
+            return new ModelSearchResult(true, true, exact, suggestions,
+                    "\"" + exact + "\" is available.", null);
+        }
+        if (!suggestions.isEmpty()) {
+            return new ModelSearchResult(true, false, null, suggestions,
+                    "Not found. Did you mean one of these?", null);
+        }
+        return new ModelSearchResult(true, false, null, List.of(),
+                "No matching model for \"" + query.strip() + "\".", null);
+    }
+
+    private String nullSafe(String s) {
+        return s == null ? "" : s;
+    }
+
+    /**
+     * Extract the leading HTTP status token (e.g. "401 Unauthorized") from a provider error
+     * message so it can be shown inline. Returns null when no such status is present — the
+     * caller treats that as a genuine connectivity failure ("couldn't reach …").
+     */
+    private String httpStatusPart(String msg) {
+        if (msg == null) {
+            return null;
+        }
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("(\\d{3})\\s+([A-Za-z][A-Za-z ]+?)(?=[:\\s\"{]|$)")
+                        .matcher(msg);
+        if (m.find()) {
+            return m.group(1) + " " + m.group(2).trim();
+        }
+        return null;
     }
 
     /** Unwrap nested causes to surface the most useful provider/network error message. */

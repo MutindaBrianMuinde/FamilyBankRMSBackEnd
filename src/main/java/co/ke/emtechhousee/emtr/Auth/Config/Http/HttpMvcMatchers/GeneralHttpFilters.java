@@ -127,10 +127,11 @@ public class GeneralHttpFilters extends AbstractHttpConfigurer<GeneralHttpFilter
                                 .requestMatchers(HttpMethod.GET,"/api/v1/float-recon/download").access(p.configPolicy("VIEW_FLOAT_BRANCH_CONFIG"))
 
                                 // Recon mgt
-                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
-                                .requestMatchers("api/v1/recon-management/recon-mgt-records/search").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
-                                .requestMatchers("api/v1/recon-management/latest-successful-recon-date").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
-                                .requestMatchers("api/v1/recon-management/latest-successful-recons").access(p.configPolicy("VIEW_RECON_MANAGEMENT_RECORDS"))
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records").access(p.configPolicyAnyOf("VIEW_RECON_MANAGEMENT_RECORDS", "MANAGEMENT_REPORTS"))
+                                .requestMatchers("api/v1/recon-management/recon-mgt-records/search").access(p.configPolicyAnyOf("VIEW_RECON_MANAGEMENT_RECORDS", "MANAGEMENT_REPORTS"))
+                                .requestMatchers(HttpMethod.GET, "api/v1/recon-management/latest-successful-recon-date/initiation").access(p.modulePolicy("INITIALIZE_RECONCILIATION"))
+                                .requestMatchers("api/v1/recon-management/latest-successful-recon-date").access(p.configPolicyAnyOf("VIEW_RECON_MANAGEMENT_RECORDS", "MANAGEMENT_REPORTS"))
+                                .requestMatchers("api/v1/recon-management/latest-successful-recons").access(p.configPolicyAnyOf("VIEW_RECON_MANAGEMENT_RECORDS", "MANAGEMENT_REPORTS"))
 
                                 // Management Reports
                                 .requestMatchers("api/v1/management-reports/modules-by-initiation-status").access(p.configPolicy("MANAGEMENT_REPORTS"))

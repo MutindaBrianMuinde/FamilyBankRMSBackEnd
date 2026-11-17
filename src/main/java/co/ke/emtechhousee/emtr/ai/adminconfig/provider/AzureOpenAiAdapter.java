@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -171,6 +172,36 @@ public class AzureOpenAiAdapter implements ProviderAdapter {
         if (config.getBaseUrl() == null || config.getBaseUrl().isBlank()) {
             throw new IllegalArgumentException("Azure OpenAI requires an endpoint URL (e.g., https://myresource.openai.azure.com)");
         }
+    }
+
+    // ── Model listing (for admin live model-search) ───────────────────────────
+
+    private static final String AZURE_API_VERSION = "2024-10-21";
+
+    @Override
+    public boolean supportsModelListing() {
+        return true;
+    }
+
+    /**
+     * Lists models/deployments available on the Azure resource via
+     * {@code GET {endpoint}/openai/models?api-version=...} with the {@code api-key} header.
+     * Response shape: {@code {"data":[{"id":"gpt-4o", ...}]}}. Requires a baseUrl (the Azure
+     * endpoint) and an API key, so the UI only calls this once both are present.
+     */
+    @Override
+    public List<String> listAvailableModels(AiModelConfig config) {
+        if (config.getBaseUrl() == null || config.getBaseUrl().isBlank()
+                || config.getApiKey() == null || config.getApiKey().isBlank()) {
+            return List.of();
+        }
+        String endpoint = config.getBaseUrl().strip();
+        while (endpoint.endsWith("/")) {
+            endpoint = endpoint.substring(0, endpoint.length() - 1);
+        }
+        String url = endpoint + "/openai/models?api-version=" + AZURE_API_VERSION;
+        var root = ModelListingHttp.getJson(url, h -> h.set("api-key", config.getApiKey()));
+        return ModelListingHttp.extractArrayField(root, "data", "id");
     }
 
     @Override

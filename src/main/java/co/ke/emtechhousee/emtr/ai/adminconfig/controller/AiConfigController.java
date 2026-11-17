@@ -219,6 +219,12 @@ public class AiConfigController {
         return ResponseEntity.ok(ResponseBuilder.success(service.testConnection(req), "Connection tested"));
     }
 
+    // ── Live model search (does this model exist for the provider?) ────────────
+    @PostMapping("/models/search")
+    public ResponseEntity<ApiResponse<ModelSearchResult>> searchModels(@RequestBody ModelSearchRequest req) {
+        return ResponseEntity.ok(ResponseBuilder.success(service.searchModels(req), "Model search complete"));
+    }
+
     // ── Chunk preview ────────────────────────────────────────────────────────
     @PostMapping("/chunk-preview")
     public ResponseEntity<ApiResponse<ChunkPreviewResult>> chunkPreview(@RequestBody ChunkPreviewRequest req) {
