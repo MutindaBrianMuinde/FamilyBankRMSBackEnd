@@ -105,6 +105,14 @@ public void saveLogsFile(AuditTrail a){
             }
         });
 
+        // Guarantee a non-null actor. During application bootstrap (role/permission seeding) there
+        // is no request context or authentication, so getCurrentUser() and the security context are
+        // both empty. userEmail is NOT NULL in the schema, so fall back to a system sentinel — this
+        // is what breaks first-boot on a fresh DB otherwise, and also avoids an NPE in maskEmail.
+        if (a.getUserEmail() == null || a.getUserEmail().isBlank()) {
+            a.setUserEmail("no-reply@emtechhouse.co.ke");
+        }
+
         // request info
         a.setIpAddress(getClientIpAddress());
         a.setDeviceId(getDeviceId());

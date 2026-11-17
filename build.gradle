@@ -21,6 +21,25 @@ configurations {
 	}
 }
 
+dependencyManagement {
+	imports {
+		mavenBom "org.springframework.ai:spring-ai-bom:1.1.1"
+	}
+}
+
+// swagger-core-jakarta:2.2.36 (pulled in by springdoc 2.8.13) calls Parameter.validationGroups()
+// which was added in swagger-annotations 2.2.34.  The Spring AI BOM pins swagger-annotations to
+// an older version, causing NoSuchMethodError on Swagger UI load.  Force the annotations JAR to
+// match the core JAR version so the method exists at runtime.
+configurations.all {
+	resolutionStrategy.eachDependency { DependencyResolveDetails details ->
+		if (details.requested.group == 'io.swagger.core.v3') {
+			details.useVersion '2.2.36'
+			details.because 'swagger-core and swagger-annotations must be the same version'
+		}
+	}
+}
+
 bootJar {
 	archiveFileName = 'emt-recon-server.jar'
 }
@@ -31,12 +50,36 @@ application {
 
 repositories {
 	mavenCentral()
+	maven { url 'https://repo.spring.io/milestone' }
 	maven {
 		url 'https://repo.e-iceblue.com/nexus/content/groups/public/'
 	}
 }
 
 dependencies {
+
+	// Spring AI — BOM is 1.1.1 (set in dependencyManagement above).
+	// Do NOT put explicit versions on Spring AI artifacts — the BOM manages them.
+	// Mismatched explicit versions cause the "X -> Y FAILED" resolution errors.
+
+	// pgvector vector store — always required regardless of provider
+	// Artifact was renamed in Spring AI 1.1.x: spring-ai-pgvector-store-spring-boot-starter → spring-ai-starter-vector-store-pgvector
+	implementation 'org.springframework.ai:spring-ai-starter-vector-store-pgvector'
+
+	// ── AI provider starters ────────────────────────────────────────────────────
+	// Ollama: local embedding (bge-m3) + optional local chat
+	// Renamed in Spring AI 1.1.x: spring-ai-ollama-spring-boot-starter → spring-ai-starter-model-ollama
+	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+	// Gemini: hosted chat model (gemini-2.0-flash) + embedding (gemini-embedding-2)
+	implementation 'org.springframework.ai:spring-ai-starter-model-google-genai'
+	// Gemini embeddings (gemini-embedding-2, text-embedding-004)
+	// Supports standard real-time API and optional Batch API for high-throughput scenarios
+	implementation 'org.springframework.ai:spring-ai-starter-model-google-genai-embedding'
+
+	// ── OpenAI ────────────────────────────────────────────────────────────────
+	// Renamed in Spring AI 1.1.x: spring-ai-openai-spring-boot-starter → spring-ai-starter-model-openai
+	// Enables OpenAI + OpenAI-compatible chat/embedding models (used by OpenAiAdapter).
+	implementation 'org.springframework.ai:spring-ai-starter-model-openai'
 
 	// Source: https://mvnrepository.com/artifact/com.itextpdf/itextpdf
 	implementation("com.itextpdf:itextpdf:5.5.13.3")
