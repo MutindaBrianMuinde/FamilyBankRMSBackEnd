@@ -25,12 +25,4 @@ public interface OutstandingTrackerRepository extends JpaRepository<NewOutstandi
             @Param("transaction") Transactions transaction,
             @Param("targetLocalDate") LocalDate targetLocalDate);
 
-    /** Count distinct transactions first seen as outstanding on a given date for a module. */
-    @Query("SELECT COUNT(DISTINCT ot.transaction.id) FROM NewOutstandingTracker ot " +
-            "JOIN ot.transaction t " +
-            "WHERE t.glMaintenance.moduleType.id = :moduleId " +
-            "AND ot.firstSeenDate = :date " +
-            "AND t.lastCheckedDate = :date")
-    long countNewOutstandings(@Param("moduleId") Long moduleId, @Param("date") java.util.Date date);
-
 }
