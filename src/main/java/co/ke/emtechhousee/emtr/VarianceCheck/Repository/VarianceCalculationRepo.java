@@ -83,6 +83,6 @@ public interface VarianceCalculationRepo extends JpaRepository<VarianceCalculati
     Page<VarianceCalculationDTO> findDtoByGlIds(Pageable pageable, List<Long> glMaintenanceIds);
 
     boolean existsByReconDateAndGlMaintenance_ModuleType_Id(LocalDate reconDate, Long moduleTypeId);
-    void deleteByReconDateAndGlMaintenance_Id(LocalDate reconDate, Long glMaintenanceId);
+    void deleteByReconDateGreaterThanEqualAndGlMaintenance_Id(LocalDate reconDate, Long glMaintenanceId);
 
 }

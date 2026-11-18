@@ -47,7 +47,7 @@ public interface OutstandingVarianceTrackerRepository extends JpaRepository<Outs
       AND (:currencyCode IS NULL OR o.currency = :currencyCode)
     """)
     List<VarianceDetailsDTO> findVarianceDetails(@Param("reconDate") Date reconDate, @Param("glId") Long glId, @Param("branchCode") String branchCode, @Param("currencyCode") String currencyCode);
-    void deleteAllByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
+    void deleteAllByGlMaintenanceAndReconDateGreaterThanEqual(GlMaintenance glMaintenance, Date reconDate);
 
     void deleteByReconDateAndGlMaintenanceAndBranchAndCurrency(Date reconDate, GlMaintenance glMaintenance, String branch, String currency);
 }

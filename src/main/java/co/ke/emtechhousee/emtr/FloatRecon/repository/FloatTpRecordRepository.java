@@ -30,12 +30,21 @@ public interface FloatTpRecordRepository extends JpaRepository<FloatTpRecord, Lo
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(nativeQuery = true, value = """
-            DELETE FROM float_tp_record 
-            WHERE module_type_id = :moduleTypeId 
+            DELETE FROM float_tp_record
+            WHERE module_type_id = :moduleTypeId
               AND CAST(recon_date AS DATE) = CAST(:reconDate AS DATE)
             """)
     void deleteByModuleType_IdAndReconDate(@Param("moduleTypeId") Long moduleTypeId,
                                            @Param("reconDate") Date reconDate);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            DELETE FROM float_tp_record
+            WHERE module_type_id = :moduleTypeId
+              AND CAST(recon_date AS DATE) >= CAST(:reconDate AS DATE)
+            """)
+    void deleteByModuleType_IdAndReconDateGreaterThanEqual(@Param("moduleTypeId") Long moduleTypeId,
+                                                           @Param("reconDate") Date reconDate);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(nativeQuery = true, value = """

@@ -31,6 +31,11 @@ public interface FloatCoreRecordRepository extends JpaRepository<FloatCoreRecord
                                            @Param("reconDate") Date reconDate);
 
     @Modifying
+    @Query("DELETE FROM FloatCoreRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate >= :reconDate")
+    void deleteByModuleType_IdAndReconDateGreaterThanEqual(@Param("moduleTypeId") Long moduleTypeId,
+                                                           @Param("reconDate") Date reconDate);
+
+    @Modifying
     @Query("DELETE FROM FloatCoreRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate BETWEEN :startDate AND :endDate")
     void deleteByModuleType_IdAndReconDateBetween(@Param("moduleTypeId") Long moduleTypeId,
                                                    @Param("startDate") Date startDate,

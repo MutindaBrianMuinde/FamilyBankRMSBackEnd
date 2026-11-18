@@ -25,4 +25,31 @@ public interface OutstandingTrackerRepository extends JpaRepository<NewOutstandi
             @Param("transaction") Transactions transaction,
             @Param("targetLocalDate") LocalDate targetLocalDate);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            DELETE FROM new_transaction_outstanding_tracker tracker
+            USING transactions transaction_record
+            WHERE tracker.transaction_id = transaction_record.id
+              AND transaction_record.module_type_id = :moduleTypeId
+              AND tracker.first_seen_date >= :rollbackDate
+            """, nativeQuery = true)
+    int deleteTrackersFirstSeenOnOrAfterModuleRollback(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("rollbackDate") LocalDate rollbackDate);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            UPDATE new_transaction_outstanding_tracker tracker
+            SET last_seen_date = :previousDate
+            FROM transactions transaction_record
+            WHERE tracker.transaction_id = transaction_record.id
+              AND transaction_record.module_type_id = :moduleTypeId
+              AND tracker.first_seen_date < :rollbackDate
+              AND tracker.last_seen_date >= :rollbackDate
+            """, nativeQuery = true)
+    int resetLastSeenDateAfterModuleRollback(
+            @Param("moduleTypeId") Long moduleTypeId,
+            @Param("rollbackDate") LocalDate rollbackDate,
+            @Param("previousDate") LocalDate previousDate);
+
 }
