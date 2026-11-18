@@ -41,4 +41,9 @@ public interface SerialTrackerRepository extends JpaRepository<SerialTracker, Lo
                 .stream()
                 .findFirst();
     }
+
+    void deleteByModuleType_IdAndReconDateGreaterThanEqual(Long moduleTypeId, Date reconDate);
+
+    void deleteByModuleType_IdAndReconDateGreaterThanEqualAndSession_Id(
+            Long moduleTypeId, Date reconDate, Long sessionId);
 }

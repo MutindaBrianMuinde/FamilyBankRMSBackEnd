@@ -20,9 +20,10 @@ public interface CreditAmortizationMovementRepository extends JpaRepository<Cred
 
     // Used by rollback: everything a given day's recon run applied against a debit, so it
     // can be undone — restore the debit's balance and unmatch the credit that applied it.
-    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDate(GlMaintenance glMaintenance, Date movementDate);
+    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDateGreaterThanEqualOrderByMovementDateDesc(
+            GlMaintenance glMaintenance, Date movementDate);
 
-    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDateAndSessionId(
+    List<CreditAmortizationMovement> findByGlMaintenanceAndMovementDateGreaterThanEqualAndSessionIdOrderByMovementDateDesc(
             GlMaintenance glMaintenance, Date movementDate, Long sessionId);
 
     // "As of the start of beforeDate" — only applications strictly before that date count,

@@ -318,6 +318,11 @@ public KraResponse preprocessKraFilesBatch(Long glMaintenanceId, Date targetDate
         kraRepository.deleteByPostingDateAndGlId(reconDate, glId);
     }
 
+    public void deleteKraFromDate(Date reconDate, Long glId) {
+        log.warn("Deleting KRA records for GL {} from {} onward", glId, reconDate);
+        kraRepository.deleteByPostingDateGreaterThanEqualAndGlId(reconDate, glId);
+    }
+
 
 private List<Kra> buildInitialKraList(KraResponse kraResponse, Date targetDate, Long glId) {
     List<Kra> kraList = new ArrayList<>(kraResponse.iTaxReports().stream()

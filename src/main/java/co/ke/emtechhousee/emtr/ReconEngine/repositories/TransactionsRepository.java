@@ -127,7 +127,8 @@ public interface TransactionsRepository extends JpaRepository<Transactions, Long
     Page<Transactions> findByGlMaintenance(GlMaintenance glMaintenance,Pageable pageable);
     Page<Transactions> findByGlMaintenanceAndProcessedDate(GlMaintenance glMaintenance, Date processingDate, Pageable pageable);
 
-    Page<Transactions> findByGlMaintenanceAndLastCheckedDate(GlMaintenance glMaintenance, Date lastCheckedDate,Pageable pageable);
+    Page<Transactions> findByGlMaintenanceAndLastCheckedDateGreaterThanEqual(
+            GlMaintenance glMaintenance, Date lastCheckedDate, Pageable pageable);
 
     @Query("SELECT DISTINCT t.glMaintenance.moduleType FROM Transactions t WHERE t.glMaintenance IS NOT NULL")
     List<ModuleType> findDistinctModuleTypes();
@@ -1013,14 +1014,13 @@ WHERE t.glMaintenance = :glMaintenance
         WHERE id IN (
             SELECT id FROM transactions
             WHERE gl_maintenance_id = :glMaintenanceId
-            AND recon_date BETWEEN :startDate AND :endDate
+            AND recon_date >= :startDate
             LIMIT :batchSize
         )
         """, nativeQuery = true)
     int deleteBatchByGlMaintenanceIdAndReconDateInBatch(
             @Param("glMaintenanceId") Long glMaintenanceId,
             @Param("startDate") Date startDate,
-            @Param("endDate") Date endDate,
             @Param("batchSize") int batchSize);
 
 
@@ -1031,7 +1031,7 @@ WHERE t.glMaintenance = :glMaintenance
         WHERE id IN (
             SELECT id FROM transactions
             WHERE gl_maintenance_id = :glMaintenanceId
-            AND recon_date BETWEEN :startDate AND :endDate
+            AND recon_date >= :startDate
             AND session_id = :sessionId
             LIMIT :batchSize
         )
@@ -1039,7 +1039,6 @@ WHERE t.glMaintenance = :glMaintenance
     int deleteBatchByGlMaintenanceIdAndReconDateAndSessionId(
             @Param("glMaintenanceId") Long glMaintenanceId,
             @Param("startDate") Date startDate,
-            @Param("endDate") Date endDate,
             @Param("sessionId") Long sessionId,
             @Param("batchSize") int batchSize);
 
@@ -1056,7 +1055,9 @@ WHERE t.glMaintenance = :glMaintenance
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void deleteAllByGlMaintenance_Id(Long glMaintenanceId);
 
-    Page<Transactions> findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId,Pageable pageable);
+    Page<Transactions> findByGlMaintenanceAndLastCheckedDateGreaterThanEqualAndLastCheckedSessionId(
+            GlMaintenance glMaintenance, Date lastCheckedDate, Long lastCheckedSessionId, Pageable pageable);
 
-    List<Transactions> findAllByGlMaintenanceAndLastFlagged(GlMaintenance glMaintenance, LocalDate lastFlagged);
+    List<Transactions> findAllByGlMaintenanceAndLastFlaggedGreaterThanEqual(
+            GlMaintenance glMaintenance, LocalDate lastFlagged);
 }

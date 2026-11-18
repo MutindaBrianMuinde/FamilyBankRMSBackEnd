@@ -16,6 +16,7 @@ public interface KraRepository extends JpaRepository<Kra, Long> {
     void deleteByPostingDate(Date postingDate);
 
     void deleteByPostingDateAndGlId(Date postingDate, Long glId);
+    void deleteByPostingDateGreaterThanEqualAndGlId(Date postingDate, Long glId);
 
     Page<Kra> findAllByPostingDateAndGlId(Date postingDate, Long glId, Pageable pageable);
 

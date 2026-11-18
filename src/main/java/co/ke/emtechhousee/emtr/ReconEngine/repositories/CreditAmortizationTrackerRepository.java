@@ -30,7 +30,8 @@ public interface CreditAmortizationTrackerRepository  extends JpaRepository<Cred
             @Param("reconDate") Date reconDate
     );
 
-    List<CreditAmortizationTracker> findByTransaction_GlMaintenanceAndReconDate(GlMaintenance gl, Date reconDate);
+    List<CreditAmortizationTracker> findByTransaction_GlMaintenanceAndReconDateGreaterThanEqual(
+            GlMaintenance gl, Date reconDate);
 
     Optional<CreditAmortizationTracker> findByTransactionIdAndLastSeenDate(Long transactionId, Date lastSeenDate);
 
