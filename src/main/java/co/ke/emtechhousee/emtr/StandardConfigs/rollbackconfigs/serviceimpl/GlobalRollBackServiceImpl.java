@@ -485,6 +485,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         return globalRollbackRequestRepository.save(request);
     }
+
+
 private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate, LocalDate lastRollBackDate,StringBuilder logBuilder){
     Date targetDate = Date.from(reconDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
     boolean creditAmortizationEnabled = Boolean.TRUE.equals(request.getModuleType().getCreditAmortizationEnabled());
@@ -773,6 +775,19 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         if ("Match".equals(transaction.getStatus())) {
             transaction.setMatchDate(null);
 
+            // Added to handle manual matched records
+
+            transaction.setManualMatchStatus(null);
+            transaction.setManualMatchAction(null);
+            transaction.setManualMatchReason(null);
+            transaction.setManualMatchRequestedBy(null);
+            transaction.setManualMatchReviewedBy(null);
+            transaction.setManualMatchBatchId(null);
+            transaction.setCorrespondingManualMatchTransactionId(null);
+            transaction.setManualMatchRequestedAt(null);
+            transaction.setManualMatchReconDate(null);
+            transaction.setManualMatchReviewedAt(null);
+            transaction.setUpdatedAt(LocalDateTime.now());
         }
     }
 
