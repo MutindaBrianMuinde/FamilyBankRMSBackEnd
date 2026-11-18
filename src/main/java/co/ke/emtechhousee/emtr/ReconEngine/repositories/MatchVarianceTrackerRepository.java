@@ -13,5 +13,5 @@ public interface MatchVarianceTrackerRepository extends JpaRepository<MatchesVar
     Optional<MatchesVarianceTracker> findByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
     void deleteByGlMaintenanceInAndReconDate(List<GlMaintenance> gls, Date reconDate);
 
-    void deleteAllByGlMaintenanceAndReconDate(GlMaintenance glMaintenance, Date reconDate);
+    void deleteAllByGlMaintenanceAndReconDateGreaterThanEqual(GlMaintenance glMaintenance, Date reconDate);
 }

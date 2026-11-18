@@ -602,11 +602,13 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
     }
 
     public void deleteByModuleTypeId(@NonNull ModuleType moduleType,Date reconDate,ReconMgtStatus reconMgtStatus) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndStatus(moduleType.getId(), reconDate,reconMgtStatus);
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateGreaterThanEqualAndStatus(
+                moduleType.getId(), reconDate, reconMgtStatus);
     }
 
     public void deleteByModuleTypeIdReconDateAndSessionId(@NonNull ModuleType moduleType,Date reconDate,Long sessionId) {
-        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(moduleType.getId(), reconDate,sessionId);
+        reconMgtRepo.deleteReconMgtByModuleType_IdAndReconDateGreaterThanEqualAndSession_Id(
+                moduleType.getId(), reconDate, sessionId);
     }
     public void deleteById(@NonNull Long id) {
         reconMgtRepo.deleteById(id);

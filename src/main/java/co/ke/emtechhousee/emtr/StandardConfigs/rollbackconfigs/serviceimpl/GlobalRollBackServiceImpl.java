@@ -14,6 +14,7 @@ import co.ke.emtechhousee.emtr.ReconEngine.repositories.OutstandingTrackerReposi
 import co.ke.emtechhousee.emtr.ReconEngine.repositories.TransactionsRepository;
 import co.ke.emtechhousee.emtr.ReconEngine.services.recon.CreditAmortizationRollbackService;
 import co.ke.emtechhousee.emtr.ReconEngine.services.variancelogic.VarianceTracking;
+import co.ke.emtechhousee.emtr.ReconEngine.utils.pesalinkutils.repositories.SerialTrackerRepository;
 import co.ke.emtechhousee.emtr.Settlements.IMTS.ImtSettlementService;
 import co.ke.emtechhousee.emtr.Settlements.kra.KraService;
 import co.ke.emtechhousee.emtr.Settlements.shared.repository.SettlementRepository;
@@ -97,6 +98,7 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
     private final OnboardingBatchRepository onboardingBatchRepository;
     private final OutstandingTrackerRepository outstandingTrackerRepository;
     private final CreditAmortizationRollbackService creditAmortizationRollbackService;
+    private final SerialTrackerRepository serialTrackerRepository;
     @Autowired
     private EntityManager em;
     @Transactional
@@ -485,6 +487,8 @@ public class GlobalRollBackServiceImpl extends BaseConfig implements GlobalRollb
 
         return globalRollbackRequestRepository.save(request);
     }
+
+
 private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate, LocalDate lastRollBackDate,StringBuilder logBuilder){
     Date targetDate = Date.from(reconDate.atStartOfDay(ZoneId.systemDefault()).toInstant());
     boolean creditAmortizationEnabled = Boolean.TRUE.equals(request.getModuleType().getCreditAmortizationEnabled());
@@ -499,25 +503,25 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         log.info("Rollback request {} is now IN_PROGRESS.", request.getId());
 
         if (request.getSessionId() != null) {
-            performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder, request.getModuleType().getId());
             if (creditAmortizationEnabled) {
                 creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, request.getSessionId(), logBuilder);
             }
+            performTransactionDeletionBySession(glInfo, targetDate, request.getSessionId(), logBuilder, request.getModuleType().getId());
             performGlBalanceDeletion(glInfo.getId(), targetDate, request.getSessionId(), logBuilder);
             outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
 
         } else {
-            performTransactionDeletion(glInfo, targetDate, logBuilder, request.getModuleType().getId());
             if (creditAmortizationEnabled) {
                 creditAmortizationRollbackService.reverseMovements(glInfo, targetDate, null, logBuilder);
             }
+            performTransactionDeletion(glInfo, targetDate, logBuilder, request.getModuleType().getId());
             performGlBalanceDeletion(glInfo.getId(), targetDate, logBuilder);
             if (request.getModuleType().getHasVarianceCheck()) {
-                performVarianceCalcutionDeletion(glInfo, request.getReconDate());
+                performVarianceCalcutionDeletion(glInfo, reconDate);
             }
             outstandingVarianceTracking.deleteVarTrackByGlMaintenceAndReconDate(glInfo, targetDate);
             if (glInfo.getModuleType().getReconType() == ReconType.UTILITIES) {
-                kraService.deleteKra(targetDate, glMaintenanceId);
+                kraService.deleteKraFromDate(targetDate, glMaintenanceId);
             }
         }
 
@@ -530,6 +534,22 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             performFloatCoreDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
             performFloatReconRecordDeletion(glInfo.getModuleType().getId(), targetDate, logBuilder);
         }
+    }
+    if (request.getSessionId() != null) {
+        serialTrackerRepository.deleteByModuleType_IdAndReconDateGreaterThanEqualAndSession_Id(
+                request.getModuleType().getId(), targetDate, request.getSessionId());
+    } else {
+        serialTrackerRepository.deleteByModuleType_IdAndReconDateGreaterThanEqual(
+                request.getModuleType().getId(), targetDate);
+    }
+    if (request.getSessionId() == null) {
+        LocalDate previousDate = reconDate.minusDays(1);
+        int deletedTrackers = outstandingTrackerRepository.deleteTrackersFirstSeenOnOrAfterModuleRollback(
+                request.getModuleType().getId(), reconDate);
+        int adjustedTrackers = outstandingTrackerRepository.resetLastSeenDateAfterModuleRollback(
+                request.getModuleType().getId(), reconDate, previousDate);
+        log.info("After rolling back module {} for {}, deleted {} new tracker rows and reset {} last-seen dates to {}",
+                request.getModuleType().getId(), reconDate, deletedTrackers, adjustedTrackers, previousDate);
     }
     if (request.getSessionId() != null) {
         performReconMgtDeletion(
@@ -579,13 +599,12 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     private void performTransactionDeletion(GlMaintenance glMaintance, Date targetDate, StringBuilder logBuilder, Long moduleId) {
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
-        Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
 
         int batchSize = 100_000;
         int deletedCount;
         do {
             deletedCount = transactionsRepository.deleteBatchByGlMaintenanceIdAndReconDateInBatch(
-                    glMaintance.getId(), startOfDay, endOfDay, batchSize);
+                    glMaintance.getId(), startOfDay, batchSize);
             log.info("Deleted batch of {} records for GL Number: {}", deletedCount, glMaintance.getGlNumber());
         } while (deletedCount == batchSize);
 
@@ -598,8 +617,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         Slice<Transactions> page;
         do {
-            Pageable pageable = PageRequest.of(pageNumber, batchSize);
-            page = transactionsRepository.findByGlMaintenanceAndLastCheckedDate(glMaintance, targetDate, pageable);
+            Pageable pageable = PageRequest.of(0, batchSize);
+            page = transactionsRepository.findByGlMaintenanceAndLastCheckedDateGreaterThanEqual(
+                    glMaintance, targetDate, pageable);
 
             List<Transactions> batch = page.getContent();
             updateTransactionStatuses(batch, previousDate, targetDate, null, moduleId);
@@ -607,7 +627,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             log.info("Updated batch {} for GL Number: {}", pageNumber + 1, glMaintance.getGlNumber());
 
             pageNumber++;
-        } while (page.hasNext());
+        } while (page.hasContent());
 
 
         reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, null);
@@ -644,14 +664,13 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         log.warn("sessionId {}    reconDate {}", sessionId, targetDate);
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
-        Date endOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atTime(23, 59, 59).atZone(zoneId).toInstant());
         var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
 
         int batchSize = 100_000;
         int deletedCount;
         do {
             deletedCount = transactionsRepository.deleteBatchByGlMaintenanceIdAndReconDateAndSessionId(
-                    glMaintance.getId(), startOfDay, endOfDay, sessionId, batchSize);
+                    glMaintance.getId(), startOfDay, sessionId, batchSize);
             log.info("Deleted batch of {} records for GL Number: {} and Session: {}", deletedCount, glMaintance.getGlNumber(), sessionId);
         } while (deletedCount == batchSize);
 
@@ -664,8 +683,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         int pageNumber = 0;
         Page<Transactions> page;
         do {
-            Pageable pageable = PageRequest.of(pageNumber, batchSize);
-            page=transactionsRepository.findByGlMaintenanceAndLastCheckedDateAndLastCheckedSessionId(glMaintance, targetDate, sessionId, pageable);
+            Pageable pageable = PageRequest.of(0, batchSize);
+            page = transactionsRepository.findByGlMaintenanceAndLastCheckedDateGreaterThanEqualAndLastCheckedSessionId(
+                    glMaintance, targetDate, sessionId, pageable);
 
             List<Transactions> batch = page.getContent();
             log.warn("Updating transaction status");
@@ -676,7 +696,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                     pageNumber + 1, page.getTotalPages(), glMaintance.getGlNumber(), sessionId);
 
             pageNumber++;
-        } while (page.hasNext());
+        } while (page.hasContent());
 
         reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, sessionId);
 
@@ -737,6 +757,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
         for (Transactions transaction : transactions) {
             long tTxn = System.currentTimeMillis();
+            String statusBeforeRollback = transaction.getStatus();
 
             if (sessionId == null || currentSessionOrder == 1) {
                 transaction.setLastCheckedDate(previousDate);
@@ -756,7 +777,24 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             } else {
                 handleNoSessionTransaction(transaction, previousDate, targetLocalDate);
             }
+
+            if (!Objects.equals(statusBeforeRollback, transaction.getStatus())) {
+                clearManualMatchMetadata(transaction);
+            }
         }
+    }
+
+    private void clearManualMatchMetadata(Transactions transaction) {
+        transaction.setManualMatchStatus(null);
+        transaction.setManualMatchAction(null);
+        transaction.setManualMatchReason(null);
+        transaction.setManualMatchRequestedBy(null);
+        transaction.setManualMatchReviewedBy(null);
+        transaction.setManualMatchBatchId(null);
+        transaction.setCorrespondingManualMatchTransactionId(null);
+        transaction.setManualMatchRequestedAt(null);
+        transaction.setManualMatchReconDate(null);
+        transaction.setManualMatchReviewedAt(null);
     }
 
     private LocalDate toLocalDate(Date date) {
@@ -772,12 +810,12 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     private void resetMatchDateIfMatched(Transactions transaction) {
         if ("Match".equals(transaction.getStatus())) {
             transaction.setMatchDate(null);
-
         }
     }
 
     private Set<Transactions> getBridgeFlaggedToday(GlMaintenance glMaintenance,LocalDate targetDate) {
-        return new HashSet<>(transactionsRepository.findAllByGlMaintenanceAndLastFlagged(glMaintenance,targetDate));
+        return new HashSet<>(transactionsRepository
+                .findAllByGlMaintenanceAndLastFlaggedGreaterThanEqual(glMaintenance, targetDate));
     }
 
     private void updateBridgeLastFlagged(Set<Transactions> transaction) {
@@ -915,7 +953,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
     private void performGlBalanceDeletion(Long glId, Date targetDate, StringBuilder logBuilder) {
-        glBalanceRepository.deleteByGlMaintenance_IdAndReconDate(glId, targetDate);
+        glBalanceRepository.deleteByGlMaintenance_IdAndReconDateGreaterThanEqual(glId, targetDate);
 
         String logMsg = String.format("SUCCESS: Deleted from 'gl_balance' for GL_ACC: %s and Date: %s.%n",
                 glId, targetDate);
@@ -924,7 +962,8 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
     private void performGlBalanceDeletion(Long glId, Date targetDate, Long sessionId, StringBuilder logBuilder) {
-        glBalanceRepository.deleteByGlMaintenance_IdAndReconDateAndSession_Id(glId, targetDate, sessionId);
+        glBalanceRepository.deleteByGlMaintenance_IdAndReconDateGreaterThanEqualAndSession_Id(
+                glId, targetDate, sessionId);
 
         String logMsg = String.format("SUCCESS: Deleted from 'gl_balance' for GL_ACC: %s and Date: %s.%n",
                 glId, targetDate);
@@ -933,7 +972,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
     private void performFloatTpDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
-        floatTpRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        floatTpRecordRepository.deleteByModuleType_IdAndReconDateGreaterThanEqual(moduleTypeId, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'float_tp_record' for module_type_id: %s and Date: %s.%n",
                 moduleTypeId, targetDate);
         log.info(logMsg);
@@ -941,7 +980,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
     private void performFloatCoreDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
-        floatCoreRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        floatCoreRecordRepository.deleteByModuleType_IdAndReconDateGreaterThanEqual(moduleTypeId, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'float_core_record' for module_type_id: %s and Date: %s.%n",
                 moduleTypeId, targetDate);
         log.info(logMsg);
@@ -949,7 +988,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
     }
 
     private void performFloatReconRecordDeletion(Long moduleTypeId, Date targetDate, StringBuilder logBuilder) {
-        floatReconRecordRepository.deleteByModuleType_IdAndReconDate(moduleTypeId, targetDate);
+        floatReconRecordRepository.deleteByModuleType_IdAndReconDateGreaterThanEqual(moduleTypeId, targetDate);
         String logMsg = String.format("SUCCESS: Deleted from 'float_recon_record' for module_type_id: %s and Date: %s.%n",
                 moduleTypeId, targetDate);
         log.info(logMsg);

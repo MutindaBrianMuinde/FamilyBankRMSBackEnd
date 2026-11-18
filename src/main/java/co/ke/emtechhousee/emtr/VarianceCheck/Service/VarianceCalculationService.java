@@ -171,7 +171,9 @@ public class VarianceCalculationService {
     }
 
     public void performVarianceCalculationDeletion(GlMaintenance glMaintenance, LocalDate reconDate) {
-        varianceCalculationRepo.deleteByReconDateAndGlMaintenance_Id(reconDate, glMaintenance.getId());
+        log.info("Variance calculation deletion recon Date {}  glid {} ",reconDate,glMaintenance.getId());
+        varianceCalculationRepo.deleteByReconDateGreaterThanEqualAndGlMaintenance_Id(
+                reconDate, glMaintenance.getId());
 
     }
 
