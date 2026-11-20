@@ -57,9 +57,8 @@ spring:
   datasource:
 
     url: jdbc:postgresql://localhost:5432/fam_recon_db
-    username: recon_user
-    password: StrongPassword123
-
+    username: dev
+    password: portmore
 
     driverClassName: org.postgresql.Driver
     hikari:
