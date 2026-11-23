@@ -90,6 +90,13 @@ public class ReferenceRule {
     private String prefix;
     private String suffix;
 
+    @Column(name = "combine_source", length = 32)
+    private String combineSource = "INDICES";
+
+    @Column(name = "combine_mapped_columns", columnDefinition = "JSON")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<String> mappedColumns = new ArrayList<>();
+
     // Post-extraction transforms (REGEX rules only — applied to the extracted value before returning)
     @Column(name = "post_process_steps", columnDefinition = "JSON")
     @JdbcTypeCode(SqlTypes.JSON)

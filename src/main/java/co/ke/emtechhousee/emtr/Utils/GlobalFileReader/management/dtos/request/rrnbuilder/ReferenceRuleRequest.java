@@ -32,6 +32,8 @@ public class ReferenceRuleRequest {
     private String separator;
     private String prefix;
     private String suffix;
+    private String combineSource;
+    private List<String> mappedColumns;
 
     //regex rules conditions
     private String regex;
