@@ -1,6 +1,7 @@
 package co.ke.emtechhousee.emtr.Utils.GlobalFileReader;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ColumnConfig;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.DynamicTransactionRecordBuilder;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig.ReconTypeFileInfo;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
@@ -25,8 +26,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Service for parsing XML transaction files with support for:
@@ -41,6 +44,7 @@ import java.util.Map;
 public class XMLFileReader {
 
     private final RRNBuilderService rrnBuilderService;
+    private final DynamicTransactionRecordBuilder dynamicRecordBuilder;
 
     /**
      * Parse XML transaction file and extract transaction records
@@ -310,7 +314,8 @@ public class XMLFileReader {
         BigDecimal amount = (rawAmount != null) ? rawAmount.abs() : null;
 
         // Extract RRN using the reference pipeline
-        String rrn = extractRRNFromXML(fileInfo, recordElement);
+        boolean mappedCombine = usesMappedColumnCombine(fileInfo);
+        String rrn = mappedCombine ? null : extractRRNFromXML(fileInfo, recordElement);
 
         // Extract all field values
         String solId = extractXMLValue(recordElement, columnConfigs.get("solId"));
@@ -324,7 +329,7 @@ public class XMLFileReader {
                     rrn, tranId, tranDate, amount, tranType);
         }
 
-        return TransactionRecord.builder()
+        TransactionRecord record = TransactionRecord.builder()
                 .rrn(rrn)
                 .solId(solId)
                 .customerAccount(customerAccount)
@@ -393,6 +398,30 @@ public class XMLFileReader {
                 .columnY(extractXMLValue(recordElement, columnConfigs.get("columnY")))
                 .columnZ(extractXMLValue(recordElement, columnConfigs.get("columnZ")))
                 .build();
+
+        if (mappedCombine) {
+            Map<String, String> mappedValues = new HashMap<>();
+            fileInfo.getReferencePipeline().getRules().stream()
+                    .filter(rule -> "MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource()))
+                    .map(rule -> rule.getMappedColumns())
+                    .filter(Objects::nonNull)
+                    .flatMap(List::stream)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .forEach(columnName -> mappedValues.put(
+                            columnName, dynamicRecordBuilder.getFieldValueAsString(record, columnName)));
+            record.setRrn(rrnBuilderService.extractRRNFromXML(
+                    fileInfo.getReferencePipeline(), recordElement, this, mappedValues));
+        }
+
+        return record;
+    }
+
+    private boolean usesMappedColumnCombine(ReconTypeFileInfo fileInfo) {
+        return fileInfo.getReferencePipeline() != null &&
+                fileInfo.getReferencePipeline().getRules() != null &&
+                fileInfo.getReferencePipeline().getRules().stream()
+                        .anyMatch(rule -> "MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource()));
     }
 
     /**
