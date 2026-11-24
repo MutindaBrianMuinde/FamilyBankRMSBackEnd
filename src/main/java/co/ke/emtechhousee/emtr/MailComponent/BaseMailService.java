@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.core.io.ByteArrayResource;
+
 @Slf4j
 @Service
 public abstract class BaseMailService extends BaseEmailTemplate {
@@ -126,4 +128,32 @@ log.error(e.getMessage());
     }
 
     public abstract String buildContent(String message, NotificationType notificationType);
+
+
+    public void sendEmailFormattedWithAttachment(String toEmail, String subject, String content, NotificationType notificationType, byte[] attachmentBytes, String fileName) throws MessagingException {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setTo(toEmail);
+            helper.setFrom(fromEmail);
+            helper.setSubject(subject);
+            if (toEmail.endsWith("@emtechhouse.co.ke")) {
+                String formattedEmail = String.format(BASE_TEMPLATE, subject, logoUrl, buildContent(content, notificationType));
+                helper.setText(formattedEmail, true);
+            } else {
+                helper.setText(
+                        applyBankLinks(String.format(BASE_TEMPLATE, subject, "cid:logoImage", buildContent(content, notificationType))),
+                        true
+                );
+                attachLogo(helper);
+            }
+            if (attachmentBytes != null && fileName != null && !fileName.isBlank()) {
+                helper.addAttachment(fileName, new ByteArrayResource(attachmentBytes));
+            }
+            mailSender.send(message);
+        } catch (Exception e) {
+            log.error("Error sending email with attachment to {}: {}", toEmail, e.getMessage(), e);
+        }
+    }
 }

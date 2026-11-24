@@ -68,7 +68,10 @@ public class ReconTypeConfigProcessor {
             Map<String, ProductsConfig.Column> columns = matchedFileTypeConfig.getColumns();
 
             //Retrieve delimiter, parsing method and skiplines count
-            String delimiter = matchedFileTypeConfig.getDelimiter().equalsIgnoreCase("custom") ? matchedFileTypeConfig.getCustomDelimiter() : matchedFileTypeConfig.getDelimiter();
+            boolean regexDelimiter = "regex".equalsIgnoreCase(matchedFileTypeConfig.getDelimiter());
+            String delimiter = regexDelimiter || matchedFileTypeConfig.getDelimiter().equalsIgnoreCase("custom")
+                    ? matchedFileTypeConfig.getCustomDelimiter()
+                    : matchedFileTypeConfig.getDelimiter();
             String parsingMethod = matchedFileTypeConfig.getParsingMethod();
             int totalColumns = matchedFileTypeConfig.getTotalColumns();
             int sheetIndex = matchedFileTypeConfig.getSheetIndex();
@@ -204,6 +207,7 @@ public class ReconTypeConfigProcessor {
 
             return ReconTypeFileInfo.builder()
                     .delimiter(delimiter)
+                    .regexDelimiter(regexDelimiter)
                     .parsingMethod(parsingMethod)
                     .columnConfigs(columnConfigs)
 
@@ -220,6 +224,11 @@ public class ReconTypeConfigProcessor {
                     .balanceSheetIndex(balanceSheetIndex)
                     .totalColumns(totalColumns)
                     .amountFormat(amountFormat)
+
+                    // AI reading settings — the "ocr" parsing method means every read goes through the AI/OCR model
+                    .alwaysUseAiRead((matchedFileTypeConfig.getAlwaysUseAiRead() != null && matchedFileTypeConfig.getAlwaysUseAiRead())
+                            || "ocr".equalsIgnoreCase(parsingMethod))
+                    .aiReadRules(matchedFileTypeConfig.getAiReadRules())
 
                     // Reference pipeline for RRN extraction
                     .referencePipeline(referencePipeline)

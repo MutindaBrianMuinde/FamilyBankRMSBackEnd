@@ -253,7 +253,7 @@ public class RagService {
                     String text = output.getText();
                     return text == null ? "" : text;
                 })
-                .filter(token -> !token.isBlank())
+                .filter(token -> !token.isEmpty())
                 .doOnComplete(() -> log.info("└── RAG GENERATE (multimodal) DONE in {}ms",
                         System.currentTimeMillis() - tStream))
                 .doOnError(e -> log.error("└── RAG GENERATE (multimodal) ERROR: {}", e.getMessage(), e));
@@ -277,6 +277,7 @@ public class RagService {
 
                 Context:
                 %s
+                /no_think
                 """.formatted(contextText);
     }
 
@@ -304,7 +305,7 @@ public class RagService {
 
                 Question: %s
 
-                Answer:
+                Answer: /no_think
                 """.formatted(contextText, question);
     }
 }

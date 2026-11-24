@@ -3,6 +3,7 @@ package co.ke.emtechhousee.emtr.ai.adminconfig.service;
 import co.ke.emtechhousee.emtr.ai.adminconfig.dto.AiConfigDtos.*;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiConfigAudit;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.AiModelConfig;
+import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProviderConverter;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelProvider;
 import co.ke.emtechhousee.emtr.ai.adminconfig.entity.ModelType;
@@ -102,7 +103,7 @@ public class AiConfigService {
         return toDto(saved);
     }
 
-    // ── Model registry (LLM / EMBEDDING / RERANKER) ─────────────────────────────
+    // ── Model registry (LLM / EMBEDDING / RERANKER / OCR) ───────────────────────
 
     @Transactional(readOnly = true)
     public List<ModelConfigDto> listModels() {
@@ -145,19 +146,19 @@ public class AiConfigService {
 
     /**
      * Fill in provider/model-aware {@code contextWindow}/{@code maxOutputTokens} defaults for an LLM
-     * when they were not supplied. No-op for non-LLM types and never overwrites a provided value.
+     * or OCR model when they were not supplied. Never overwrites a provided value.
      */
     private void applyLlmContextDefaults(AiModelConfig m) {
-        if (m.getModelType() != ModelType.LLM) return;
+        if (m.getModelType() != ModelType.LLM && m.getModelType() != ModelType.OCR) return;
         if (m.getContextWindow() != null && m.getMaxOutputTokens() != null) return;
         ModelDefaults.ContextDefaults d = ModelDefaults.resolve(m.getProvider(), m.getName());
         if (m.getContextWindow() == null) {
             m.setContextWindow(d.contextWindow());
-            log.info("Defaulted contextWindow={} for LLM {}/{}", d.contextWindow(), m.getProvider(), m.getName());
+            log.info("Defaulted contextWindow={} for {} {}/{}", d.contextWindow(), m.getModelType(), m.getProvider(), m.getName());
         }
         if (m.getMaxOutputTokens() == null) {
             m.setMaxOutputTokens(d.maxOutputTokens());
-            log.info("Defaulted maxOutputTokens={} for LLM {}/{}", d.maxOutputTokens(), m.getProvider(), m.getName());
+            log.info("Defaulted maxOutputTokens={} for {} {}/{}", d.maxOutputTokens(), m.getModelType(), m.getProvider(), m.getName());
         }
     }
 
@@ -373,6 +374,7 @@ public class AiConfigService {
         }
 
         boolean embedding = "embedding".equalsIgnoreCase(req.type());
+        boolean ocr = "ocr".equalsIgnoreCase(req.type());
         try {
             if (embedding) {
                 cfg.setModelType(ModelType.EMBEDDING);
@@ -386,12 +388,29 @@ public class AiConfigService {
                 return new TestConnectionResult(true, elapsed(start), dim,
                         "Embedding model reachable — returned a " + dim + "-dim vector.");
             } else {
-                // chat (and reranker, which we validate via a chat-style reachability call)
-                cfg.setModelType(ModelType.LLM);
+                // chat, reranker and OCR are validated via a chat-style reachability call
+                cfg.setModelType(ocr ? ModelType.OCR : ModelType.LLM);
                 ChatModel model = modelFactory.buildChatModel(cfg);
-                String reply = model.call("ping");
+                // For Ollama, pin the model on the prompt options as well: prompt-level options
+                // override the model defaults, and an unset model surfaces as Ollama's
+                // 400 "model is required" rather than a useful test result.
+                String reply = null;
+                if (cfg.getProvider() == ModelProvider.OLLAMA) {
+                    var pingResponse = model.call(new org.springframework.ai.chat.prompt.Prompt("ping",
+                            org.springframework.ai.ollama.api.OllamaChatOptions.builder()
+                                    .model(cfg.getName())
+                                    .numPredict(16)
+                                    .build()));
+                    if (pingResponse != null && pingResponse.getResult() != null
+                            && pingResponse.getResult().getOutput() != null) {
+                        reply = pingResponse.getResult().getOutput().getText();
+                    }
+                } else {
+                    reply = model.call("ping");
+                }
+                String label = ocr ? "OCR model reachable" : "Chat model reachable";
                 return new TestConnectionResult(true, elapsed(start), null,
-                        "Chat model reachable" + (reply != null && !reply.isBlank() ? " — responded." : "."));
+                        label + (reply != null && !reply.isBlank() ? " — responded." : "."));
             }
         } catch (Exception e) {
             log.warn("Test connection failed for {}/{}: {}", req.provider(), req.model(), e.getMessage());

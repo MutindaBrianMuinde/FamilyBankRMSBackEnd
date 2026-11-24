@@ -40,7 +40,7 @@ public final class AiConfigDtos {
     // ── Model registry ─────────────────────────────────────────────────────────
     public record ModelConfigDto(
             String id,
-            String modelType,      // LLM | EMBEDDING | RERANKER
+            String modelType,      // LLM | EMBEDDING | RERANKER | OCR
             String provider,       // OLLAMA | GOOGLE | OPENAI | ANTHROPIC | BEDROCK | AZURE_OPENAI
             String name,
             String baseUrl,
@@ -128,7 +128,7 @@ public final class AiConfigDtos {
     public record TestConnectionRequest(
             String id,             // optional: id of an existing model — lets the backend fall back
                                    // to stored credentials when the submitted key is masked/blank
-            String type,           // embedding | chat | (rerank falls back to chat check)
+            String type,           // embedding | chat | ocr | (rerank falls back to chat check)
             String provider,       // OLLAMA | GOOGLE | OPENAI | ANTHROPIC | BEDROCK | AZURE_OPENAI
             String model,
             String baseUrl,

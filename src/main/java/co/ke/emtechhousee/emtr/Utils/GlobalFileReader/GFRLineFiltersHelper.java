@@ -40,6 +40,17 @@ public class GFRLineFiltersHelper {
      * Apply multiple line filters with custom delimiter for column-based filtering
      */
     public List<String> applyMultipleFilters(List<String> lines, List<LineFilterRuleInfo> filterRules, String delimiter) {
+        return applyMultipleFilters(lines, filterRules, delimiter, false);
+    }
+
+    /**
+     * Apply multiple line filters with custom delimiter for column-based filtering.
+     *
+     * @param regexDelimiter when true, {@code delimiter} is a regex pattern used as-is to split
+     *                       lines into columns; when false it is a literal separator
+     */
+    public List<String> applyMultipleFilters(List<String> lines, List<LineFilterRuleInfo> filterRules,
+                                             String delimiter, boolean regexDelimiter) {
         if (lines == null || lines.isEmpty()) {
             return new ArrayList<>();
         }
@@ -57,7 +68,7 @@ public class GFRLineFiltersHelper {
         if (usesAdvancedFeatures) {
             // Use new advanced filtering logic
             log.debug("Using advanced line filtering with column support");
-            return applyAdvancedFilters(lines, filterRules, delimiter);
+            return applyAdvancedFilters(lines, filterRules, delimiter, regexDelimiter);
         } else {
             // Use legacy sequential filtering for backward compatibility
             log.debug("Using legacy line filtering (backward compatible mode)");
@@ -192,12 +203,13 @@ public class GFRLineFiltersHelper {
     /**
      * Advanced filtering with column support, negation, actions, and logic operators
      */
-    private List<String> applyAdvancedFilters(List<String> lines, List<LineFilterRuleInfo> filterRules, String delimiter) {
+    private List<String> applyAdvancedFilters(List<String> lines, List<LineFilterRuleInfo> filterRules,
+                                              String delimiter, boolean regexDelimiter) {
         // Phase 1: Pre-processing - handle skip_header and skip_footer
         List<String> result = applyPreProcessingFilters(lines, filterRules);
 
         // Phase 2: Line-by-line filtering
-        result = applyLineByLineFilters(result, filterRules, delimiter);
+        result = applyLineByLineFilters(result, filterRules, delimiter, regexDelimiter);
 
         return result;
     }
@@ -234,7 +246,8 @@ public class GFRLineFiltersHelper {
      * the group's action (INCLUDE/EXCLUDE) is applied. This enables compound conditions
      * like "exclude only when BOTH debit AND credit columns are zero".
      */
-    private List<String> applyLineByLineFilters(List<String> lines, List<LineFilterRuleInfo> filterRules, String delimiter) {
+    private List<String> applyLineByLineFilters(List<String> lines, List<LineFilterRuleInfo> filterRules,
+                                                String delimiter, boolean regexDelimiter) {
         // Get filters excluding skip_header/skip_footer, sorted by priority
         List<LineFilterRuleInfo> sortedRules = filterRules.stream()
                 .filter(rule -> rule.getEnabled() != null && rule.getEnabled())
@@ -263,7 +276,7 @@ public class GFRLineFiltersHelper {
         if (groupedFilters.isEmpty()) {
             List<String> result = new ArrayList<>();
             for (String line : lines) {
-                if (shouldIncludeLine(line, sortedRules, delimiter)) {
+                if (shouldIncludeLine(line, sortedRules, delimiter, regexDelimiter)) {
                     result.add(line);
                 }
             }
@@ -276,7 +289,7 @@ public class GFRLineFiltersHelper {
 
         List<String> result = new ArrayList<>();
         for (String line : lines) {
-            if (shouldIncludeLineWithGroups(line, ungroupedFilters, groupedFilters, delimiter)) {
+            if (shouldIncludeLineWithGroups(line, ungroupedFilters, groupedFilters, delimiter, regexDelimiter)) {
                 result.add(line);
             }
         }
@@ -288,14 +301,14 @@ public class GFRLineFiltersHelper {
      * Determine if a line should be included based on all filters (original logic).
      * Used when NO grouped filters are present — preserves backward compatibility exactly.
      */
-    private boolean shouldIncludeLine(String line, List<LineFilterRuleInfo> rules, String delimiter) {
+    private boolean shouldIncludeLine(String line, List<LineFilterRuleInfo> rules, String delimiter, boolean regexDelimiter) {
         boolean lineIncluded = true;
 
         for (int i = 0; i < rules.size(); i++) {
             LineFilterRuleInfo rule = rules.get(i);
 
             // Get text to match (entire line or specific column)
-            String textToMatch = getTextToMatch(line, rule, delimiter);
+            String textToMatch = getTextToMatch(line, rule, delimiter, regexDelimiter);
 
             // Evaluate filter
             boolean matchResult = evaluateFilter(textToMatch, rule);
@@ -352,7 +365,7 @@ public class GFRLineFiltersHelper {
     private boolean shouldIncludeLineWithGroups(String line,
                                                 List<LineFilterRuleInfo> ungroupedFilters,
                                                 Map<String, List<LineFilterRuleInfo>> groupedFilters,
-                                                String delimiter) {
+                                                String delimiter, boolean regexDelimiter) {
 
         // Step 1: Evaluate grouped filters (by priority of the first filter in each group)
         for (Map.Entry<String, List<LineFilterRuleInfo>> entry : groupedFilters.entrySet()) {
@@ -372,7 +385,7 @@ public class GFRLineFiltersHelper {
                     ? groupRules.get(0).getAction() : "INCLUDE";
 
             // Evaluate each filter in the group and combine results
-            boolean groupResult = evaluateGroup(line, groupRules, groupLogic, delimiter);
+            boolean groupResult = evaluateGroup(line, groupRules, groupLogic, delimiter, regexDelimiter);
 
             log.trace("Group '{}' (logic={}, action={}): combinedResult={} for line",
                     groupId, groupLogic, groupAction, groupResult);
@@ -395,7 +408,7 @@ public class GFRLineFiltersHelper {
 
         // Step 2: Evaluate ungrouped filters using the original sequential logic
         if (!ungroupedFilters.isEmpty()) {
-            return shouldIncludeLine(line, ungroupedFilters, delimiter);
+            return shouldIncludeLine(line, ungroupedFilters, delimiter, regexDelimiter);
         }
 
         return true;
@@ -411,11 +424,11 @@ public class GFRLineFiltersHelper {
      * @return Combined boolean result for the group
      */
     private boolean evaluateGroup(String line, List<LineFilterRuleInfo> groupRules,
-                                  String groupLogic, String delimiter) {
+                                  String groupLogic, String delimiter, boolean regexDelimiter) {
         if ("AND".equals(groupLogic)) {
             // ALL filters in the group must match for the group result to be true
             for (LineFilterRuleInfo rule : groupRules) {
-                String textToMatch = getTextToMatch(line, rule, delimiter);
+                String textToMatch = getTextToMatch(line, rule, delimiter, regexDelimiter);
                 boolean matchResult = evaluateFilter(textToMatch, rule);
 
                 // Apply per-filter negation
@@ -431,7 +444,7 @@ public class GFRLineFiltersHelper {
         } else {
             // OR logic: ANY filter in the group matching is sufficient
             for (LineFilterRuleInfo rule : groupRules) {
-                String textToMatch = getTextToMatch(line, rule, delimiter);
+                String textToMatch = getTextToMatch(line, rule, delimiter, regexDelimiter);
                 boolean matchResult = evaluateFilter(textToMatch, rule);
 
                 // Apply per-filter negation
@@ -450,12 +463,13 @@ public class GFRLineFiltersHelper {
     /**
      * Get the text to match based on applyTo setting
      */
-    private String getTextToMatch(String line, LineFilterRuleInfo rule, String delimiter) {
+    private String getTextToMatch(String line, LineFilterRuleInfo rule, String delimiter, boolean regexDelimiter) {
         String applyTo = rule.getApplyTo() != null ? rule.getApplyTo() : "entire_line";
 
         if ("column".equals(applyTo) && rule.getColumnIndex() != null) {
-            // Split line and extract column
-            String[] columns = line.split(Pattern.quote(delimiter), -1); // -1 to include trailing empty strings
+            // Split line and extract column (delimiter is a raw regex when regexDelimiter is set)
+            String splitPattern = regexDelimiter ? delimiter : Pattern.quote(delimiter);
+            String[] columns = line.split(splitPattern, -1); // -1 to include trailing empty strings
             int colIndex = rule.getColumnIndex();
 
             if (colIndex >= 0 && colIndex < columns.length) {

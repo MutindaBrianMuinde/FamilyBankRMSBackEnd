@@ -1,0 +1,203 @@
+  backup/bug-fixes-before-rebase                             [m b9bfc740 Merge pull request #655 from emt-integrations-team-gmail-com/feature/bug/fixes
+  feature/branchgls/suspenseonreal                           [m 06c6b587 [[34morigin/feature/branchgls/suspenseonreal[m: ahead 1] Merge pull request #553 from emt-integrations-team-gmail-com/feature/branchgls/suspenseonreal
+* [32mfeature/bug/fixes                                          [m b9bfc740 Merge pull request #655 from emt-integrations-team-gmail-com/feature/bug/fixes
+  feature/pesalink/improv                                    [m 58df9a99 pesalink unsort
+  feature/recon/outstandingtracker                           [m b95749b8 Merge pull request #596 from emt-integrations-team-gmail-com/gathuloq
+  feature/recon/pesalinkrecon                                [m 60b15a4f Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon/pesalinkrecon
+  main                                                       [m da77da41 Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend
+  [31mremotes/origin/HEAD                                        [m -> origin/main
+  [31mremotes/origin/eature/configs/matching-rules-deletion      [m ec562191 new branch
+  [31mremotes/origin/fam/recon-engine-v4                         [m 64a7d71c grouping to group amount
+  [31mremotes/origin/feature/add-end-row-prod                    [m b642463a add row at the end
+  [31mremotes/origin/feature/ai/updates                          [m 95f56d2c ingestion
+  [31mremotes/origin/feature/analytics-updates                   [m 835ac568 matches
+  [31mremotes/origin/feature/analytics-updates-johnnie           [m 2914fff1 feat(gfr): implement advanced column extraction and padding rules
+  [31mremotes/origin/feature/audit-trail                         [m 0bce533c feat: update exceptions message impl
+  [31mremotes/origin/feature/audit_trail                         [m b9c2f145 fix: update user logs
+  [31mremotes/origin/feature/batchrollback                       [m 7d35f258 Merge branch 'main' of github.com:emt-integrations-team-gmail-com/fam-recon-master-backend into feature/batchrollback
+  [31mremotes/origin/feature/branch-config                       [m ab82c8f6 changed module branch association to many to many
+  [31mremotes/origin/feature/branchgls/suspenseonreal            [m d15d7d8a changes
+  [31mremotes/origin/feature/brian/session                       [m 5275f146 visa
+  [31mremotes/origin/feature/brian/sessionclear                  [m bc277db3 analytics1
+  [31mremotes/origin/feature/bug/fixes                           [m 3dbddd75 Merge branch 'feature/rag' into feature/bug/fixes
+  [31mremotes/origin/feature/cards/interswitch-file-config       [m 63e78fe3 file config fixes
+  [31mremotes/origin/feature/cards/interswitch-narration         [m 1e082012 interswitch narration
+  [31mremotes/origin/feature/cards/interswitch-narrations        [m aab3089a domesitc narration
+  [31mremotes/origin/feature/cards/interswitch-net-commisions    [m 46e63bb7 Merge branch 'main' into feature/cards/interswitch-net-commisions
+  [31mremotes/origin/feature/config-main-settlement              [m 0d42cd3e onboarding
+  [31mremotes/origin/feature/config/credit-card-kes              [m 00c8bb22 exception onboarding
+  [31mremotes/origin/feature/config/credit-cards-fixes           [m 27630504 Merge branch 'main' into feature/config/credit-cards-fixes
+  [31mremotes/origin/feature/config/onboarding-faster            [m 01b6f0cb add catrd number
+  [31mremotes/origin/feature/config/scheduler                    [m 87c74f20 scheduler
+  [31mremotes/origin/feature/configs/all-api-fixes               [m cd40940a add source type to file config
+  [31mremotes/origin/feature/configs/api-pull-configs            [m d22e3c04 adding scheduler for api pull
+  [31mremotes/origin/feature/configs/api-responses               [m 2d36c3b5 push matching rules
+  [31mremotes/origin/feature/configs/audit-apis                  [m 915d04a4 adding audit logs
+  [31mremotes/origin/feature/configs/audit-log                   [m 64a461af Merge branch 'main' into feature/configs/audit-log
+  [31mremotes/origin/feature/configs/db-file-export              [m 86f97d19 optimized similator
+  [31mremotes/origin/feature/configs/db-service                  [m 140439a9 db service to write to files
+  [31mremotes/origin/feature/configs/deal-matching               [m ddd2bce8 add deal matching
+  [31mremotes/origin/feature/configs/deal-matching-configs       [m 5d4c6df8 multiple credit cards abnnual fees
+  [31mremotes/origin/feature/configs/exceptions-template         [m 25eef4be obaorsding exceptions
+  [31mremotes/origin/feature/configs/file-configs                [m 23732567 build recon file config
+  [31mremotes/origin/feature/configs/file-configs-fixess         [m a12b71ba update delete
+  [31mremotes/origin/feature/configs/fix-matching-configs-delete [m b1db0601 Merge pull request #51 from emt-integrations-team-gmail-com/feature/fam-recon/reconengine
+  [31mremotes/origin/feature/configs/gl-currency                 [m 9c4a83af fix currency name
+  [31mremotes/origin/feature/configs/gl-maintanance              [m a5dfb591 Merge branch 'main' into feature/configs/gl-maintanance
+  [31mremotes/origin/feature/configs/gl-mainteance-maker-checker [m 0973125e Merge branch 'main' into feature/configs/gl-mainteance-maker-checker
+  [31mremotes/origin/feature/configs/gl-maintenance-excel        [m 37f99d3c fetch configs to excel
+  [31mremotes/origin/feature/configs/gl-maintenance-fixes        [m ed97a204 fixing currecny name
+  [31mremotes/origin/feature/configs/global-posting-file         [m f00178e7 push to main
+  [31mremotes/origin/feature/configs/global-settlements-process  [m a391cd5e settlements;
+  [31mremotes/origin/feature/configs/kenswitch-settlements-uat   [m 831eadfc push kenswitch to UAT
+  [31mremotes/origin/feature/configs/matching-configs-align      [m 8673ddfa matching configs changes
+  [31mremotes/origin/feature/configs/matching-configs-dup        [m 891c6c03 fix matching config
+  [31mremotes/origin/feature/configs/matching-configs-update     [m d8fb419b update matching configs
+  [31mremotes/origin/feature/configs/matching-rules              [m da06d749 reles configs
+  [31mremotes/origin/feature/configs/matching-rules-refactor     [m 6ba48714 not complte changes
+  [31mremotes/origin/feature/configs/matching-simulation         [m 7f957795 simulate matching reconciliation
+  [31mremotes/origin/feature/configs/module-matching-configs     [m c04b5ea1 add module type to matching rules
+  [31mremotes/origin/feature/configs/on-boarding-exceptions-files[m 8c7fe925 fix for new file
+  [31mremotes/origin/feature/configs/onboard-exceptions-trans    [m 3f885c76 Merge branch 'main' into feature/configs/onboard-exceptions-trans
+  [31mremotes/origin/feature/configs/onboarding-exceptions       [m ad82115b onboard exceptions
+  [31mremotes/origin/feature/configs/onboaring-trndate           [m d874d908 Merge branch 'main' into feature/configs/onboaring-trndate
+  [31mremotes/origin/feature/configs/refactors-configs           [m 80386739 push fixes for configs
+  [31mremotes/origin/feature/configs/scheduler-cfg               [m c236055e scheduler configurations
+  [31mremotes/origin/feature/configs/scheduler-configs           [m 390133e9 add date offset days
+  [31mremotes/origin/feature/configs/scheduler-configurations    [m bdf8bae5 scguler configs
+  [31mremotes/origin/feature/configs/settlements-init            [m a3390783 feature/configs/settlements-init
+  [31mremotes/origin/feature/configs/source-location-api         [m a624cde5 creating an api scheduler
+  [31mremotes/origin/feature/configs/source-location-configs     [m 23808ec8 fix source location
+  [31mremotes/origin/feature/configs/streamline-apis             [m 8df6abe8 fix all apis crud
+  [31mremotes/origin/feature/configs/transaction-gl              [m 0f801532 posting file genaration
+  [31mremotes/origin/feature/credit-ammortization                [m d340b022 new debit handling in monthly service
+  [31mremotes/origin/feature/credit-cards-branches               [m 10962987 settlements breakdow reversals
+  [31mremotes/origin/feature/credit-cards-clearing               [m b0e53e4c add staing path
+  [31mremotes/origin/feature/credit-cards-transactions           [m 1df3bc3a balancing credit cards
+  [31mremotes/origin/feature/deal-matching-folder                [m 862aacf0 application yml
+  [31mremotes/origin/feature/deal-matching-nostros               [m fd0a5885 Deal matching
+  [31mremotes/origin/feature/fam-recon/apipull                   [m ba53d57f Merge branch 'main' into feature/fam-recon/apipull
+  [31mremotes/origin/feature/fam-recon/columns                   [m 0dff9f80 autopopulate columns
+  [31mremotes/origin/feature/fam-recon/currency                  [m 1e0e87a0 Sanitize currency impl
+  [31mremotes/origin/feature/fam-recon/reconengine               [m e7358d2c Classify duplicates by tpi
+  [31mremotes/origin/feature/fam-recon/reconengine-v3            [m 0ae48701 changed column o and P in transactions to match TransactionRecord
+  [31mremotes/origin/feature/fam-recon/rollback                  [m 5a116242 rollback impl
+  [31mremotes/origin/feature/fam-recon/rollback-clean            [m b443fed6 delete subsequent recon details for rollback
+  [31mremotes/origin/feature/fam-recon/sourcelocation            [m 617a2bc4 match endpoint structure in source location
+  [31mremotes/origin/feature/fam/recon-engine-v5                 [m 413351df fixed int issue on recon mgt and anlytics
+  [31mremotes/origin/feature/familyrecon/pesalink                [m aa662b0a Merge branch 'main' into feature/familyrecon/pesalink
+  [31mremotes/origin/feature/familyrecon/reconengine             [m 235c9b37 yw
+  [31mremotes/origin/feature/familyrecon/reconengine-v2          [m 9bb92bbf conflicts
+  [31mremotes/origin/feature/familyrecon/sessions                [m c4c8f538 classifier modifications
+  [31mremotes/origin/feature/file-not-found/settlements          [m 398ccf4c files not found in folder
+  [31mremotes/origin/feature/file-reader/nostro                  [m 5e77c00c Add Nostro file reader
+  [31mremotes/origin/feature/file-reader/nostro-v2               [m 4cbb6408 Integrate recon engine with Nostro stmt file reader
+  [31mremotes/origin/feature/file-reader/nostro-v3               [m 826f4232 Add minor Nostro file reader change
+  [31mremotes/origin/feature/file-reader/nostro-v4               [m cdd99010 Add tranRemarks to populated fields in MT file readers
+  [31mremotes/origin/feature/fix-download-folder                 [m 1b49534f configure ref to pick as string
+  [31mremotes/origin/feature/fix-duplicates-sunday               [m 5f84659c fixing duplicate transactions from empty file
+  [31mremotes/origin/feature/fix-onboarding-exceptions           [m c3ab1e1f add cr dr amounts
+  [31mremotes/origin/feature/global_file_reader                  [m a5d3fab6 fix: manage configs UI management implementation with star and end positions
+  [31mremotes/origin/feature/global_file_reader_intg             [m ec7a816f feat: update mathcing reader with rrn extraction and balance config impl
+  [31mremotes/origin/feature/global_file_reader_v11              [m d329a07e feat: update reader with new column accounts
+  [31mremotes/origin/feature/global_file_reader_v12              [m 14b24134 feat: update docs
+  [31mremotes/origin/feature/global_file_reader_v13              [m 0305e093 feat: update rrn extraction with rules based
+  [31mremotes/origin/feature/global_file_reader_v14              [m 03f7a470 feat: update balance readers impl
+  [31mremotes/origin/feature/global_file_reader_v15              [m 8f602faa fix: db creds
+  [31mremotes/origin/feature/global_file_reader_v16              [m eeaa18bb feat: update source location implemntation include file moving
+  [31mremotes/origin/feature/global_file_reader_v2               [m 05206bee feat(fix): update date reader impl
+  [31mremotes/origin/feature/global_file_reader_v3               [m 3c7105b0 feat(fix): add apache poi memory size
+  [31mremotes/origin/feature/global_file_reader_v4               [m 9c3aacb8 feat: props
+  [31mremotes/origin/feature/global_file_reader_v5               [m 26550ece using variables to extract balances using queries impl
+  [31mremotes/origin/feature/global_file_reader_v6               [m 28b1c51e fix: update columns mapping for colsA-Z
+  [31mremotes/origin/feature/global_file_reader_v7               [m ce89988f fix: update balance reader for excel files with sheet indexes implementation for/from KPLC files
+  [31mremotes/origin/feature/global_file_reader_v8               [m daf7efca feat: delete gfr configs impl
+  [31mremotes/origin/feature/global_file_reader_v9               [m 3a64d71e feat(fix): update rrn extraction with non exponents values
+  [31mremotes/origin/feature/helper-rectification                [m 666585b2 bridge rrn set only if not null
+  [31mremotes/origin/feature/imt-mg-settlements                  [m 9e7f038e feat: western union settlemetn summary reader impl
+  [31mremotes/origin/feature/imt-mg-settlements-v2               [m 9c74881e feat: fix xlsm macros report
+  [31mremotes/origin/feature/imt-settlements-v1                  [m 2e5b9264 chore: update branches posting implmeentation
+  [31mremotes/origin/feature/imt-settlements-v2                  [m 32d37bea feat(fix): update mg settlement amount
+  [31mremotes/origin/feature/imt-settlements-v3                  [m 3f619055 fix: update mg monthly reports with headoffice configs
+  [31mremotes/origin/feature/interswitch/recon-master-prod-v3    [m f0517548 fix interswitch
+  [31mremotes/origin/feature/interswitch/settlements             [m ccb6a412 Merge branch 'main' into feature/interswitch/settlements
+  [31mremotes/origin/feature/lending-borrowing                   [m 84098332 lending and borrowing
+  [31mremotes/origin/feature/maker-checker-notifications         [m a66ed0e0 Merge branch 'main' into feature/maker-checker-notifications
+  [31mremotes/origin/feature/manual-matching-service-updates     [m 3c47c2ba updated clear stale tracker to pay update tracker using manual match date
+  [31mremotes/origin/feature/mike/policies                       [m 547701b2 Merge branch 'main' into feature/mike/policies
+  [31mremotes/origin/feature/mm-fx                               [m 3b09c45a column mapping
+  [31mremotes/origin/feature/module-type-dto                     [m 81a116c3 set core scanner in dto
+  [31mremotes/origin/feature/moduletype/gl                       [m d5eba9b6 Merge branch 'main' into feature/moduletype/gl
+  [31mremotes/origin/feature/money-markets                       [m c3134673 money market deals
+  [31mremotes/origin/feature/monica/analytics                    [m 1cb08559 yml
+  [31mremotes/origin/feature/mpesafloat                          [m 8eba4f40 ho calculations
+  [31mremotes/origin/feature/new-ammortization-tracker           [m 3ee1d4e7 added management reports to module export generator
+  [31mremotes/origin/feature/new-updates                         [m e5b7e9f6 chaanges to proceed on missing files
+  [31mremotes/origin/feature/notification                        [m 13b79720 batch posting
+  [31mremotes/origin/feature/onboarding-statuses                 [m 8a5cc4e5 add down loading onboarded exceptions
+  [31mremotes/origin/feature/outstanding-tracker-v2              [m a0a45a74 audit summary service
+  [31mremotes/origin/feature/pesalink/improv                     [m 58df9a99 pesalink unsort
+  [31mremotes/origin/feature/preflight-checks                    [m a94b6511 proceed on trandate mismatch
+  [31mremotes/origin/feature/rag                                 [m 868976d9 Merge pull request #660 from emt-integrations-team-gmail-com/feature/bug/fixes
+  [31mremotes/origin/feature/rag-dynamicDashboards               [m 11695342 feat (Dynamic Dashboards): Controller + service implementation for saving dynamic dashboards
+  [31mremotes/origin/feature/rag-model-search                    [m fe9cf398  fix(openai adapter): add the correct openai class in the adapter for successful reflection when building the model
+  [31mremotes/origin/feature/recon-master-prod-v2                [m 46fee927 Merge pull request #466 from emt-integrations-team-gmail-com/feature/add-end-row-prod
+  [31mremotes/origin/feature/recon-master-prod-v3                [m 85f2439e Merge pull request #515 from emt-integrations-team-gmail-com/feature/interswitch/recon-master-prod-v3
+  [31mremotes/origin/feature/recon-master-prod-v4                [m 7dfe3c7e feat: prod 9th/07/26 build prep
+  [31mremotes/origin/feature/recon-master-prod-v5                [m 7359a6cc merge from main -> UAT 24072026 16:23
+  [31mremotes/origin/feature/recon-master-prod-v6                [m 75521d65 feat: audit
+  [31mremotes/origin/feature/recon-master-sit-v1                 [m c2b7b3c0 merge from main
+  [31mremotes/origin/feature/recon-master-sit-v2                 [m 97ac296d merge from main SIT 08072026
+  [31mremotes/origin/feature/recon-master-sit-v3                 [m 81a2f44a merge from main -> SIT 13072026 13:20
+  [31mremotes/origin/feature/recon-master-uat-v1                 [m 59f167bd Merge pull request #296 from emt-integrations-team-gmail-com/feature/configs/scheduler-configurations
+  [31mremotes/origin/feature/recon-master-uat-v10                [m fcf89fcd Merge pull request #658 from emt-integrations-team-gmail-com/main
+  [31mremotes/origin/feature/recon-master-uat-v2                 [m 0377b79a Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon-master-uat-v2
+  [31mremotes/origin/feature/recon-master-uat-v3                 [m e5b0c3db Merge branch 'feature/recon-master-uat-v3' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon-master-uat-v3
+  [31mremotes/origin/feature/recon-master-uat-v4                 [m 990dea6d Merge pull request #475 from emt-integrations-team-gmail-com/feature/settlements/configs-line
+  [31mremotes/origin/feature/recon-master-uat-v5                 [m b4e3d881 Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon-master-uat-v5
+  [31mremotes/origin/feature/recon-master-uat-v6                 [m ab9b73b9 merge from main -> UAT 31072026 13:20
+  [31mremotes/origin/feature/recon-master-uat-v7                 [m d3c99444 merge from main -> UAT 14092026  15:19
+  [31mremotes/origin/feature/recon-master-uat-v8                 [m 358961ea Merge branch 'main' into feature/recon-master-uat-v8
+  [31mremotes/origin/feature/recon-master-uat-v9                 [m d52e2e19 Merge pull request #653 from emt-integrations-team-gmail-com/feature/deal-matching-folder
+  [31mremotes/origin/feature/recon/outstandingtracker            [m b3da514a Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon/outstandingtracker
+  [31mremotes/origin/feature/recon/pesalinkrecon                 [m b18a5ba3 Merge branch 'main' of https://github.com/emt-integrations-team-gmail-com/fam-recon-master-backend into feature/recon/pesalinkrecon
+  [31mremotes/origin/feature/reconengine/responses               [m 35c4bdc7 Merge branch 'main' into feature/reconengine/responses
+  [31mremotes/origin/feature/roles/add-privilledges              [m b939755b adding roles
+  [31mremotes/origin/feature/rollback-bug-fix                    [m d5f9bbf5 Merge branch 'main' into feature/rollback-bug-fix
+  [31mremotes/origin/feature/scan-files-duplicate                [m c58d2b69 add file scanner for duplicate removal from core files
+  [31mremotes/origin/feature/search                              [m 6b241ccd search
+  [31mremotes/origin/feature/settlement/interswitch-refund       [m 2e9d4441 add refrences regex
+  [31mremotes/origin/feature/settlements-configs                 [m bc78fee4 feat: update search endpoint impl
+  [31mremotes/origin/feature/settlements/configs-line            [m b5f8b3cd comement line
+  [31mremotes/origin/feature/settlements/interswitch-setttlements[m 1f07a677 interswitch settlements
+  [31mremotes/origin/feature/settlements/interswitch-statement   [m 4d1db6a4 Merge branch 'main' into feature/settlements/interswitch-statement
+  [31mremotes/origin/feature/settlements/kenswitch               [m 69436abb paoting file kenswitch
+  [31mremotes/origin/feature/settlements/kenswitch-macros        [m 61b256ea macro enabled excel
+  [31mremotes/origin/feature/status-config                       [m 8fc9f867 add field to recon status
+  [31mremotes/origin/feature/status-config-v2                    [m b7d19ca4 Modify status classifier to add 2-way check to source vs dest text comparison operations
+  [31mremotes/origin/feature/summary-config                      [m ccdd29b3 feat(transactions repository - find by match date less or equal to
+  [31mremotes/origin/feature/summary-service-v3                  [m 63de136a remove range overlap
+  [31mremotes/origin/feature/summary/aging                       [m a7bb24e9 fix aging
+  [31mremotes/origin/feature/uat-development                     [m c406ecf6 httum
+  [31mremotes/origin/feature/updates/optimizations               [m e2aced7f updates module fetcing endpoints to support management
+  [31mremotes/origin/feature/v2.1                                [m f7e48d9a Merge pull request #617 from emt-integrations-team-gmail-com/feature/new-ammortization-tracker
+  [31mremotes/origin/feature/variance-calc                       [m 3c37da73 add variance check logic
+  [31mremotes/origin/feature/variance-calc-v2                    [m 7526a274 add caching and other changes
+  [31mremotes/origin/feature/variance-calc-v3                    [m 569913a1 Name request params
+  [31mremotes/origin/feature/variance-calc-v4                    [m 73e53fd8 Incorporate Nostro stmt file reader
+  [31mremotes/origin/feature/variance-calc-v5                    [m c933ec69 Modify ac number check in MTs
+  [31mremotes/origin/feature/visa-set                            [m 064fada5 visa 1
+  [31mremotes/origin/fix/clearing-file-renaming-service          [m cf7a3138 fix (clearing file renaming service): Handle edge case where session date and numbers are in different cols and rows
+  [31mremotes/origin/fix/clearing-renaming-service               [m 29847007  fix (rename service): pick report name from cells containing either inward or outward
+  [31mremotes/origin/fix/clearingRenamingService                 [m 28f9fb4e fix: remove hardcoded subfolder  when renaming clearing files. pick the configured local path as dest
+  [31mremotes/origin/fix/dynamicClearingRenamingService          [m 5fb5f508 Merge branch 'main' into fix/dynamicClearingRenamingService
+  [31mremotes/origin/fix/get-gfr-configs                         [m 7e2cbc2e feature (GFR Searching): Add a searchTerm queryParameter to the GET method to allow users to search GFR configurations by fileName or glName
+  [31mremotes/origin/gathu                                       [m 033dab72 commwntwd out otp
+  [31mremotes/origin/gathuloq                                    [m 190e8bc4 permission overhead#
+  [31mremotes/origin/main                                        [m cde60e74 Merge pull request #657 from emt-integrations-team-gmail-com/revert-655-feature/bug/fixes
+  [31mremotes/origin/revert-655-feature/bug/fixes                [m 81bfec6c Revert "Feature/bug/fixes"
+  [31mremotes/origin/settlements/Glconfigs                       [m 57e799fc added gl maintaince permissions and secured its endpoints
+  [31mremotes/origin/uat-development                             [m 2d7485a1 tran builder
+  [31mremotes/origin/uat-development-httum                       [m 87a95a98 Merge branch 'main' into uat-development-httum
+  [31mremotes/origin/uat-development-httum-2                     [m caa935ae yml
+  [31mremotes/origin/v2                                          [m 1020161a feat: update ymls

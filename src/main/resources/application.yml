@@ -2,7 +2,7 @@
 # Must end with a trailing slash — properties below concatenate directly (e.g. ${project-dir}src/...).
 # Relative "./" resolves to the process working directory (the backend module root) and works on
 # both Windows and Linux. Override with an absolute path per environment if needed.
-project-dir: ./
+project-dir: C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\
 
 production: false
 samesite: Strict
@@ -16,8 +16,12 @@ server:
     access-log-enabled: true
     max-http-form-post-size: 200MB
     max-swallow-size: 200MB
-
+scheduler:
+  timezone: "Africa/Nairobi"
+  tick-millis: 60000
+  max-concurrent-runs: 1
 spring:
+
   # ── AI boot configuration ────────────────────────────────────────────────────
   # The app boots with a single, deterministic embedding model: Ollama bge-m3 (1024-dim,
   # local, no API key/quota). This is the ONLY thing wired at startup — it exists solely so
@@ -34,11 +38,9 @@ spring:
   # one Ollama embedding auto-config to keep boot unambiguous:
   #   - OllamaChatAutoConfiguration            → chat is runtime-resolved, no boot bean needed
   #   - GoogleGenAi chat + embedding autoconfig → added at runtime by the admin, not at boot
-  #   - OpenAi autoconfigs (chat, embedding, audio-speech, audio-transcription, image,
-  #                          moderation) → all built at runtime by OpenAiAdapter (reflection),
-  #                          not auto-wired at boot. These eagerly instantiate beans that demand
-  #                          spring.ai.openai.api-key at startup, and the embedding one also
-  #                          creates a second EmbeddingModel that makes PgVectorStore ambiguous.
+  #   - OpenAi autoconfigs (chat, embedding,    → runtime-resolved via OpenAiAdapter, not at boot;
+  #     audio speech/transcription, image,        excluded wholesale so boot needs no OpenAI API key
+  #     moderation)
   autoconfigure:
     exclude:
       - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
@@ -54,7 +56,8 @@ spring:
 
   ai:
     ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+#      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}F
+      base-url: ${OLLAMA_BASE_URL:https://reconai.emtechhouse.co.ke}
       embedding:
         model: ${AI_EMBEDDING_MODEL:bge-m3}   # 1024-dim boot embedding
     vectorstore:
@@ -110,6 +113,7 @@ spring:
     url: jdbc:postgresql://localhost:5432/fam_recon_db
     username: dev
     password: portmore
+
 
 
     driverClassName: org.postgresql.Driver
@@ -271,4 +275,5 @@ ai:
   # durable, backed-up volume — uploaded source docs are kept here so the corpus can be
   # re-chunked / re-embedded on a chunking or embedding-model change without user re-upload.
   kb:
-    storage-dir: ${AI_KB_DIR:C:/Users/X1 Carbon/Documents/EMTECH PROJECTS/ReconMaster/kb-store}
+    storage-dir: ${AI_KB_DIR:C:\Users\Calvo\Desktop\Recon-V2\fam-recon-master-backend\kb-store}
+

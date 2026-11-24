@@ -126,6 +126,10 @@ public class GFRService {
             filetypeConfig.setRecordPath(req.getRecordPath());
             filetypeConfig.setNamespace(req.getNamespace());
             filetypeConfig.setUseNamespace(req.getUseNamespace());
+            // AI reading settings
+            filetypeConfig.setAlwaysUseAiRead(req.getAlwaysUseAiRead() != null ? req.getAlwaysUseAiRead() : false);
+            filetypeConfig.setAiParsingSuggestion(req.getAiParsingSuggestion());
+            filetypeConfig.setAiParsingSuggestionReason(req.getAiParsingSuggestionReason());
 
             for (GFRColumnConfigRequest configRequest : req.getColumns()) {
                 GFRFileColumnConfig columnConfig = new GFRFileColumnConfig();
@@ -677,6 +681,11 @@ public class GFRService {
         existingFiletype.setRecordPath(req.getRecordPath());
         existingFiletype.setNamespace(req.getNamespace());
         existingFiletype.setUseNamespace(req.getUseNamespace());
+        // AI reading settings
+        existingFiletype.setAlwaysUseAiRead(req.getAlwaysUseAiRead() != null ? req.getAlwaysUseAiRead() : false);
+        existingFiletype.setAiParsingSuggestion(req.getAiParsingSuggestion());
+        existingFiletype.setAiParsingSuggestionReason(req.getAiParsingSuggestionReason());
+        existingFiletype.setAiReadRules(req.getAiReadRules());
     }
 
     private void updateColumnConfigs(GFRFiletypeConfig filetypeConfig, List<GFRColumnConfigRequest> columnRequests) {
@@ -971,6 +980,12 @@ public class GFRService {
         filetypeConfig.setRecordPath(req.getRecordPath());
         filetypeConfig.setNamespace(req.getNamespace());
         filetypeConfig.setUseNamespace(req.getUseNamespace());
+        // AI reading settings
+        filetypeConfig.setAlwaysUseAiRead(req.getAlwaysUseAiRead() != null ? req.getAlwaysUseAiRead() : false);
+        filetypeConfig.setAiParsingSuggestion(req.getAiParsingSuggestion());
+        filetypeConfig.setAiParsingSuggestionReason(req.getAiParsingSuggestionReason());
+        filetypeConfig.setAiReadRules(req.getAiReadRules());
+        filetypeConfig.setAiReadRules(req.getAiReadRules());
 
         List<GFRFileColumnConfig> columnConfigs = req.getColumns().stream()
                 .map(columnReq -> {
@@ -1089,11 +1104,12 @@ public class GFRService {
         }
     }
 
-    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort) {
+    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort, String searchTerm) {
         try {
 
             Pageable pageable = (sort == null || sort.isBlank()) ? PageRequest.of(page, size) : PageRequest.of(page, size, Sort.by(sort));
-            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(pageable);
+            String normalizedSearch = StringUtils.hasText(searchTerm) ? searchTerm.trim() : null;
+            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(normalizedSearch, pageable);
 
             Map<String, Object> response = new HashMap<>();
             response.put("data", gfrConfigs.getContent());
@@ -1190,9 +1206,11 @@ public class GFRService {
 
             // Store raw file lines from fileInfo if available
             List<String> rawFileLines = fileInfo.getRawFileLines();
-            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines);
+            String newPreviewId = previewCacheService.put(headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
             PreviewPageDTO dto = applySearchSortAndPage(newPreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(newPreviewId);
+            dto.setRawFileLines(truncateRawLines(rawFileLines));
+            dto.setAiReadQuality(fileInfo.getAiReadQuality());
             return dto;
 
         } else {
@@ -1205,8 +1223,16 @@ public class GFRService {
             dataRows = cached.getRows();
             PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
             dto.setPreviewId(previewId);
+            dto.setRawFileLines(truncateRawLines(cached.getRawFileLines()));
+            dto.setAiReadQuality(cached.getQuality());
             return dto;
         }
+    }
+
+    private List<String> truncateRawLines(List<String> lines) {
+        if (lines == null) return null;
+        int max = 200;
+        return lines.size() > max ? new ArrayList<>(lines.subList(0, max)) : lines;
     }
 
     private PreviewPageDTO applySearchSortAndPage(String previewId, List<Object> headers, List<List<Object>> allRows,
@@ -1335,12 +1361,17 @@ public class GFRService {
         final int safePage = (page == null || page < 0) ? 0 : page;
         final int safeSize = (size == null || size <= 0) ? 25 : size;
 
-        // Step 1: Verify the preview exists (to confirm it's a valid previewId)
-        Optional<CachedPreview> existingPreview = previewCacheService.get(previewId);
+        // Step 1: The cached preview is only an id guard; the file is re-read below, so an
+        // expired id is rebuilt instead of failing the request.
+        String effectivePreviewId = previewId;
+        Optional<CachedPreview> existingPreview = (previewId == null || previewId.isBlank())
+                ? Optional.empty()
+                : previewCacheService.get(previewId);
         if (existingPreview.isEmpty()) {
-            throw new FileReaderException("Preview not found or expired. Please recreate the preview using /preview endpoint first.");
+            log.warn("Preview {} not found or expired; rebuilding it from the file configuration", previewId);
+            effectivePreviewId = null;
         } else {
-            log.info("Pre-existing cache found {}");
+            log.info("Pre-existing cache found {}", previewId);
         }
 
         // Step 2: Validate that referencePipeline is provided (but allow empty rules)
@@ -1380,16 +1411,21 @@ public class GFRService {
             dataRows = (table.size() > 1) ? new ArrayList<>(table.subList(1, table.size())) : new ArrayList<>();
         }
 
-        // Step 5: Update cache with the SAME previewId but now with RRN data and raw file lines
+        // Step 5: Update cache with the previewId, or issue a fresh one when it had expired
         List<String> rawFileLines = fileInfo.getRawFileLines();
-        previewCacheService.evict(previewId);
-        previewCacheService.put(previewId, headers, dataRows, rawFileLines);
+        if (effectivePreviewId == null) {
+            effectivePreviewId = previewCacheService.put(headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
+        } else {
+            previewCacheService.evict(effectivePreviewId);
+            previewCacheService.put(effectivePreviewId, headers, dataRows, rawFileLines, fileInfo.getAiReadQuality());
+        }
 
-        log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", previewId, dataRows.size());
+        log.info("Updated cache for preview ID {} with {} rows containing extracted RRNs", effectivePreviewId, dataRows.size());
 
         // Step 6: Apply search, sort, and pagination
-        PreviewPageDTO dto = applySearchSortAndPage(previewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
-        dto.setPreviewId(previewId);
+        PreviewPageDTO dto = applySearchSortAndPage(effectivePreviewId, headers, dataRows, safePage, safeSize, sort, direction, searchValue);
+        dto.setPreviewId(effectivePreviewId);
+        dto.setAiReadQuality(fileInfo.getAiReadQuality());
 
         return dto;
     }

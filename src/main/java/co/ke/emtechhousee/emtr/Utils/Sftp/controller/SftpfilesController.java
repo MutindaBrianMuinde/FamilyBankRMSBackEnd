@@ -68,9 +68,10 @@ public class SftpfilesController {
                     .success(false)
                     .result(result)
                     .code(HttpStatus.CONFLICT.value())
-                    .message(e.getMessage() + "Choose one of allowed actions")
+                    .message(e.getMessage() + "\nChoose one of allowed actions")
                     .timestamp(LocalDateTime.now().toString())
                     .build();
+
             return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         }
     }

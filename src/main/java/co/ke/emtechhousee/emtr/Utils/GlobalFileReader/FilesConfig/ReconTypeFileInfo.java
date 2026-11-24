@@ -2,6 +2,7 @@ package co.ke.emtechhousee.emtr.Utils.GlobalFileReader.FilesConfig;
 
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.balancebuilder.BalanceConfig;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.ReferencePipeline;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.AiReadQualitySummary;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -29,7 +30,12 @@ public class ReconTypeFileInfo {
 
     private int skipLines;
     private String delimiter;
-    
+    /**
+     * When true, {@link #delimiter} holds a regex pattern used to split lines instead of a
+     * literal separator (the "regex" delimiter option; the pattern itself lives in customDelimiter).
+     */
+    private Boolean regexDelimiter;
+
     /**
      * Map of field name to ColumnConfig for flexible field extraction
      * This supports both index-based and position-based parsing
@@ -48,6 +54,25 @@ public class ReconTypeFileInfo {
      * signed means we have a single column for amounts but they dont have a column for trantype hence we have -ve amounts for debits
      * */
     private String amountFormat; // "single_with_type", "dual", "signed"
+
+    /**
+     * When true, every read of this file goes through the AI vision model using the
+     * saved column order, bypassing the classic delimited/fixed-width parsers.
+     */
+    private Boolean alwaysUseAiRead;
+
+    /**
+     * Module-specific fixed rules appended verbatim to every AI read prompt for this file type.
+     * Saved on the file-type config during AI mapping; null/blank means "no extra rules".
+     */
+    private String aiReadRules;
+
+    /**
+     * Outcome of the last AI read of this file: null when the file was not read by the AI path,
+     * otherwise a summary stating whether the extraction could be fully verified. Written by
+     * GfrAiReadService and copied into the preview response.
+     */
+    private AiReadQualitySummary aiReadQuality;
 
     // LEGACY: Keep these for backward compatibility, but prefer using columnConfigs
     private int tranDateIdx;
@@ -157,10 +182,12 @@ public class ReconTypeFileInfo {
     }
     
     /**
-     * Helper method to check if column-based (index) parsing is enabled
+     * Helper method to check if column-based (index) parsing is enabled.
+     * "pdf" counts as column-based: PDF text extraction produces lines that are
+     * then split on the configured delimiter.
      */
     public boolean isColumnBasedParsing() {
-        return "delimited".equalsIgnoreCase(parsingMethod);
+        return "delimited".equalsIgnoreCase(parsingMethod) || "pdf".equalsIgnoreCase(parsingMethod);
     }
     
     /**

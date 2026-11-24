@@ -75,5 +75,25 @@ public class GFRFiletypeConfig {
     @OneToMany(mappedBy = "filetypeConfig", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JsonManagedReference("filetypeConfig-amountAdjustments")
     private List<AmountAdjustment> amountAdjustments = new ArrayList<>();
+
+    // AI reading settings: when true, every file read goes through the AI vision model
+    // using the saved column order instead of the classic parsers
+    @Column(name = "always_use_ai_read", columnDefinition = "boolean default false")
+    private Boolean alwaysUseAiRead = false;
+
+    // AI-suggested parsing method for this file (DELIMITED / REGEX / AI) with its reason
+    @Column(name = "ai_parsing_suggestion", length = 50)
+    private String aiParsingSuggestion;
+
+    @Column(name = "ai_parsing_suggestion_reason", length = 2000)
+    private String aiParsingSuggestionReason;
+
+    /**
+     * Module-specific rules the AI reader must follow on every AI read of this file type
+     * (e.g. "skip rows where Status is PENDING", "period is MMM yyyy in column 1").
+     * Saved from the AI mapping step; appended verbatim to the read prompt.
+     */
+    @Column(name = "ai_read_rules", length = 4000)
+    private String aiReadRules;
 }
 

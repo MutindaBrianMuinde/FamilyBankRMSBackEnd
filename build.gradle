@@ -193,6 +193,7 @@ dependencies {
 
 	implementation 'org.apache.tika:tika-core:2.4.1'
 	implementation 'org.apache.tika:tika-parsers:3.2.3'
+	implementation 'org.apache.pdfbox:pdfbox:3.0.1'
 	implementation 'com.github.mwiede:jsch:0.2.20'
 	implementation group: 'com.github.ulisesbocchio', name: 'jasypt-spring-boot-starter', version: '3.0.5'
 

@@ -16,6 +16,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileNotFoundExc
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.dtos.request.GFRProductConfigRequest;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.BalanceBuilderService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.GfrAiReadService;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import co.ke.emtechhousee.emtr.exceptions.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,8 @@ public class GlobalFileReader {
     private final GlMaintenanceRepository glMaintenanceRepository;
 
     private final FileConfigRepository fileConfigRepository;
+
+    private final GfrAiReadService gfrAiReadService;
 
 
     public Pair<ReconTypeFileInfo, List<TransactionRecord>> readTransactionsFile(
@@ -129,6 +132,17 @@ public class GlobalFileReader {
         List<org.w3c.dom.Element> allXmlElements = new ArrayList<>();
 
         for (File file : files) {
+            // Always-read-with-AI: the AI transcribes the file straight into column-aligned
+            // lines, which then flow through the standard filter/extraction pipeline.
+            if (Boolean.TRUE.equals(fileInfo.getAlwaysUseAiRead())) {
+                fileInfo.setDelimiter(GfrAiReadService.AI_COLUMN_DELIMITER);
+                fileInfo.setParsingMethod("delimited");
+                List<String> aiLines = gfrAiReadService.readTransactionLines(fileInfo, file);
+                FileReadResult result = fileTypeReaders.processedLinesTransactionsFileWithRawLines(fileInfo, aiLines);
+                transactionRecordList.addAll(result.getTransactions());
+                allRawLines.addAll(result.getRawFileLines());
+                continue;
+            }
             switch (reconFileConfig.getFileExtension().toLowerCase().replace(".", "")) {
                 case "txt" -> {
                     if (shouldExtractBalances) {
@@ -170,6 +184,15 @@ public class GlobalFileReader {
                         transactionRecordList.addAll(fileTypeReaders.processedCSVFinacleFile(fileInfo, file));
                     }
 
+                }
+                case "pdf" -> {
+                    // "pdf" parsing method: text layer extracted page-by-page, then parsed with the
+                    // configured delimiter/columns like a text file.
+                    FileReadResult result = fileTypeReaders.processedPDFTransactionsFileWithRawLines(fileInfo, file);
+                    transactionRecordList.addAll(result.getTransactions());
+                    if (shouldExtractBalances) {
+                        allRawLines.addAll(result.getRawFileLines());
+                    }
                 }
                 case "xml" -> {
                     if (shouldExtractBalances) {

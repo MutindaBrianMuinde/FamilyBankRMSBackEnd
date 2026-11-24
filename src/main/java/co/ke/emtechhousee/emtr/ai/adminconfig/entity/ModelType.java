@@ -7,5 +7,6 @@ package co.ke.emtechhousee.emtr.ai.adminconfig.entity;
 public enum ModelType {
     LLM,
     EMBEDDING,
-    RERANKER
+    RERANKER,
+    OCR
 }
