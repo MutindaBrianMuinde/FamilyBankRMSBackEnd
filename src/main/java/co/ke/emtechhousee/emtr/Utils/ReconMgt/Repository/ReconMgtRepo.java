@@ -114,6 +114,19 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
             Date reconDate
     );
 
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndReconDateLessThanOrderByReconDateDesc(
+            Long moduleTypeId,
+            ReconMgtStatus status,
+            Date reconDate
+    );
+
+    Optional<ReconMgt> findTopByModuleType_IdAndStatusAndSession_IdAndReconDateLessThanOrderByReconDateDesc(
+            Long moduleTypeId,
+            ReconMgtStatus status,
+            Long sessionId,
+            Date reconDate
+    );
+
     /** Most recent run of any status for a module on or before :reconDate — used to surface retry count / failure reason for the latest attempt. */
     Optional<ReconMgt> findTopByModuleType_IdAndReconDateLessThanEqualOrderByReconDateDescCreatedAtDesc(
             Long moduleTypeId,

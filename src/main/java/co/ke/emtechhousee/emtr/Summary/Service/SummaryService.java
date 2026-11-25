@@ -164,6 +164,7 @@ public class SummaryService {
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
+        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
         Map<ChargeSummaryKey, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
@@ -276,8 +277,6 @@ public class SummaryService {
             MovementSectionConfig movementSectionConfig = parseMovementSectionConfig(movementSectionJson);
             renderMovementSheet(workbook, styles, activeGls, startDate, reconDate, sessionId, movementSectionConfig);
         }
-
-        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
 
         log.info("Summary export sections rendered total records: {} (moduleId={}, reconDate={}, scope=GENERAL)",
                 totalRenderedRecords[0], moduleId, reconDate);
@@ -462,6 +461,7 @@ public class SummaryService {
         List<ConfiguredStatusSection> configuredStatusSections = parseConfiguredStatusSections(statusesJson);
         List<StatusDisplayColumn> displayColumns = parseStatusDisplayColumns(tree != null ? tree.get("displayColumns") : null);
         List<StatusDisplayColumn> combinedDisplayColumns = prependGlColumns(displayColumns);
+        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
         Map<ChargeSummaryKey, Double> chargeTotalsByReconDate = new LinkedHashMap<>();
         long[] totalRenderedRecords = new long[]{0L};
 
@@ -569,8 +569,6 @@ public class SummaryService {
             rowIdx += 2;
             rowIdx = writeChargesSummarySection(sheet, rowIdx, chargeTotalsByReconDate, combinedDisplayColumns, styles, reconDate);
         }
-
-        applySummaryReportBranding(workbook, sheet, styles, combinedDisplayColumns.size());
 
         log.info("Summary export sections rendered total records: {} (moduleId={}, glMaintenanceId={}, reconDate={}, scope=PER_GL)",
                 totalRenderedRecords[0], moduleId, glMaintenanceId, reconDate);

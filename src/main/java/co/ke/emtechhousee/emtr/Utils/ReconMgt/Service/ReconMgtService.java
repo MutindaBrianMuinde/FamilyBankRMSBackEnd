@@ -571,6 +571,17 @@ public ReconMgt fetchLatestSuccessRmgtByModule(Long moduleTypeId, Long sessionId
         return results.get(1);
     }
 
+    public Optional<ReconMgt> findLatestCompletedBefore(
+            Long moduleTypeId, Long sessionId, Date rollbackDate) {
+        if (sessionId == null) {
+            return reconMgtRepo.findTopByModuleType_IdAndStatusAndReconDateLessThanOrderByReconDateDesc(
+                    moduleTypeId, ReconMgtStatus.COMPLETED, rollbackDate);
+        }
+        return reconMgtRepo
+                .findTopByModuleType_IdAndStatusAndSession_IdAndReconDateLessThanOrderByReconDateDesc(
+                        moduleTypeId, ReconMgtStatus.COMPLETED, sessionId, rollbackDate);
+    }
+
     public ReconMgt fetcharliestSuccessRmgtByModule(Long moduleTypeId) {
         return reconMgtRepo.findTopByModuleType_IdAndStatusOrderByReconDateAsc(
                 moduleTypeId, ReconMgtStatus.COMPLETED).orElseThrow(() -> new ResourceNotFoundException("Unable to find earliest success recon management record"));
