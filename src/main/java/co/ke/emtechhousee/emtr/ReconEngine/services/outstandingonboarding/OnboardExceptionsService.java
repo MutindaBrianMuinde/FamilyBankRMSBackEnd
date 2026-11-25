@@ -41,6 +41,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.security.*;
 
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+
 
 @Service
 @RequiredArgsConstructor
@@ -83,14 +86,69 @@ public class OnboardExceptionsService {
     private static final DataFormatter DATA_FORMATTER = new DataFormatter();
 
     private String getCellDisplayString(Cell cell) {
-        if (cell == null) return null;
-        String s = DATA_FORMATTER.formatCellValue(cell).trim();
-        // Expand accidental exponent if it survived
-        if (s.matches("[-+]?\\d+(\\.\\d+)?[eE][-+]?\\d+")) {
-            try { return new java.math.BigDecimal(s).toBigInteger().toString(); }
-            catch (NumberFormatException ignored) { }
+            if (cell == null) return null;
+            String s = DATA_FORMATTER.formatCellValue(cell).trim();
+            // Expand accidental exponent if it survived
+            if (s.matches("[-+]?\\d+(\\.\\d+)?[eE][-+]?\\d+")) {
+                try { return new java.math.BigDecimal(s).toBigInteger().toString(); }
+                catch (NumberFormatException ignored) { }
+            }
+            return s;
         }
-        return s;
+
+
+        private void logOversizedExcelRow(
+            Row row,
+            Object[] args,
+            String[] columnNames
+    ) {
+        if (row == null || args == null) {
+            return;
+        }
+
+        for (int i = 0; i < args.length && i < columnNames.length; i++) {
+
+            Object value = args[i];
+
+            if (value instanceof String str && str.length() > 500) {
+
+                DataFormatter formatter = new DataFormatter();
+
+                StringBuilder entireRow = new StringBuilder();
+
+                for (int cellIndex = 0; cellIndex < row.getLastCellNum(); cellIndex++) {
+
+                    String cellValue = formatter.formatCellValue(
+                            row.getCell(cellIndex)
+                    );
+
+                    entireRow.append("Column ")
+                            .append(cellIndex + 1)
+                            .append(": ")
+                            .append(cellValue)
+                            .append(" | ");
+                }
+
+                log.error(
+                        """
+                        ==========================================
+                        OVERSIZED EXCEL TRANSACTION DETECTED
+                        Excel Sheet Row Number: {}
+                        Database Column: {}
+                        Value Length: {}
+                        Offending Value: {}
+                        Entire Excel Row:
+                        {}
+                        ==========================================
+                        """,
+                        row.getRowNum() + 1,
+                        columnNames[i],
+                        str.length(),
+                        str.substring(0, Math.min(str.length(), 200)),
+                        entireRow
+                );
+            }
+        }
     }
 
 
@@ -324,6 +382,36 @@ public class OnboardExceptionsService {
                         uniqueRef,
                         accountNumber
                 };
+
+
+                String[] columnNames = {
+                        "recon_date",
+                        "value_date",
+                        "rrn",
+                        "tran_particular",
+                        "gl_maintenance_id",
+                        "module_type_id",
+                        "status",
+                        "processed_date",
+                        "card_number",
+                        "tran_date",
+                        "tran_particular2",
+                        "tran_id",
+                        "trn_ref_no",
+                        "payment_tracking_id",
+                        "branch",
+                        "transaction_currency",
+                        "tran_type",
+                        "tran_amount",
+                        "total_amount",
+                        "original_amount",
+                        "source",
+                        "is_verified",
+                        "unique_ref",
+                        "account_number"
+                };
+
+                logOversizedExcelRow(row, args, columnNames);
 
                 batchArgs.add(args);
                 totalCount++;

@@ -14,6 +14,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,6 +26,11 @@ public class RRNBuilderService {
 
 
     public String extractRRN(ReferencePipeline pipeline, String[] row, String line) {
+        return extractRRN(pipeline, row, line, null);
+    }
+
+    public String extractRRN(ReferencePipeline pipeline, String[] row, String line,
+                             Map<String, String> mappedColumnValues) {
         if (pipeline == null || pipeline.getRules() == null || pipeline.getRules().isEmpty()) {
             log.warn("No RRN extraction pipeline configured");
             return pipeline != null ? pipeline.getGlobalFallback() : null;
@@ -33,8 +39,9 @@ public class RRNBuilderService {
         // For position-based extraction, we only need the line, not the row array
         boolean hasRow = row != null && row.length > 0;
         boolean hasLine = line != null && !line.isEmpty();
+        boolean hasMappedValues = mappedColumnValues != null && !mappedColumnValues.isEmpty();
         
-        if (!hasRow && !hasLine) {
+        if (!hasRow && !hasLine && !hasMappedValues) {
             log.warn("Both row and line are empty - cannot extract RRN");
             return pipeline.getGlobalFallback();
         }
@@ -45,8 +52,10 @@ public class RRNBuilderService {
 //                        rule.getName(), rule.getType(), rule.getPriorityOrder());
 
                 boolean isPositionBased = rule.getStartPosition() != null && rule.getEndPosition() != null;
+                boolean isMappedCombine = rule.getType() == RuleType.COMBINE &&
+                        "MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource());
 
-                if (!isPositionBased && !hasRow) {
+                if (!isPositionBased && !hasRow && !isMappedCombine) {
                     continue;
                 }
                 
@@ -56,7 +65,7 @@ public class RRNBuilderService {
                 }
 
                 // Step 2: Apply the rule to extract RRN (pass both row and line for position-based extraction)
-                String extractedRRN = applyRule(rule, row, line);
+                String extractedRRN = applyRule(rule, row, line, mappedColumnValues);
 
                 // Step 3: If extraction successful, return it
                 if (StringUtils.hasText(extractedRRN)) {
@@ -214,7 +223,8 @@ public class RRNBuilderService {
         }
     }
 
-    private String applyRule(ReferenceRule rule, String[] row, String line) {
+    private String applyRule(ReferenceRule rule, String[] row, String line,
+                             Map<String, String> mappedColumnValues) {
         RuleType ruleType = rule.getType();
         if (ruleType == null) {
             log.warn("Rule '{}' has no type specified", rule.getName());
@@ -225,7 +235,7 @@ public class RRNBuilderService {
             case DIRECT -> applyDirectRule(rule, row, line);
             case REGEX -> applyRegexRule(rule, row, line);
             case SUBSTRING -> applySubstringRule(rule, row, line);
-            case COMBINE -> applyCombineRule(rule, row, line);
+            case COMBINE -> applyCombineRule(rule, row, line, mappedColumnValues);
             case DB_LOOKUP, CROSS_REFERENCE -> {
                 yield null;
             }
@@ -453,7 +463,12 @@ public class RRNBuilderService {
         }
     }
 
-    private String applyCombineRule(ReferenceRule rule, String[] row, String line) {
+    private String applyCombineRule(ReferenceRule rule, String[] row, String line,
+                                    Map<String, String> mappedColumnValues) {
+        if ("MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource())) {
+            return combineMappedColumnValues(rule, mappedColumnValues);
+        }
+
         // Combine rule currently only supports column-based extraction
         if (row == null || row.length == 0) {
             log.warn("Combine rule requires row array for rule '{}'", rule.getName());
@@ -511,6 +526,38 @@ public class RRNBuilderService {
         return StringUtils.hasText(result) ? result : null;
     }
 
+    private String combineMappedColumnValues(ReferenceRule rule, Map<String, String> mappedColumnValues) {
+        if (mappedColumnValues == null || rule.getMappedColumns() == null || rule.getMappedColumns().isEmpty()) {
+            return null;
+        }
+
+        String separator = rule.getValueSeparator() != null ? rule.getValueSeparator() : "";
+        StringBuilder combined = new StringBuilder();
+        for (String columnName : rule.getMappedColumns()) {
+            String value = mappedColumnValues.get(columnName);
+            if (!StringUtils.hasText(value)) {
+                continue;
+            }
+            if (!combined.isEmpty() && !separator.isEmpty()) {
+                combined.append(separator);
+            }
+            combined.append(value.trim());
+        }
+
+        if (combined.isEmpty()) {
+            return null;
+        }
+
+        String result = combined.toString();
+        if (StringUtils.hasText(rule.getPrefix())) {
+            result = rule.getPrefix() + result;
+        }
+        if (StringUtils.hasText(rule.getSuffix())) {
+            result += rule.getSuffix();
+        }
+        return result;
+    }
+
     /**
      * Extract value from a fixed-width line using start and end positions
      * 
@@ -553,6 +600,12 @@ public class RRNBuilderService {
 
     public String extractRRNFromXML(ReferencePipeline pipeline, org.w3c.dom.Element element, 
                                     co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+        return extractRRNFromXML(pipeline, element, xmlReader, null);
+    }
+
+    public String extractRRNFromXML(ReferencePipeline pipeline, org.w3c.dom.Element element,
+                                    co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader,
+                                    Map<String, String> mappedColumnValues) {
         if (pipeline == null || pipeline.getRules() == null || pipeline.getRules().isEmpty()) {
             log.warn("No RRN extraction pipeline configured for XML");
             return pipeline != null ? pipeline.getGlobalFallback() : null;
@@ -578,7 +631,7 @@ public class RRNBuilderService {
                 }
 
                 // Apply the rule to extract RRN from XML
-                String extractedRRN = applyXMLRule(rule, element, xmlReader);
+                String extractedRRN = applyXMLRule(rule, element, xmlReader, mappedColumnValues);
 
                 if (org.springframework.util.StringUtils.hasText(extractedRRN)) {
                     log.debug("Rule '{}' successfully extracted RRN from XML: {}", rule.getName(), extractedRRN);
@@ -715,7 +768,8 @@ public class RRNBuilderService {
     }
 
     private String applyXMLRule(ReferenceRule rule, org.w3c.dom.Element element,
-                                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader) {
+                                co.ke.emtechhousee.emtr.Utils.GlobalFileReader.XMLFileReader xmlReader,
+                                Map<String, String> mappedColumnValues) {
         RuleType ruleType = rule.getType();
         if (ruleType == null) {
             log.warn("Rule '{}' has no type specified", rule.getName());
@@ -726,7 +780,9 @@ public class RRNBuilderService {
             case DIRECT -> applyXMLDirectRule(rule, element, xmlReader);
             case REGEX -> applyXMLRegexRule(rule, element, xmlReader);
             case SUBSTRING -> applyXMLSubstringRule(rule, element, xmlReader);
-            case COMBINE -> applyXMLCombineRule(rule, element, xmlReader);
+            case COMBINE -> "MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource())
+                    ? combineMappedColumnValues(rule, mappedColumnValues)
+                    : applyXMLCombineRule(rule, element, xmlReader);
             case DB_LOOKUP, CROSS_REFERENCE -> {
                 log.warn("Rule type {} not yet implemented for XML rule '{}'", ruleType, rule.getName());
                 yield null;

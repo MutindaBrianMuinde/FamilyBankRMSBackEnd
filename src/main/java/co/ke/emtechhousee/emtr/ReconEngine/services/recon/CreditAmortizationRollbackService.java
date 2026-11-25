@@ -45,8 +45,11 @@ public class CreditAmortizationRollbackService {
     // back, not chase movements recorded on other dates.
     public void reverseMovements(GlMaintenance glInfo, Date targetDate, Long sessionId, StringBuilder logBuilder) {
         List<CreditAmortizationMovement> movements = sessionId != null
-                ? creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDateAndSessionId(glInfo, targetDate, sessionId)
-                : creditAmortizationMovementRepository.findByGlMaintenanceAndMovementDate(glInfo, targetDate);
+                ? creditAmortizationMovementRepository
+                        .findByGlMaintenanceAndMovementDateGreaterThanEqualAndSessionIdOrderByMovementDateDesc(
+                                glInfo, targetDate, sessionId)
+                : creditAmortizationMovementRepository
+                        .findByGlMaintenanceAndMovementDateGreaterThanEqualOrderByMovementDateDesc(glInfo, targetDate);
 
         // CreditAmortizationTracker snapshots every outstanding record touched that day, not
         // just ones tied to a ledger movement — so this has to run even when `movements` is
@@ -59,7 +62,8 @@ public class CreditAmortizationRollbackService {
         // status to whatever its tracker says it was as of the previous (surviving) recon
         // date, then remove the tracker rows created on the date being rolled back.
         List<CreditAmortizationTracker> trackerEntries =
-                creditAmortizationTrackerRepository.findByTransaction_GlMaintenanceAndReconDate(glInfo, targetDate);
+                creditAmortizationTrackerRepository
+                        .findByTransaction_GlMaintenanceAndReconDateGreaterThanEqual(glInfo, targetDate);
         if (!trackerEntries.isEmpty()) {
             Long moduleTypeId = glInfo.getModuleType() != null ? glInfo.getModuleType().getId() : null;
             Date previousDate = resolvePreviousReconDate(moduleTypeId, sessionId);

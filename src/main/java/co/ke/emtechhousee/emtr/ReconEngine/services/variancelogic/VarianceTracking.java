@@ -268,8 +268,8 @@ public class VarianceTracking {
         unmatchedVarianceAccumulators.remove();
     }
     public void deleteVarTrackByGlMaintenceAndReconDate(GlMaintenance glMaintenance, Date reconDate){
-        log.warn("deleting variance outstanding trackers Glids  {}  reconDate {}",glMaintenance.getId(),reconDate);
-        matchVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
-        outstandingVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDate(glMaintenance,reconDate);
+        log.warn("Deleting variance trackers for GL {} from reconDate {} onward", glMaintenance.getId(), reconDate);
+        matchVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDateGreaterThanEqual(glMaintenance, reconDate);
+        outstandingVarianceTrackerRepository.deleteAllByGlMaintenanceAndReconDateGreaterThanEqual(glMaintenance, reconDate);
     }
 }

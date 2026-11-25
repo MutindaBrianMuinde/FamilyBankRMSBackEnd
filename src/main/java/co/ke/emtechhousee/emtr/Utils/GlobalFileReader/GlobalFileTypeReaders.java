@@ -342,7 +342,7 @@ public class GlobalFileTypeReaders {
         dynamicRecordBuilder.setSpecificField(record, "tranAmount", finalAmount);
         dynamicRecordBuilder.setSpecificField(record, "tranType", finalTranType);
 
-        String rrn = extractRRN(fileInfo, values, line);
+        String rrn = extractRRN(fileInfo, values, line, record);
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
 
         return record;
@@ -359,7 +359,7 @@ public class GlobalFileTypeReaders {
         BigDecimal amount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
 
         // Extract RRN using the configured reference pipeline
-        String rrn = extractRRN(fileInfo, values, line);
+        String rrn = extractRRN(fileInfo, values, line, null);
 
         return TransactionRecord.builder()
                 .rrn(rrn)
@@ -1252,19 +1252,45 @@ public class GlobalFileTypeReaders {
                 .replaceAll("\\p{Cntrl}", "");
     }
 
-    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
+    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line, TransactionRecord record) {
         if (fileInfo.getReferencePipeline() == null) {
             log.debug("No RRN extraction pipeline configured for this file type");
             return null;
         }
 
         try {
-            String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), values, line);
+            Map<String, String> mappedColumnValues = buildMappedColumnValues(fileInfo, record);
+            String extractedRRN = rrnBuilderService.extractRRN(
+                    fileInfo.getReferencePipeline(), values, line, mappedColumnValues);
             return extractedRRN;
         } catch (Exception e) {
             log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
             return fileInfo.getReferencePipeline().getGlobalFallback();
         }
+    }
+
+    private Map<String, String> buildMappedColumnValues(ReconTypeFileInfo fileInfo, TransactionRecord record) {
+        if (record == null || fileInfo.getColumnConfigs() == null) {
+            return Map.of();
+        }
+
+        Set<String> requestedColumns = fileInfo.getReferencePipeline().getRules().stream()
+                .filter(rule -> "MAPPED_COLUMNS".equalsIgnoreCase(rule.getCombineSource()))
+                .map(rule -> rule.getMappedColumns())
+                .filter(Objects::nonNull)
+                .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (requestedColumns.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, String> mappedValues = new HashMap<>();
+        for (String columnName : requestedColumns) {
+            mappedValues.put(columnName, dynamicRecordBuilder.getFieldValueAsString(record, columnName));
+        }
+        return mappedValues;
     }
 
 

@@ -127,8 +127,8 @@ public interface ReconMgtRepo extends JpaRepository<ReconMgt, Long> {
     Page<ReconMgtData> findByModuleType_Id(Long moduleTypeId, Pageable pageable);
 
 
-    ReconMgt deleteReconMgtByModuleType_IdAndReconDateAndStatus(Long moduleTypeId, Date reconDate, ReconMgtStatus status);
-    ReconMgt deleteReconMgtByModuleType_IdAndReconDateAndSession_Id(Long moduleTypeId, Date reconDate,Long sessionId);
+    void deleteReconMgtByModuleType_IdAndReconDateGreaterThanEqualAndStatus(Long moduleTypeId, Date reconDate, ReconMgtStatus status);
+    void deleteReconMgtByModuleType_IdAndReconDateGreaterThanEqualAndSession_Id(Long moduleTypeId, Date reconDate, Long sessionId);
 
 
     ReconMgt findTopByModuleTypeIdAndReconDateAndSessionOrderByCreatedAtDesc(

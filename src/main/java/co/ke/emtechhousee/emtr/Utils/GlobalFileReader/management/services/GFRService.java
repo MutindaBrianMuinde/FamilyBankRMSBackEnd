@@ -378,6 +378,8 @@ public class GFRService {
         existingRule.setValueSeparator(req.getSeparator());
         existingRule.setPrefix(req.getPrefix());
         existingRule.setSuffix(req.getSuffix());
+        existingRule.setCombineSource(req.getCombineSource() != null ? req.getCombineSource() : "INDICES");
+        existingRule.setMappedColumns(req.getMappedColumns() != null ? new ArrayList<>(req.getMappedColumns()) : new ArrayList<>());
 
         // XML-based extraction fields
         existingRule.setXmlPath(req.getXmlPath());
@@ -430,6 +432,8 @@ public class GFRService {
         rule.setValueSeparator(req.getSeparator());
         rule.setPrefix(req.getPrefix());
         rule.setSuffix(req.getSuffix());
+        rule.setCombineSource(req.getCombineSource() != null ? req.getCombineSource() : "INDICES");
+        rule.setMappedColumns(req.getMappedColumns() != null ? new ArrayList<>(req.getMappedColumns()) : new ArrayList<>());
         //xml
         rule.setXmlPath(req.getXmlPath());
         rule.setAttributeName(req.getAttributeName());
@@ -1089,11 +1093,12 @@ public class GFRService {
         }
     }
 
-    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort) {
+    public Map<String, Object> getAllGFRConfigs(int page, int size, String sort, String searchTerm) {
         try {
 
             Pageable pageable = (sort == null || sort.isBlank()) ? PageRequest.of(page, size) : PageRequest.of(page, size, Sort.by(sort));
-            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(pageable);
+            String normalizedSearch = StringUtils.hasText(searchTerm) ? searchTerm.trim() : null;
+            Page<GFRConfig> gfrConfigs = productConfigRepo.getAllGFRConfigs(normalizedSearch, pageable);
 
             Map<String, Object> response = new HashMap<>();
             response.put("data", gfrConfigs.getContent());

@@ -41,9 +41,9 @@ public interface FloatReconRecordRepository extends JpaRepository<FloatReconReco
     List<FloatReconRecord> findVarianceRecords(@Param("moduleTypeId") Long moduleTypeId);
 
     @Modifying
-    @Query("DELETE FROM FloatReconRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate = :reconDate")
-    void deleteByModuleType_IdAndReconDate(@Param("moduleTypeId") Long moduleTypeId,
-                                           @Param("reconDate") Date reconDate);
+    @Query("DELETE FROM FloatReconRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate >= :reconDate")
+    void deleteByModuleType_IdAndReconDateGreaterThanEqual(@Param("moduleTypeId") Long moduleTypeId,
+                                                           @Param("reconDate") Date reconDate);
 
     @Modifying
     @Query("DELETE FROM FloatReconRecord r WHERE r.moduleType.id = :moduleTypeId AND r.reconDate BETWEEN :startDate AND :endDate")
