@@ -198,6 +198,8 @@ public class ProductsConfig {
         private String valueSeparator = "";
         private String prefix;
         private String suffix;
+        private String combineSource = "INDICES";
+        private List<String> mappedColumns;
         
         //XML extraction
         private String xmlPath;

@@ -363,6 +363,8 @@ public class ReconTypeConfigProcessor {
                 .valueSeparator(configRule.getValueSeparator())
                 .prefix(configRule.getPrefix())
                 .suffix(configRule.getSuffix())
+                .combineSource(configRule.getCombineSource() != null ? configRule.getCombineSource() : "INDICES")
+                .mappedColumns(configRule.getMappedColumns() != null ? new ArrayList<>(configRule.getMappedColumns()) : new ArrayList<>())
                 .postProcessSteps(configRule.getPostProcessSteps())
                 .conditions(new ArrayList<>())
                 .build();

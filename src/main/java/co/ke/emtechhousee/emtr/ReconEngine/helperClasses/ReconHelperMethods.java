@@ -1705,7 +1705,16 @@ public class ReconHelperMethods {
                     moduleType
             );
 
-            if (missingFiles.isEmpty() || requirement.proceedOnFileMiss()) {
+            if (missingFiles.isEmpty()) {
+                continue;
+            }
+
+            if (hasCoreFileConfiguration(requirement.gl().getId(), requirement.sourceType())) {
+                hardMissingFiles.addAll(missingFiles);
+                continue;
+            }
+
+            if (requirement.proceedOnFileMiss()) {
                 continue;
             }
 

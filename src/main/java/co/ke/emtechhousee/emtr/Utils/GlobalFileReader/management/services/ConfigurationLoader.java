@@ -496,6 +496,8 @@ public class ConfigurationLoader {
             rule.setValueSeparator(req.getSeparator());
             rule.setPrefix(req.getPrefix());
             rule.setSuffix(req.getSuffix());
+            rule.setCombineSource(req.getCombineSource() != null ? req.getCombineSource() : "INDICES");
+            rule.setMappedColumns(req.getMappedColumns());
             //xml
             rule.setXmlPath(req.getXmlPath());
             rule.setAttributeName(req.getAttributeName());
@@ -637,6 +639,8 @@ public class ConfigurationLoader {
             rule.setValueSeparator(entityRule.getValueSeparator());
             rule.setPrefix(entityRule.getPrefix());
             rule.setSuffix(entityRule.getSuffix());
+            rule.setCombineSource(entityRule.getCombineSource() != null ? entityRule.getCombineSource() : "INDICES");
+            rule.setMappedColumns(entityRule.getMappedColumns());
 
             // XML fields
             rule.setXmlPath(entityRule.getXmlPath());

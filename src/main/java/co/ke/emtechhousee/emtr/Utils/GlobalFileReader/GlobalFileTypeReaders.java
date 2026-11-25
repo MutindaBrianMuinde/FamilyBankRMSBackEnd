@@ -343,7 +343,7 @@ public class GlobalFileTypeReaders {
         dynamicRecordBuilder.setSpecificField(record, "tranAmount", finalAmount);
         dynamicRecordBuilder.setSpecificField(record, "tranType", finalTranType);
 
-        String rrn = extractRRN(fileInfo, values, line);
+        String rrn = extractRRN(fileInfo, values, line, record);
         dynamicRecordBuilder.setSpecificField(record, "rrn", rrn);
 
         return record;
@@ -360,7 +360,7 @@ public class GlobalFileTypeReaders {
         BigDecimal amount = rawAmount != null ? rawAmount.abs() : BigDecimal.ZERO;
 
         // Extract RRN using the configured reference pipeline
-        String rrn = extractRRN(fileInfo, values, line);
+        String rrn = extractRRN(fileInfo, values, line, null);
 
         return TransactionRecord.builder()
                 .rrn(rrn)
@@ -1253,13 +1253,14 @@ public class GlobalFileTypeReaders {
                 .replaceAll("\\p{Cntrl}", "");
     }
 
-    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line) {
+    private String extractRRN(ReconTypeFileInfo fileInfo, String[] values, String line, TransactionRecord record) {
         if (fileInfo.getReferencePipeline() == null) {
             log.debug("No RRN extraction pipeline configured for this file type");
             return null;
         }
 
         try {
+
             String[] rrnValues = applyMappedRegexToCombinedColumns(fileInfo, values, line);
             String extractedRRN = rrnBuilderService.extractRRN(fileInfo.getReferencePipeline(), rrnValues, line);
             return extractedRRN;
@@ -1268,6 +1269,7 @@ public class GlobalFileTypeReaders {
             return fileInfo.getReferencePipeline().getGlobalFallback();
         }
     }
+
 
     private String[] applyMappedRegexToCombinedColumns(ReconTypeFileInfo fileInfo, String[] values, String line) {
         if (values == null || fileInfo.getColumnConfigs() == null ||
@@ -1282,6 +1284,7 @@ public class GlobalFileTypeReaders {
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
+
 
         if (combinedColumnIndexes.isEmpty()) {
             return values;
