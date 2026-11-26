@@ -40,6 +40,7 @@ import co.ke.emtechhousee.emtr.StandardConfigs.rollbackconfigs.enums.RollBackTyp
 import co.ke.emtechhousee.emtr.Utils.Consants.SYSTEM_MODULES;
 import co.ke.emtechhousee.emtr.Utils.GLBalances.Repo.GLBalanceRepository;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Enum.ReconMgtStatus;
+import co.ke.emtechhousee.emtr.Utils.ReconMgt.Models.ReconMgt;
 import co.ke.emtechhousee.emtr.Utils.ReconMgt.Service.ReconMgtService;
 import co.ke.emtechhousee.emtr.VarianceCheck.Service.VarianceCalculationService;
 import co.ke.emtechhousee.emtr.baseclass.BaseConfig;
@@ -605,15 +606,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         do {
             deletedCount = transactionsRepository.deleteBatchByGlMaintenanceIdAndReconDateInBatch(
                     glMaintance.getId(), startOfDay, batchSize);
-            log.info("Deleted batch of {} records for GL Number: {}", deletedCount, glMaintance.getGlNumber());
         } while (deletedCount == batchSize);
 
-        var rmgt = reconMgtService.fetchSecondLatestSuccessRmgtByModule(moduleId, null);
-
-        java.util.Date previousDate = new java.util.Date(rmgt.getReconDate().getTime());
-        log.warn("previouse Date  {} and clas {}", previousDate, previousDate.getClass());
-
-        int pageNumber = 0;
+        Date previousDate = resolvePreviousRollbackDate(moduleId, null, targetDate);
 
         Slice<Transactions> page;
         do {
@@ -623,10 +618,7 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
             List<Transactions> batch = page.getContent();
             updateTransactionStatuses(batch, previousDate, targetDate, null, moduleId);
-            transactionsRepository.saveAll(batch);
-            log.info("Updated batch {} for GL Number: {}", pageNumber + 1, glMaintance.getGlNumber());
-
-            pageNumber++;
+            transactionsRepository.saveAllAndFlush(batch);
         } while (page.hasContent());
 
 
@@ -661,7 +653,6 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
 
     private void performTransactionDeletionBySession(GlMaintenance glMaintance, Date targetDate, Long sessionId, StringBuilder logBuilder, Long moduleId) {
-        log.warn("sessionId {}    reconDate {}", sessionId, targetDate);
         var zoneId = ZoneId.systemDefault();
         Date startOfDay = Date.from(targetDate.toInstant().atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
         var rmgtEarliestSucceful = reconMgtService.fetcharliestSuccessRmgtByModule(glMaintance.getModuleType().getId());
@@ -671,16 +662,10 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
         do {
             deletedCount = transactionsRepository.deleteBatchByGlMaintenanceIdAndReconDateAndSessionId(
                     glMaintance.getId(), startOfDay, sessionId, batchSize);
-            log.info("Deleted batch of {} records for GL Number: {} and Session: {}", deletedCount, glMaintance.getGlNumber(), sessionId);
         } while (deletedCount == batchSize);
 
-        var rmgt = reconMgtService.fetchSecondLatestSuccessRmgtByModule(moduleId, sessionId);
+        Date previousDate = resolvePreviousRollbackDate(moduleId, sessionId, targetDate);
 
-        java.util.Date previousDate = new java.util.Date(rmgt.getReconDate().getTime());
-
-        log.warn("previouse Date  {} and clas {}", previousDate, previousDate.getClass());
-
-        int pageNumber = 0;
         Page<Transactions> page;
         do {
             Pageable pageable = PageRequest.of(0, batchSize);
@@ -688,14 +673,9 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
                     glMaintance, targetDate, sessionId, pageable);
 
             List<Transactions> batch = page.getContent();
-            log.warn("Updating transaction status");
             updateTransactionStatuses(batch, previousDate, targetDate, sessionId,moduleId);
 
-            transactionsRepository.saveAll(batch);
-            log.info("Updated batch {} of {} transactions for GL Number: {} and Session: {}",
-                    pageNumber + 1, page.getTotalPages(), glMaintance.getGlNumber(), sessionId);
-
-            pageNumber++;
+            transactionsRepository.saveAllAndFlush(batch);
         } while (page.hasContent());
 
         reconMgtService.recomputeGlAnalytics(moduleId, glMaintance.getId(), previousDate, sessionId);
@@ -722,6 +702,17 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
             });
         }
 
+    }
+
+    private Date resolvePreviousRollbackDate(Long moduleId, Long sessionId, Date targetDate) {
+        return reconMgtService.findLatestCompletedBefore(moduleId, sessionId, targetDate)
+                .map(ReconMgt::getReconDate)
+                .map(date -> new Date(date.getTime()))
+                .orElseGet(() -> Date.from(
+                        targetDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+                                .minusDays(1)
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant()));
     }
 
 
@@ -921,7 +912,8 @@ private void actualizeRollBack(GlobalRollbackRequest request,LocalDate reconDate
 
     private void removeTrackerEntry(Transactions transaction, LocalDate targetLocalDate, Long sessionId) {
         List<NewOutstandingTracker> toRemove = transaction.getOutstandingTrackers().stream()
-                .filter(ot -> ((java.sql.Date) ot.getFirstSeenDate()).toLocalDate().equals(targetLocalDate))
+                .filter(ot -> ot.getFirstSeenDate() != null)
+                .filter(ot -> !toLocalDate(ot.getFirstSeenDate()).isBefore(targetLocalDate))
                 .filter(ot -> sessionId == null || sessionId.equals(ot.getFirstSeenSessionId()))
                 .toList();
 
