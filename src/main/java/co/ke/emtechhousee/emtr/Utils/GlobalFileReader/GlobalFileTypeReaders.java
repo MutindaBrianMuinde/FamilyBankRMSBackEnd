@@ -8,6 +8,7 @@ import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.FileReadResult;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.data.TransactionRecord;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.exceptions.FileReaderException;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.services.RRNBuilderService;
+import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.management.model.rrnbuilder.enums.RuleType;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.FileTypeReaderUtils;
 import co.ke.emtechhousee.emtr.Utils.GlobalFileReader.utils.GlobalFileReaderUtilities;
 import lombok.RequiredArgsConstructor;
@@ -1259,10 +1260,10 @@ public class GlobalFileTypeReaders {
         }
 
         try {
+            String[] rrnValues = applyMappedRegexToCombinedColumns(fileInfo, values, line);
             Map<String, String> mappedColumnValues = buildMappedColumnValues(fileInfo, record);
-            String extractedRRN = rrnBuilderService.extractRRN(
-                    fileInfo.getReferencePipeline(), values, line, mappedColumnValues);
-            return extractedRRN;
+            return rrnBuilderService.extractRRN(
+                    fileInfo.getReferencePipeline(), rrnValues, line, mappedColumnValues);
         } catch (Exception e) {
             log.error("Error extracting RRN from transaction row: {}", e.getMessage(), e);
             return fileInfo.getReferencePipeline().getGlobalFallback();
@@ -1270,7 +1271,8 @@ public class GlobalFileTypeReaders {
     }
 
     private Map<String, String> buildMappedColumnValues(ReconTypeFileInfo fileInfo, TransactionRecord record) {
-        if (record == null || fileInfo.getColumnConfigs() == null) {
+        if (record == null || fileInfo.getColumnConfigs() == null ||
+                fileInfo.getReferencePipeline().getRules() == null) {
             return Map.of();
         }
 
@@ -1289,6 +1291,41 @@ public class GlobalFileTypeReaders {
         Map<String, String> mappedValues = new HashMap<>();
         for (String columnName : requestedColumns) {
             mappedValues.put(columnName, dynamicRecordBuilder.getFieldValueAsString(record, columnName));
+        }
+        return mappedValues;
+    }
+
+    private String[] applyMappedRegexToCombinedColumns(ReconTypeFileInfo fileInfo, String[] values, String line) {
+        if (values == null || fileInfo.getColumnConfigs() == null ||
+                fileInfo.getReferencePipeline().getRules() == null) {
+            return values;
+        }
+
+        Set<Integer> combinedColumnIndexes = fileInfo.getReferencePipeline().getRules().stream()
+                .filter(rule -> rule.getType() == RuleType.COMBINE)
+                .map(rule -> rule.getCols())
+                .filter(Objects::nonNull)
+                .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (combinedColumnIndexes.isEmpty()) {
+            return values;
+        }
+
+        String[] mappedValues = values.clone();
+        for (Integer columnIndex : combinedColumnIndexes) {
+            if (columnIndex < 0 || columnIndex >= mappedValues.length) {
+                continue;
+            }
+            Optional<ColumnConfig> regexMapping = fileInfo.getColumnConfigs().values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(config -> Objects.equals(config.getIndex(), columnIndex))
+                    .filter(config -> "regex".equalsIgnoreCase(config.getAdvancedType()))
+                    .findFirst();
+
+            regexMapping.ifPresent(config ->
+                    mappedValues[columnIndex] = fileReaderUtilities.extractStringValue(line, values, config));
         }
         return mappedValues;
     }

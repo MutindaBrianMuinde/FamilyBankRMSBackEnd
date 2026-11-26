@@ -388,8 +388,9 @@ public class TransactionFilePreview {
                 log.warn("No reconciliation file found. Pattern: '{}', Resolved: '{}', Date: '{}', Extension: '{}'",
                         reconFileConfig.getFileName(), resolvedFileName, dateStr, reconFileConfig.getFileExtension());
 
-                if (proceedOnFileMiss) {
-                    log.warn("proceedOnFileMiss=true, skipping missing file '{}' and continuing", resolvedFileName);
+                boolean isCoreFile = FileType.CORE.equals(reconFileConfig.getFileType());
+
+                if (proceedOnFileMiss && !isCoreFile) {
                     continue;
                 }
 
